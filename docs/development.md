@@ -8,7 +8,7 @@
 4. Add [your own private words](#your-own-private-words) to the list that step 3 names.
 5. Commit with `TZ=UTC git commit`, so that commits don't show your time zone.
 
-Git doesn't copy steps 2 to 4 with the repository, so repeat them in every new copy. Repeat step 3 after every change in `internal/gate`, on a branch that has it. `go test -count=1 -run ChecksAreOn ./internal/gate` fails while the checks are off or old.
+Git doesn't copy steps 2 to 4 with the repository, so repeat them in every new copy. Repeat step 3 after every change in `internal/gate`, on a branch that has it. `go test -count=1 -run ChecksAreOn ./internal/gate` fails while the checks are off.
 
 Step 3 puts the hooks and a copy of the program into Git's own folder for hooks in `.git`, so that they also run in a second work folder, on a branch without code and after the folder is moved. It switches signing off for this repository, because a signature shows whose key made it.
 
