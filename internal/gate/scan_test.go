@@ -215,6 +215,7 @@ func TestTextFindsPrivateDetailsOfAnyMac(t *testing.T) {
 		{"a time in a Go test report", `{"Time":"2026-12-17T10:20:30.123+` + `09:00"}`, "a local time, which shows your time zone"},
 		{"a date from git log", "Date:   Fri Dec 18 02:59:16 2026 +" + "0900", "a local time, which shows your time zone"},
 		{"a short date from git log", "2026-12-18 02:59:16 -" + "0330", "a local time, which shows your time zone"},
+		{"a time in a time zone more than ten hours ahead", "2026-12-18 02:59:16 +" + "1300", "a local time, which shows your time zone"},
 		{"a time as JavaScript prints it", "Thu Dec 17 2026 10:20:30 GMT+" + "0900 (Japan Standard Time)", "a local time, which shows your time zone"},
 		{"a real name next to a GitHub address", "Co-authored-by: Jane Q. Doe <1234567+jane-codes@users.noreply.github.com>", "a name that is not the GitHub user name"},
 		{"a real name in another trailer", "Reviewed-by: Jane Q. Doe <1234567+jane-codes@users.noreply.github.com>", "a name that is not the GitHub user name"},

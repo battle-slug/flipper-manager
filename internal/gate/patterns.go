@@ -62,7 +62,7 @@ var patterns = []pattern{
 	{
 		"a local time, which shows your time zone",
 		// Offsets go up to 14 hours. One with seconds is the end of a range of times.
-		regexp.MustCompile(`\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?: \d{4})? ?(?:GMT|UTC)?[+-](?:0\d|1[0-4]):?\d{2}(?::\d{2})?\b`),
+		regexp.MustCompile(`\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?: \d{4})? ?(?:GMT)?[+-](?:0\d|1[0-4]):?\d{2}(?::\d{2})?\b`),
 		oneOf(`.*[+-]00:?00`, `15:04:05.*`, `.*[+-]\d{2}:\d{2}:\d{2}`), // the second is how Go describes a format
 	},
 	{

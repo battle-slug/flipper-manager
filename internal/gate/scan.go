@@ -177,7 +177,7 @@ func githubLogin(email string) (login string, ok bool) {
 // Text looks for private data in text. Each kind is reported once per line.
 func (s *Scanner) Text(where string, text []byte) []Finding {
 	hits := s.search(text)
-	for range 3 { // a code can stand inside another, as in JSON in a Go string
+	for range 2 { // a code can stand inside another, as in JSON in a Go string
 		plain := decode(text)
 		if bytes.Equal(plain, text) {
 			break
@@ -199,7 +199,7 @@ func (s *Scanner) Text(where string, text []byte) []Finding {
 
 // code is a character that is written as a code in source text, in a web
 // address or in a page, or a code that colours the text in a terminal.
-var code = regexp.MustCompile(`\\(?:[ntr/\\]|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|[0-3][0-7]{2})|%[0-9A-Fa-f]{2}|&#?\w+;|\x1b\[[0-?]*[ -/]*[@-~]`)
+var code = regexp.MustCompile(`\\(?:[ntr/\\]|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|[0-3][0-7]{2})|%[0-9A-Fa-f]{2}|&#?\w+;|\x1b\[[0-?]*[@-~]`)
 
 // decode replaces codes with the characters that they stand for. A line break
 // becomes a space, so that every line keeps its number.
