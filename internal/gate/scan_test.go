@@ -305,11 +305,11 @@ func TestFileRefusesBinariesThatNobodyCanRead(t *testing.T) {
 		content    []byte
 		want       []string
 	}{
-		{"a picture", "docs/screen.png", binary, []string{"docs/screen.png: a binary file, which can hide private data"}},
-		{"another file among test data", "testdata/tool", binary, []string{"testdata/tool: a binary file, which can hide private data"}},
-		{"a file in a folder whose name only ends in testdata", "mytestdata/x.bin", binary, []string{"mytestdata/x.bin: a binary file, which can hide private data"}},
-		{"a picture whose name has .bin in it", "testdata/x.bin.png", binary, []string{"testdata/x.bin.png: a binary file, which can hide private data"}},
-		{"an icon, which begins with a zero byte", "web/favicon.ico", []byte("\x00\x00\x01\x00"), []string{"web/favicon.ico: a binary file, which can hide private data"}},
+		{"a picture", "docs/screen.png", binary, []string{"docs/screen.png: a binary file, which can hide private data. Pictures are accepted as docs/images/<name>.png"}},
+		{"another file among test data", "testdata/tool", binary, []string{"testdata/tool: a binary file, which can hide private data. Pictures are accepted as docs/images/<name>.png"}},
+		{"a file in a folder whose name only ends in testdata", "mytestdata/x.bin", binary, []string{"mytestdata/x.bin: a binary file, which can hide private data. Pictures are accepted as docs/images/<name>.png"}},
+		{"a picture whose name has .bin in it", "testdata/x.bin.png", binary, []string{"testdata/x.bin.png: a binary file, which can hide private data. Pictures are accepted as docs/images/<name>.png"}},
+		{"an icon, which begins with a zero byte", "web/favicon.ico", []byte("\x00\x00\x01\x00"), []string{"web/favicon.ico: a binary file, which can hide private data. Pictures are accepted as docs/images/<name>.png"}},
 		{"a recorded response", "testdata/flipper-1.5.1/frame_menu.bin", binary, nil},
 		{"a recorded screen", "internal/fakeflipper/frames/home.bin", binary, nil},
 		{"a recorded response with a name in it", "testdata/name.bin", []byte("\x00\x00Jane Q. Doe"), []string{"testdata/name.bin:1: your full name"}},

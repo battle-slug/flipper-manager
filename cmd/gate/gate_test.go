@@ -608,6 +608,12 @@ func TestHistoryFindsWhatOlderCommitsStillHold(t *testing.T) {
 			r.git("add", ".")
 			r.git("commit", "-qm", "test: add files")
 		}, "b/***: a word from your private list in the file name"},
+		{"a private name made of a copy of a folder and a file in it", func(r repo) {
+			r.write("a/ville.md", "notes")
+			r.write("test/ville.md", "notes")
+			r.git("add", ".")
+			r.git("commit", "-qm", "test: add files")
+		}, " ***: a word from your private list in the file name"},
 		{"a word in a message", func(r repo) { r.git("commit", "-q", "--allow-empty", "-m", "docs: plan\n\nWritten in Testville") },
 			"message:3: a word from your private list"},
 		{"a real name", func(r repo) {
@@ -822,6 +828,21 @@ func TestHistoryNamesTheFirstCommitThatHasAFinding(t *testing.T) {
 	}
 	if want := "commit " + first + " docs/config.yaml:1: a secret (github-pat)\n"; !strings.Contains(out, want) {
 		t.Errorf("got\n%s\nwant %q", out, want)
+	}
+}
+
+// A later commit that changes the folder lists the file in it again.
+func TestHistoryNamesAFindingOnce(t *testing.T) {
+	t.Parallel()
+	r := newRepo(t)
+	r.write("docs/notes.md", "Testville")
+	r.git("add", ".")
+	r.git("commit", "-qm", "docs: add notes")
+	r.write("docs/plan.md", "a plan")
+	r.git("add", ".")
+	r.git("commit", "-qm", "docs: add a plan")
+	if out := r.expect("docs/notes.md:1: a word from your private list", "history"); strings.Count(out, "docs/notes.md:1:") != 1 {
+		t.Errorf("got\n%s\nwant the finding once, with the first commit", out)
 	}
 }
 

@@ -82,12 +82,40 @@ func (s *Scanner) Name(path string, folder bool) []Finding {
 	return findings
 }
 
+// Kinds of files that rules of their own apply to, by where they are.
+const (
+	pictures   = "pictures"
+	recordings = "recordings"
+	others     = "others"
+)
+
+// rules returns the kind of file that the rules for a path treat it as.
+func rules(path string) string {
+	switch {
+	case picture.MatchString(path):
+		return pictures
+	case recording.MatchString(path):
+		return recordings
+	}
+	return others
+}
+
 // File looks for private data in the content of a file.
 func (s *Scanner) File(path string, content []byte) []Finding {
 	var findings []Finding
 	shown := s.mask(path)
-	if bytes.IndexByte(content, 0) >= 0 && !recording.MatchString(path) {
-		findings = append(findings, Finding{shown, "a binary file, which can hide private data"})
+	switch rules(path) {
+	case pictures:
+		// Compressed pixels can spell any word by chance, so they are not read as
+		// text. People look at the picture instead.
+		if problem := s.checkPicture(content); problem != "" {
+			findings = append(findings, Finding{shown, problem})
+		}
+		return findings
+	case others:
+		if bytes.IndexByte(content, 0) >= 0 {
+			findings = append(findings, Finding{shown, "a binary file, which can hide private data. Pictures are accepted as docs/images/<name>.png"})
+		}
 	}
 	return append(findings, s.Text(shown, content)...)
 }
