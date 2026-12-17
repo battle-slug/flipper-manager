@@ -5,31 +5,62 @@
 1. Install the tools: `brew install go gitleaks node`
 2. Install the page's tools: `npm ci --prefix web --ignore-scripts`
 3. Switch the checks on: `go run ./cmd/gate install`
-4. Commit with `TZ=UTC git commit`, so that commits don't show your time zone.
+4. Add [your own private words](#your-own-private-words) to the list that step 3 names.
+5. Commit with `TZ=UTC git commit`, so that commits don't show your time zone.
 
-Git doesn't copy steps 2 and 3 with the repository, so repeat them in every new copy.
+Git doesn't copy steps 2 to 4 with the repository, so repeat them in every new copy. Repeat step 3 after a change in `internal/gate/hook.sh`. A test fails while the checks are off.
 
-## What the checks refuse
+Step 3 puts the hooks and a copy of the program into the `.git` folder, so that they also run in a second work folder and on a branch without code. It switches signing off for this repository, because a signature shows whose key made it.
+
+## What is checked when
 
 | When | Refused |
 |---|---|
-| Before a commit | Private data or keys in any file or file name, a real name or email address as author, a local time zone, files such as `.env`, logs, keys and saved cards, and binary files outside the test data |
+| Before a commit | Private data or keys in any file or file name, another identity than the one below, a local time zone, files such as `.env`, logs, keys and saved cards, and binary files outside the test data |
 | Before a commit | Go code that isn't formatted, `go vet` problems, type errors in the page, failing tests, data races, and tests that run less than 98% of a Go package or of the page |
 | On the commit message | Private data and keys |
-| Before a push | Private data and keys in anything the repository has ever held, including older commits, branch names and tags |
+| Before a push | Private data, keys and other identities in everything that the push sends, including older commits, messages, and the names of branches and tags |
 
-Private data means names, logins, home folders, computer names, email and network addresses, serial numbers and hardware IDs. The checks ask your Mac for its own values every time, so none of them is written in the code. A refusal names the place and the kind of data, never the data itself.
+The check before a commit reads exactly what is staged. Git doesn't run it for `git rebase`, `git cherry-pick`, `git revert`, `git am`, `git tag` and `git stash`. What these make is checked only at the push, and a stash never leaves your Mac.
 
-The only identity allowed on a commit is a GitHub user name with GitHub's no-reply address.
+Private data means names, logins, home folders, computer names, time zones, email and network addresses, serial numbers and hardware IDs. The checks ask your Mac for its own values every time, so none of them is written in the code. A refusal names the place and the kind of data, never the data itself.
 
-To check the whole history at any time, run `go run ./cmd/gate history`.
+The only identity allowed is the GitHub user name that made the first commit, with GitHub's no-reply address.
+
+To check everything that the repository has ever held, run `go run ./cmd/gate history`.
 
 ## Your own private words
 
-Your Mac can't know every word that is private to you. Add others, such as the name of your Flipper, to `.git/info/private-terms`, one per line. Git never commits that file.
+Your Mac can't know every word that is private to you. Add the others to `.git/info/private-terms`, one per line. Git never commits that file. These belong there:
+
+- the name of your Flipper, if it isn't always connected
+- first names, also those of your family and friends
+- phone numbers and postal addresses
+- the names of your Wi-Fi networks
+- every word with an accent, in both written forms
+
+A Mac can store `é` as one letter, or as `e` and an accent. Both look the same. This adds the second form of every word on the list:
+
+```sh
+more=$(iconv -f UTF-8 -t UTF-8-MAC .git/info/private-terms) && echo "$more" >> .git/info/private-terms
+```
+
+## Made-up examples that are accepted
+
+| Kind | Accepted |
+|---|---|
+| Flipper | the name `Testname`, a hardware ID or Bluetooth address of zeros |
+| Home folder | `/Users/you`, `/home/you`, `C:\Users\you`, `/Users/Shared` |
+| Email address | any name at `example.com`, `example.net` or `example.org`, or at a server ending in `.example`, `.invalid` or `.test` |
+| Network address | `127.0.0.1`, and those starting with `192.0.2.`, `198.51.100.`, `203.0.113.` or `2001:db8:` |
+| Hardware address | those starting with `00:00:5e:00:53:` |
+| Time | in UTC, ending in `Z`, `+00:00` or `+0000` |
+
+A test that needs an example which must be refused puts it together from parts, as `internal/gate/scan_test.go` does.
 
 ## Rules
 
 - Write the test first, watch it fail, then write the code.
-- Use made-up data: a Flipper called `Testname`, `example.com`, `192.0.2.1`.
-- Never use `--no-verify`. If a check is wrong, fix it in `internal/gate`, with a test.
+- Use made-up data, never your own.
+- Look at every recorded screen before you commit it. The checks read text, so they can't see a name in a picture.
+- Never use `--no-verify` to get past a check. If a check is wrong, fix it in `internal/gate`, with a test.
