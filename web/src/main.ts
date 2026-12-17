@@ -1,0 +1,141 @@
+import { createApps, progress } from './apps'
+import { connect } from './connection'
+import { createDialog } from './dialog'
+import { createKeys } from './keys'
+import { createNotice } from './messages'
+import { find, setText } from './page'
+import type { Message, State } from './protocol'
+import { drawPicture, followDevicePixels } from './screen'
+import { createStatus } from './status'
+
+const screen = find('#screen', HTMLElement)
+const canvas = find('canvas', HTMLCanvasElement)
+const showStatus = createStatus()
+const pause = find('#pause', HTMLElement)
+const spokenProgress = find('#progress', HTMLElement)
+const showProblem = createNotice(find('#problem', HTMLElement))
+const lock = find('#lock', HTMLElement)
+const retry = find('#retry', HTMLButtonElement)
+const messageBox = find('#message', HTMLElement)
+const showMessage = createNotice(find('#message-text', HTMLElement))
+const dismiss = find('#dismiss', HTMLButtonElement)
+
+/** A picture without a dark pixel. */
+const blank = new ArrayBuffer(1025)
+
+/** What the page knows without a manager. */
+const nothing: State = {
+  phase: 'searching',
+  problem: null,
+  note: null,
+  device: null,
+  battery: null,
+  storage: null,
+  apps: [],
+  appsProblem: null,
+  appOpen: false,
+  appName: '',
+  locked: false,
+  screen: 'off',
+  launch: null,
+}
+
+const stopped: State = {
+  ...nothing,
+  problem: { code: '', text: 'The manager has stopped.', next: 'Start it again on your Mac.', detail: '' },
+}
+
+let latest = nothing
+let told: Message | null = null
+let keyboardLost = false
+
+const slowStart = setTimeout(() => show(nothing, 'manager'), 500)
+
+const send = connect({
+  message(message) {
+    if (message.type === 'state') show(message.state)
+    else showApps(latest) // an answer ends the wait after a click, also one that changes nothing in the state
+    if (message.type === 'confirm') dialog.ask(message.confirm)
+    if (message.type === 'confirm_closed') dialog.withdraw(message.id)
+    if (message.type === 'message') tell(message.message)
+    if (message.type === 'focus_remote') screen.focus()
+    if (message.type === 'stopping') stop()
+  },
+  picture: (picture) => drawPicture(canvas, picture),
+  lost: stop,
+})
+
+const showKeys = createKeys(screen, send)
+const showApps = createApps(launch, () => send({ type: 'refresh_apps' }))
+const dialog = createDialog(send)
+// Both buttons go away. In Safari a click has not given them the keyboard, but it has taken it from the screen.
+for (const button of [retry, dismiss]) button.addEventListener('click', () => (keyboardLost = true))
+retry.addEventListener('click', () => send({ type: 'retry' }))
+dismiss.addEventListener('click', () => tell(null))
+
+followDevicePixels()
+
+// A browser uses a button again and again while Enter is held down on it.
+addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.repeat) event.preventDefault()
+})
+
+function stop(): void {
+  dialog.close()
+  show(stopped)
+}
+
+function launch(path: string): void {
+  tell(null)
+  send({ type: 'launch', path })
+}
+
+/** Shows what became of something this page asked for, until it is dismissed or replaced. */
+function tell(message: Message | null): void {
+  const focused = document.activeElement
+  told = message
+  showMessage(message)
+  dismiss.toggleAttribute('hidden', !message)
+  // A low window may not show the place for it.
+  if (message) messageBox.scrollIntoView({ block: 'nearest' })
+  showLock()
+  passKeyboardOn(focused)
+}
+
+/** Says how to unlock, unless the message next to it does. */
+function showLock(): void {
+  const needed = latest.locked && told?.code !== 'locked'
+  setText(lock, needed ? 'The Flipper is locked. Press Back three times quickly to unlock it.' : '')
+}
+
+function show(state: State, connectingTo = 'Flipper'): void {
+  const focused = document.activeElement
+  clearTimeout(slowStart)
+  if (latest.locked && !state.locked && told?.code === 'locked') tell(null)
+  latest = state
+  const ready = state.phase === 'ready'
+  const paused = state.screen === 'paused'
+  showStatus(state)
+  showApps(state)
+  showKeys(state)
+  if (!ready && !screen.hidden) drawPicture(canvas, blank)
+  screen.toggleAttribute('hidden', !ready)
+  screen.toggleAttribute('data-paused', paused)
+  setText(pause, paused ? progress(state) : '')
+  setText(spokenProgress, paused || state.launch ? progress(state) : '')
+  showLock()
+  showProblem(ready ? null : (state.problem ?? { code: '', text: `Connecting to the ${connectingTo}`, next: '', detail: '' }))
+  retry.toggleAttribute('hidden', state.phase !== 'update_needed')
+  passKeyboardOn(focused)
+}
+
+/** If what had the keyboard is hidden now, the screen gets it, as soon as there is one. */
+function passKeyboardOn(focused: Element | null): void {
+  if (focused instanceof HTMLElement && focused.closest('#remote [hidden]')) {
+    focused.blur() // Chrome has done this already, Safari would do it later
+    keyboardLost = true
+  }
+  if (!keyboardLost || screen.hidden) return
+  keyboardLost = false
+  if (document.activeElement === document.body) screen.focus()
+}

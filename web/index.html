@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Flipper Manager</title>
+    <link rel="icon" href="/src/icon.svg">
+    <link rel="stylesheet" href="/src/style.css">
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <header>
+      <h1 id="device">Flipper Manager</h1>
+      <dl>
+        <div id="firmware" hidden><dt>Firmware</dt><dd></dd></div>
+        <div id="battery" hidden><dt>Battery</dt><dd></dd></div>
+        <div id="storage" hidden><dt>SD card</dt><dd></dd></div>
+      </dl>
+      <p id="connection" role="status"></p>
+      <div id="note"></div>
+    </header>
+    <main>
+      <section id="remote" aria-labelledby="remote-title">
+        <h2 id="remote-title" class="visually-hidden">Screen and buttons</h2>
+        <div id="stage">
+          <div id="screen" role="application" tabindex="0" aria-label="Flipper screen" aria-describedby="keys" hidden>
+            <canvas width="128" height="64"></canvas>
+          </div>
+          <p id="keys" hidden>Arrow keys, Enter for OK, Escape or Backspace for Back. Tab leaves the screen.</p>
+          <p id="pause" aria-hidden="true"></p>
+          <p id="progress" class="visually-hidden" role="status"></p>
+          <div id="trouble">
+            <div id="problem"></div>
+            <button id="retry" type="button" hidden>Check again</button>
+          </div>
+        </div>
+        <div id="caption">
+          <p id="hint"></p>
+          <p id="lock" role="status"></p>
+        </div>
+        <div id="buttons" role="group" aria-label="Flipper buttons">
+          <button type="button" aria-disabled="true" data-key="up">Up <kbd aria-hidden="true">↑</kbd></button>
+          <button type="button" aria-disabled="true" data-key="left">Left <kbd aria-hidden="true">←</kbd></button>
+          <button type="button" aria-disabled="true" data-key="ok">OK <kbd aria-hidden="true">Enter</kbd></button>
+          <button type="button" aria-disabled="true" data-key="right">Right <kbd aria-hidden="true">→</kbd></button>
+          <button type="button" aria-disabled="true" data-key="down">Down <kbd aria-hidden="true">↓</kbd></button>
+          <button type="button" aria-disabled="true" data-key="back">Back <kbd aria-hidden="true">Esc</kbd></button>
+        </div>
+        <div id="message">
+          <div id="message-text"></div>
+          <button id="dismiss" type="button" hidden>Dismiss</button>
+        </div>
+      </section>
+      <section id="apps" aria-labelledby="apps-title">
+        <h2 id="apps-title">Apps</h2>
+        <button id="refresh" type="button" hidden>Refresh</button>
+        <p id="open-app" role="status"></p>
+        <p id="no-apps"></p>
+        <div id="apps-problem"></div>
+        <div id="list"></div>
+      </section>
+    </main>
+  </body>
+</html>

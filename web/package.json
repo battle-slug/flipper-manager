@@ -1,0 +1,16 @@
+{
+  "name": "flipper-manager-page",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "tsc --noEmit && vitest run --coverage",
+    "build": "tsc --noEmit && vite build"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "5.1.2",
+    "happy-dom": "21.0.4",
+    "typescript": "7.0.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}
