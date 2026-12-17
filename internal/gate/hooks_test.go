@@ -1,6 +1,7 @@
 package gate
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"os"
@@ -17,9 +18,9 @@ func TestHooksRunTheGate(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"pre-commit", nil, "run ./cmd/gate pre-commit\n"},
-		{"commit-msg", []string{"a message file"}, "run ./cmd/gate commit-msg a message file\n"},
-		{"pre-push", []string{"origin", "https://example.com/r"}, "run ./cmd/gate pre-push origin https://example.com/r\n"},
+		{"pre-commit", nil, "run\n./cmd/gate\npre-commit\n"},
+		{"commit-msg", []string{"a message file"}, "run\n./cmd/gate\ncommit-msg\na message file\n"},
+		{"pre-push", []string{"origin", "https://example.com/r"}, "run\n./cmd/gate\npre-push\norigin\nhttps://example.com/r\n"},
 	} {
 		t.Run(c.hook, func(t *testing.T) {
 			t.Parallel()
@@ -28,7 +29,7 @@ func TestHooksRunTheGate(t *testing.T) {
 				t.Fatal(err)
 			}
 			tools := t.TempDir()
-			if err := os.WriteFile(filepath.Join(tools, "go"), []byte("#!/bin/sh\necho \"$@\"\nexit 3\n"), 0o755); err != nil {
+			if err := os.WriteFile(filepath.Join(tools, "go"), []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\nexit 3\n"), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			cmd := exec.Command(script, c.args...)
@@ -54,7 +55,7 @@ func TestTheChecksAreOnInThisCopy(t *testing.T) {
 	}
 }
 
-// checksAreOn returns whether Git runs the installed hooks in a work folder.
+// checksAreOn returns whether Git runs the hooks of this version in a work folder.
 func checksAreOn(t *testing.T, dir string) bool {
 	t.Helper()
 	out, err := exec.Command("git", "-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir", "--git-path", "hooks").Output()
@@ -62,8 +63,13 @@ func checksAreOn(t *testing.T, dir string) bool {
 		t.Fatal(err)
 	}
 	shared, hooks, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	for _, name := range []string{"pre-commit", "commit-msg", "pre-push"} {
+		if installed, _ := os.ReadFile(filepath.Join(hooks, name)); !bytes.Equal(installed, hook) {
+			return false
+		}
+	}
 	_, err = os.Stat(filepath.Join(hooks, "gate"))
-	return err == nil && hooks == filepath.Join(shared, "gate")
+	return err == nil && hooks == filepath.Join(shared, "hooks")
 }
 
 func TestChecksAreOn(t *testing.T) {
@@ -86,6 +92,13 @@ func TestChecksAreOn(t *testing.T) {
 	}
 	if !checksAreOn(t, dir) {
 		t.Error("the checks count as off after install")
+	}
+	writeFiles(t, dir, map[string]string{".git/hooks/commit-msg": "#!/bin/sh\nexec go run ./cmd/gate commit-msg \"$1\"\n"})
+	if checksAreOn(t, dir) {
+		t.Error("the checks count as on although a hook is from an older version")
+	}
+	if Main(dir, []string{"install"}, strings.NewReader(""), &out) != 0 {
+		t.Fatal(out.String())
 	}
 	git("config", "core.hooksPath", ".husky/_") // what another tool does
 	if checksAreOn(t, dir) {

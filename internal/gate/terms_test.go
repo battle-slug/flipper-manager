@@ -79,6 +79,8 @@ func TestLocalTermsTreatsARealGitIdentityAsPrivate(t *testing.T) {
 			[]Term{{"your Git name", "Jane Q. Doe"}}},
 		{"a real name and address", "Jane Q. Doe", "jane.doe@example.com",
 			[]Term{{"your Git name", "Jane Q. Doe"}, {"your Git email address", "jane.doe@example.com"}, {"part of your Git email address", "jane.doe"}}},
+		{"an address whose first part has five letters", "Jane Q. Doe", "janeq@example.com",
+			[]Term{{"your Git name", "Jane Q. Doe"}, {"your Git email address", "janeq@example.com"}, {"part of your Git email address", "janeq"}}},
 		{"an address whose first part is an ordinary word", "Jane Q. Doe", "me@example.com",
 			[]Term{{"your Git name", "Jane Q. Doe"}, {"your Git email address", "me@example.com"}}},
 	} {
@@ -172,10 +174,26 @@ func TestLocalTermsSkipsNamesThatEveryMacCanHave(t *testing.T) {
 	}
 }
 
+// In some languages macOS names a Mac after its product, then its owner.
+func TestLocalTermsKeepsNamesThatHoldAPersonsName(t *testing.T) {
+	for _, name := range []string{"MacBook Pro von Jane", "Janes MacBook Pro", "Mac de Jane"} {
+		mac := testMac()
+		mac["scutil --get ComputerName"] = name + "\n"
+		terms, err := LocalTerms(answer(mac))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(terms, Term{"this Mac's name", name}) {
+			t.Errorf("%q counts as a name that every Mac can have", name)
+		}
+	}
+}
+
 // What is so short says little about its user, and is everywhere.
 func TestLocalTermsSkipsWhatIsTooShort(t *testing.T) {
 	mac := testMac()
 	mac["id -un"], mac["id -F"], mac[gitSetting+"user.signingkey"] = "j\n", "1234\n", "--\n"
+	mac["sysctl -n hw.model machdep.cpu.brand_string"] = "12345\nTest M3 Pro\n"
 	terms, err := LocalTerms(answer(mac))
 	if err != nil {
 		t.Fatal(err)
@@ -185,10 +203,30 @@ func TestLocalTermsSkipsWhatIsTooShort(t *testing.T) {
 			t.Errorf("%q counts as private", short)
 		}
 	}
+	if !slices.Contains(terms, Term{"this Mac's model or processor", "12345"}) {
+		t.Error("a number of five digits does not count as private")
+	}
+}
+
+// Addresses that begin with fc or fd stay in a home network, but say which one.
+// Devices whose names macOS takes from a serial number say whose they are.
+func TestLocalTermsFindsAddressesAndDevicesOfAHomeNetwork(t *testing.T) {
+	mac := testMac()
+	mac["ifconfig -a"] += "\tinet6 fd12:3456:" + ":17 prefixlen 64\n"
+	mac["ls /dev"] += "cu.usbmodemTEST7\n"
+	terms, err := LocalTerms(answer(mac))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []Term{{"a network address of this Mac", "fd12:3456:" + ":17"}, {"a device of this Mac", "usbmodemTEST7"}} {
+		if !slices.Contains(terms, want) {
+			t.Errorf("got %q, want it to contain %q", terms, want)
+		}
+	}
 }
 
 func TestOwnTermsReadsThePrivateList(t *testing.T) {
-	got, err := OwnTerms("# people and places\n\n  Testville  \nAunt Example\r\n42\n")
+	got, err := OwnTerms("# people and places\n\n  Testville  \n  # family\nAunt Example\r\n42\n")
 	want := []Term{{"a word from your private list", "Testville"}, {"a word from your private list", "Aunt Example"}, {"a word from your private list", "42"}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("got %q and %v, want %q", got, err, want)
@@ -196,9 +234,10 @@ func TestOwnTermsReadsThePrivateList(t *testing.T) {
 }
 
 func TestOwnTermsRefusesWhatCannotBeSearchedFor(t *testing.T) {
-	for _, entry := range []string{"x", "7", "-", "é"} {
-		if _, err := OwnTerms("Testville\n\n" + entry + "\n"); err == nil || !strings.Contains(err.Error(), "line 3 of your private word list is too short") {
-			t.Errorf("%q: got error %v, want one that names line 3", entry, err)
+	const short, remark = "line 3 of your private word list is too short", "line 3 of your private word list has a remark"
+	for entry, want := range map[string]string{"x": short, "7": short, "-": short, "é": short, "Testname   # my Flipper": remark, "Testville# home": remark} {
+		if _, err := OwnTerms("Testville\n\n" + entry + "\n"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: got error %v, want one that says %q", entry, err, want)
 		}
 	}
 }

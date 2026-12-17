@@ -31,7 +31,7 @@ var patterns = []pattern{
 		"a hardware address or card ID",
 		// The second form is how arp prints one. The third is how a Flipper prints a card.
 		regexp.MustCompile(`(?i)\b[0-9a-f]{2}(?:-[0-9a-f]{2}){5,}\b|(?:^|[^0-9a-z:])[0-9a-f]{1,2}(?::[0-9a-f]{1,2}){5,}\b|\bUID: *[0-9a-f]{2}(?:[ :-]?[0-9a-f]{2}){3,}\b`),
-		oneOf(`(?i:UID:|[^0-9a-z])?[0 :-]+`, `(?i).?00:00:5e:00:53:[0-9a-f]{2}`),
+		oneOf(`(?i:UID:|[^0-9a-z])?[0 :-]+`, `(?i).?00:00:5e:00:53:[0-9a-f]{2}`, `.?[0-9a-f](?::[0-9a-f])+`), // the last is a ratio
 	},
 	{
 		"a network address",
@@ -42,7 +42,7 @@ var patterns = []pattern{
 		"a network address",
 		// The whole run of characters, so that a::before in a style sheet is no address.
 		regexp.MustCompile(`[\pL\pN_-]*(?::[\pL\pN_-]*){2,}`),
-		exampleAddress,
+		exampleRun,
 	},
 	{
 		"a computer name",
@@ -61,13 +61,15 @@ var patterns = []pattern{
 	},
 	{
 		"a local time, which shows your time zone",
-		regexp.MustCompile(`\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?: \d{4})? ?[+-]\d{2}:?\d{2}\b`),
-		oneOf(`.*[+-]00:?00`, `15:04:05.*`), // the second is how Go describes a format
+		// Offsets go up to 14 hours. One with seconds is the end of a range of times.
+		regexp.MustCompile(`\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?: \d{4})? ?(?:GMT|UTC)?[+-](?:0\d|1[0-4]):?\d{2}(?::\d{2})?\b`),
+		oneOf(`.*[+-]00:?00`, `15:04:05.*`, `.*[+-]\d{2}:\d{2}:\d{2}`), // the second is how Go describes a format
 	},
 	{
 		"a Flipper's name",
-		// The last two are answers in the console and in the binary protocol.
-		regexp.MustCompile(`usbmodemflip_[\pL\pN]+|\bflip_\p{Lu}[\pL\pN]*|hardware[._]name(?: +: *|\x12[\x01-\x1f])[\pL\pN]+`),
+		// After hardware_name: the console, JSON or YAML, which source code with a
+		// small letter after the colon is not, and the binary protocol.
+		regexp.MustCompile(`usbmodemflip_[\pL\pN]+|\bflip_\p{Lu}[\pL\pN]+|hardware[._]name(?: +: *|"?: *["']|: \p{Lu}|\x12[\x01-\x1f])[\pL\pN]+`),
 		oneOf(`.*Testname[\pL\pN]*`),
 	},
 	{
@@ -102,18 +104,33 @@ func oneOf(expressions ...string) func(string) bool {
 }
 
 // Addresses that say nothing about a network: those of every computer, those
-// reserved for documentation, and netmasks.
+// reserved for documentation, netmasks, and the first ones of private ranges.
 var exampleRanges = []netip.Prefix{
 	netip.MustParsePrefix("127.0.0.0/8"),
-	netip.MustParsePrefix("0.0.0.0/32"),
+	netip.MustParsePrefix("172.16.0.0/32"),
+	netip.MustParsePrefix("192.168.0.0/32"),
 	netip.MustParsePrefix("192.0.2.0/24"),
 	netip.MustParsePrefix("198.51.100.0/24"),
 	netip.MustParsePrefix("203.0.113.0/24"),
 	netip.MustParsePrefix("255.0.0.0/8"),
 	netip.MustParsePrefix("::/3"), // no network uses these
 	netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("fc00::/128"),
 	netip.MustParsePrefix("fe80::/10"),
 	netip.MustParsePrefix("ff00::/8"),
+}
+
+// exampleRun checks the address in a run of characters and colons, which a
+// label, a port or a colon can touch.
+func exampleRun(run string) bool {
+	_, later, _ := strings.Cut(run, ":")
+	earlier := run[:strings.LastIndex(run, ":")]
+	for _, text := range []string{run, later, earlier} {
+		if _, err := netip.ParseAddr(text); err == nil {
+			return exampleAddress(text)
+		}
+	}
+	return true
 }
 
 // exampleAddress also accepts text that only resembles an address, such as a

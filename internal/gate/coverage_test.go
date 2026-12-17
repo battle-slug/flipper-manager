@@ -18,6 +18,8 @@ func TestLowCoverageNamesPackagesWithUntestedCode(t *testing.T) {
 		{"every package on its own", half + "m/b/b.go:1.1,2.2 1 0\n", []string{"m/b: tests run 0.0% of the code, and 98% is needed"}},
 		{"the same code seen by two test programs", "m/a/a.go:1.1,2.2 5 0\nm/a/a.go:1.1,2.2 5 2\nm/a/a.go:1.1,2.2 5 0\n", nil},
 		{"generated code", half + "m/pb/x.pb.go:1.1,2.2 900 0\n", nil},
+		{"code written by hand in a folder for generated code", half + "m/pb/hand.go:1.1,2.2 5 0\n", []string{"m/pb: tests run 0.0% of the code, and 98% is needed"}},
+		{"two packages with too little", "m/a/a.go:1.1,2.2 1 0\nm/b/b.go:1.1,2.2 1 0\n", []string{"m/a: tests run 0.0% of the code, and 98% is needed", "m/b: tests run 0.0% of the code, and 98% is needed"}},
 		{"rounding never helps", "m/a/a.go:1.1,2.2 9799 1\nm/a/a.go:3.1,4.2 201 0\n", []string{"m/a: tests run 97.9% of the code, and 98% is needed"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

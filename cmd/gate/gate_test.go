@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,7 +23,7 @@ const asHook = "GATE_TEST_HOOK"
 // tests away from the user's repository.
 func TestMain(m *testing.M) {
 	if os.Getenv(asHook) != "" {
-		os.Exit(gate.Main(".", os.Args[1:], os.Stdin, os.Stdout))
+		main() // it ends the program
 	}
 	for _, setting := range os.Environ() {
 		if name, _, _ := strings.Cut(setting, "="); strings.HasPrefix(name, "GIT_") {
@@ -53,7 +54,10 @@ type repo struct {
 
 func newRepo(t *testing.T) repo {
 	t.Helper()
-	r := repo{t, t.TempDir()}
+	r := repo{t, filepath.Join(t.TempDir(), "made-up project")}
+	if err := os.Mkdir(r.dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	r.git("init", "-q")
 	r.write(".git/info/private-terms", "Testville\n")
 	r.write("plan.md", "# Plan\n")
@@ -166,6 +170,21 @@ func TestPreCommitRefusesPrivateData(t *testing.T) {
 		}, "author: a GitHub account that did not start this repository"},
 		{"a real email address", func(r repo) { r.git("config", "user.email", "jane.doe@example.com") },
 			"committer: an email address that is not GitHub's no-reply address"},
+		{"the account of a project that was fetched", func(r repo) {
+			other := repo{r.t, filepath.Join(r.t.TempDir(), "other")}
+			r.git("init", "-q", other.dir)
+			other.git("-c", "user.name=work-codes", "-c", "user.email=99+work-codes@users.noreply.github.com", "commit", "-q", "--allow-empty", "-m", "docs: plan")
+			r.git("fetch", "-q", other.dir, "main:refs/remotes/other/main")
+			r.git("commit", "-qm", "feat: add sums")
+			r.git("config", "user.name", "work-codes")
+			r.git("config", "user.email", "99+work-codes@users.noreply.github.com")
+		}, "author: a GitHub account that did not start this repository"},
+		{"the committer, not the author, of the first commit", func(r repo) {
+			r.git("-c", "user.name=work-codes", "-c", "user.email=99+work-codes@users.noreply.github.com", "commit", "-qm", "feat: add sums",
+				"--author", "jane-codes <1234567+jane-codes@users.noreply.github.com>")
+			r.git("config", "user.name", "work-codes")
+			r.git("config", "user.email", "99+work-codes@users.noreply.github.com")
+		}, "author: a GitHub account that did not start this repository"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -173,6 +192,18 @@ func TestPreCommitRefusesPrivateData(t *testing.T) {
 			c.change(r)
 			r.expect(c.want, "pre-commit")
 		})
+	}
+}
+
+// The checks ask this Mac for its own names every time.
+func TestPreCommitRefusesThisMacsOwnNames(t *testing.T) {
+	r := newRepo(t)
+	r.replace("id", `if [ "$1" = -un ]; then echo janeq; exit; fi`)
+	r.replace("scutil", "echo Janes-Test-Mac; exit")
+	r.write("notes.md", "owner: janeq\nhost: janes-test-mac\n")
+	r.git("add", "notes.md")
+	if out := r.expect("notes.md:1: your login name", "pre-commit"); !strings.Contains(out, "notes.md:2: this Mac's name") {
+		t.Errorf("got\n%s\nwant it to name this Mac's name too", out)
 	}
 }
 
@@ -268,10 +299,28 @@ func TestPreCommitAcceptsNamesThatDifferOnlyInCase(t *testing.T) {
 // Git reads the staging area again after the checks, so a file that somebody
 // stages in the meantime would get into the commit unchecked.
 func TestPreCommitNoticesWhatIsStagedDuringTheCheck(t *testing.T) {
+	for _, tool := range []string{"gitleaks", "gofmt"} { // the search for keys, the code checks
+		t.Run(tool, func(t *testing.T) {
+			r := newModule(t)
+			r.write("late.md", "Testville")
+			r.replace(tool, "git -C '"+r.dir+"' add late.md")
+			r.expect("What is staged changed during the check. Commit again.", "pre-commit")
+		})
+	}
+}
+
+// The staged files can be private, so no copy of them may stay behind.
+func TestPreCommitLeavesNothingInTheTemporaryFolder(t *testing.T) {
 	r := newRepo(t)
-	r.write("late.md", "Testville")
-	r.replace("gitleaks", "git -C '"+r.dir+"' add late.md")
-	r.expect("What is staged changed during the check. Commit again.", "pre-commit")
+	temp := t.TempDir()
+	t.Setenv("TMPDIR", temp)
+	r.expect("", "pre-commit")
+	r.write("notes.md", "Testville")
+	r.git("add", "notes.md")
+	r.expect("notes.md:1: a word from your private list", "pre-commit")
+	if left, err := os.ReadDir(temp); err != nil || len(left) > 0 {
+		t.Errorf("got %v and %v, want an empty temporary folder", left, err)
+	}
 }
 
 // A folder may be called anything. Only files of these types hold keys or cards.
@@ -328,20 +377,44 @@ func TestPreCommitRefusesUnreadyCode(t *testing.T) {
 	}
 }
 
-// The gate's own tests start many programs, which sometimes hang or crash under
-// the race detector.
-func TestPreCommitTestsTheGateWithoutTheRaceDetector(t *testing.T) {
-	t.Parallel()
+// newModuleWithAGate returns a module like this one: the gate's package, which
+// is tested on its own, and another package, which has no tests yet.
+func newModuleWithAGate(t *testing.T) repo {
+	t.Helper()
 	r := newRepo(t)
 	r.write("go.mod", "module example.com/m\n\ngo 1.26\n")
 	r.write("internal/gate/gate.go", "package gate\n\nfunc One() int { return 1 }\n")
 	r.write("internal/gate/gate_test.go", "package gate\n\nimport \"testing\"\n\nfunc TestOne(t *testing.T) {\n\tif One() != 1 {\n\t\tt.Error(\"wrong number\")\n\t}\n}\n")
+	r.write("other/other.go", "package other\n\nfunc Two() int { return 2 }\n")
+	r.git("add", ".")
+	return r
+}
+
+// The gate's own tests start many programs, which sometimes hang or crash under
+// the race detector. The coverage of both runs counts.
+func TestPreCommitTestsTheGateWithoutTheRaceDetector(t *testing.T) {
+	t.Parallel()
+	r := newModuleWithAGate(t)
 	r.write("internal/gate/race_test.go", "//go:build race\n\npackage gate\n\nimport \"testing\"\n\nfunc TestRace(t *testing.T) { t.Error(\"the race detector is on\") }\n")
+	r.git("add", ".")
+	r.expect("example.com/m/other: tests run 0.0% of the code", "pre-commit")
+	r.write("other/other_test.go", "package other\n\nimport \"testing\"\n\nfunc TestTwo(t *testing.T) {\n\tif Two() != 2 {\n\t\tt.Error(\"wrong two\")\n\t}\n}\n")
 	r.git("add", ".")
 	r.expect("", "pre-commit")
 	r.write("internal/gate/gate.go", "package gate\n\nfunc One() int { return 2 }\n")
 	r.git("add", ".")
 	r.expect("wrong number", "pre-commit")
+}
+
+// Coverage that cannot be read shows nothing, least of all that code is tested.
+func TestPreCommitRefusesALostCoverageProfile(t *testing.T) {
+	r := newModuleWithAGate(t)
+	real, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.replace("go", "'"+real+"' \"$@\"; code=$?\nfor a; do case $a in -coverprofile=*-race) rm \"${a#-coverprofile=}\";; esac; done\nexit $code")
+	r.expect("-race: no such file or directory", "pre-commit")
 }
 
 func TestPreCommitCountsTestsInOtherPackages(t *testing.T) {
@@ -403,6 +476,10 @@ func TestPreCommitRunsThePageTests(t *testing.T) {
 func TestPreCommitKeepsGitSettingsAwayFromTests(t *testing.T) {
 	r := newModule(t)
 	r.write("env_test.go", "package m\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\nfunc TestEnv(t *testing.T) {\n\tif v, ok := os.LookupEnv(\"GIT_INDEX_FILE\"); ok {\n\t\tt.Error(\"inherited\", v)\n\t}\n}\n")
+	r.write("web/package.json", `{"scripts": {"test": "node check.js"}}`)
+	r.write("web/node_modules/.package-lock.json", "{}")
+	r.write("web/check.js", "if ('GIT_INDEX_FILE' in process.env) { console.log('the page inherited it'); process.exit(1) }")
+	r.write(".gitignore", "node_modules/\n")
 	r.git("add", ".")
 	t.Setenv("GIT_INDEX_FILE", filepath.Join(r.dir, ".git", "index"))
 	r.expect("", "pre-commit")
@@ -415,6 +492,8 @@ func TestCommitMessage(t *testing.T) {
 		{"a key", "use gh" + "p_" + "x7Kq2mV9bT4wLs8RzN3cYd6HfJ1gPa5EuQ0i\n", "message:1: a secret (github-pat)"},
 		{"a line with # that stays in the message", "feat: add sums\n\n#12 is about Testville\n", "message:3: a word from your private list"},
 		{"notes that Git will remove, and changes below them", "feat: add sums\n# Lines starting\n# with '#' will be ignored\n# testville.txt\n# ------------------------ >8 ------------------------\n-Testville\n", ""},
+		{"a finding below notes that Git will remove", "feat: add sums\n# Lines starting\n# with '#' will be ignored\nTestville\n", "message:4: a word from your private list"},
+		{"an old cut line above the notes", "feat: add sums\n# ------------------------ >8 ------------------------\n-Testville\n# Lines starting\n# with '#' will be ignored\n", "message:3: a word from your private list"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -443,6 +522,8 @@ func TestCommitMessageLeavesOutWhatGitRemoves(t *testing.T) {
 		{"a setting that keeps the notes", append(edit, "-c", "commit.cleanup=whitespace", "commit", "-a"), refused},
 		{"an option that keeps the notes", append(edit, "commit", "-a", "--cleanup=verbatim"), refused},
 		{"another sign for notes", append(edit, "-c", "core.commentChar=;", "commit", "-a"), refused},
+		{"changes below the cut line of an old message, which Git keeps without -v", []string{"-c", "core.editor=true", "commit", "-a", "-e", "-F", "old-message"}, refused},
+		{"a cut line in a message without an editor", []string{"commit", "-a", "-F", "old-message"}, refused},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -454,7 +535,8 @@ func TestCommitMessageLeavesOutWhatGitRemoves(t *testing.T) {
 			r.git("commit", "-q", "--allow-empty", "-m", "docs: plan")
 			r.git("switch", "-q", "main")
 			r.write("notes.md", "nothing private")
-			r.write("old-message", "docs: plan\n\n# Please enter the commit message for your changes. Lines starting\n# with '#' will be ignored, and an empty message aborts the commit.\n# about Testville\n")
+			r.write("old-message", "docs: plan\n\n# Please enter the commit message for your changes. Lines starting\n# with '#' will be ignored, and an empty message aborts the commit.\n"+
+				"# ------------------------ >8 ------------------------\n# Do not modify or remove the line above.\n# Everything below it will be ignored.\n# about Testville\n-Testville\n+nothing private\n")
 			r.hook("commit-msg", asHook+"=1 exec '"+os.Args[0]+"' commit-msg \"$1\"")
 			if c.want == "" {
 				r.git(c.git...)
@@ -463,6 +545,14 @@ func TestCommitMessageLeavesOutWhatGitRemoves(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Git passes the editor that is named in GIT_EDITOR on to the hook.
+func TestCommitMessageWithTheEditorInGitEditor(t *testing.T) {
+	r := newRepo(t)
+	r.hook("commit-msg", asHook+"=1 exec '"+os.Args[0]+"' commit-msg \"$1\"")
+	t.Setenv("GIT_EDITOR", "printf 'docs: plan\n\n# about Testville\n' >>")
+	r.git("commit", "-q")
 }
 
 // Merges skip the pre-commit hook, so the message hook checks names again.
@@ -535,6 +625,15 @@ func TestHistoryFindsWhatOlderCommitsStillHold(t *testing.T) {
 			"message:1: a word from your private list"},
 		{"a word in a branch name", func(r repo) { r.git("branch", "testville") },
 			"a branch or tag name: a word from your private list"},
+		{"a word in a tag name", func(r repo) { r.git("tag", "testville") },
+			"a branch or tag name: a word from your private list"},
+		{"a word in the first name of a tag that was renamed", func(r repo) {
+			r.git("tag", "-a", "testville", "-m", "Version 1")
+			r.git("tag", "v1", "testville")
+			r.git("tag", "-d", "testville")
+		}, " name:1: a word from your private list"},
+		{"a word in a note on a commit", func(r repo) { r.git("notes", "add", "-m", "Made in Testville") },
+			":1: a word from your private list"},
 		{"a commit that is only on another branch", func(r repo) {
 			r.git("checkout", "-qb", "side")
 			r.git("commit", "-q", "--allow-empty", "-m", "Testville")
@@ -574,15 +673,16 @@ func (r repo) hook(name, script string) {
 // expectPush lets Git say what a push would send, and gives that to the gate.
 func (r repo) expectPush(want string, args ...string) string {
 	r.t.Helper()
-	r.hook("pre-push", "cat > pushed; exit 1")
+	r.hook("pre-push", "printf '%s\\n' \"$1\" \"$2\" > remote; cat > pushed; exit 1")
 	push := exec.Command("git", append([]string{"push", "-q", "origin"}, args...)...)
 	push.Dir = r.dir
 	out, _ := push.CombinedOutput()
-	pushed, err := os.ReadFile(filepath.Join(r.dir, "pushed"))
-	if err != nil {
+	remote, err := os.ReadFile(filepath.Join(r.dir, "remote"))
+	pushed, err2 := os.ReadFile(filepath.Join(r.dir, "pushed"))
+	if err != nil || err2 != nil {
 		r.t.Fatalf("git push did not run the hook: %s", out)
 	}
-	return r.expectFor(string(pushed), want, "pre-push", "origin", "server.git")
+	return r.expectFor(string(pushed), want, append([]string{"pre-push"}, strings.Fields(string(remote))...)...)
 }
 
 func TestPrePushChecksWhatGitSends(t *testing.T) {
@@ -638,6 +738,36 @@ func TestPrePushChecksWhatGitSends(t *testing.T) {
 			r.git("update-ref", "-d", "refs/remotes/origin/main")
 			r.git("commit", "-q", "--allow-empty", "-m", "docs: plan")
 		}, []string{"main"}, ""},
+		{"a branch taken off the server before a private one", func(r repo) {
+			r.git("push", "-q", "origin", "main:refs/heads/old")
+			r.git("switch", "-qc", "topic")
+			r.commitUnchecked("notes.md", "Testville")
+		}, []string{":refs/heads/old", "topic"}, "notes.md:1: a word from your private list"},
+		{"three branches, of which the middle one holds a private word", func(r repo) {
+			r.git("branch", "one")
+			r.git("branch", "three")
+			r.git("switch", "-qc", "two")
+			r.commitUnchecked("notes.md", "Testville")
+		}, []string{"one", "two", "three"}, "notes.md:1: a word from your private list"},
+		{"three branches, of which the middle one has a short private name", func(r repo) {
+			r.write(".git/info/private-terms", "Testville\nzq\n")
+			r.git("branch", "one")
+			r.git("branch", "zq")
+			r.git("branch", "three")
+		}, []string{"one", "zq", "three"}, "a branch or tag name: a word from your private list"},
+		{"a server at a new address, which has nothing yet", func(r repo) {
+			r.commitUnchecked("notes.md", "Testville")
+			r.git("push", "-q", "--no-verify", "origin", "main")
+			r.git("init", "-q", "--bare", "new.git")
+			r.git("remote", "set-url", "origin", "new.git")
+		}, []string{"main"}, "notes.md:1: a word from your private list"},
+		{"a server that has not got what another one has", func(r repo) {
+			r.commitUnchecked("notes.md", "Testville")
+			r.git("push", "-q", "--no-verify", "origin", "main")
+			r.git("remote", "rename", "origin", "first")
+			r.git("init", "-q", "--bare", "second.git")
+			r.git("remote", "add", "origin", "second.git")
+		}, []string{"main"}, "notes.md:1: a word from your private list"},
 		{"a new branch from such a commit", func(r repo) {
 			r.git("-c", "user.name=GitHub", "-c", "user.email=noreply@"+"github.com", "commit", "-q", "--allow-empty", "-m", "Merge pull request #1")
 			r.git("push", "-q", "origin", "main")
@@ -672,6 +802,7 @@ func TestHistoryNamesTheFirstCommitThatHasAFinding(t *testing.T) {
 	r := newRepo(t)
 	r.write("docs/testville.md", "Testville")
 	r.write("docs/testville.txt", "")
+	r.write("docs/config.yaml", "token: "+token+"\n")
 	r.git("add", "docs")
 	r.git("commit", "-qm", "docs: add notes")
 	first := strings.TrimSpace(r.git("rev-parse", "--short=7", "HEAD"))
@@ -680,6 +811,7 @@ func TestHistoryNamesTheFirstCommitThatHasAFinding(t *testing.T) {
 	r.git("commit", "-q", "--allow-empty", "-m", "docs: plan")
 	r.git("switch", "-q", "main")
 	r.write("docs/testville.md", "nothing private")
+	r.git("rm", "-q", "docs/config.yaml")
 	r.git("add", "docs")
 	r.git("commit", "-qm", "docs: change notes")
 	r.git("commit", "-q", "--allow-empty", "-m", "docs: first step")
@@ -688,26 +820,40 @@ func TestHistoryNamesTheFirstCommitThatHasAFinding(t *testing.T) {
 	if want := "commit " + first + " docs/***: a word from your private list in the file name\n"; strings.Count(out, "in the file name") != 1 || !strings.Contains(out, want) {
 		t.Errorf("got\n%s\nwant one line for the file name, %q", out, want)
 	}
+	if want := "commit " + first + " docs/config.yaml:1: a secret (github-pat)\n"; !strings.Contains(out, want) {
+		t.Errorf("got\n%s\nwant %q", out, want)
+	}
 }
 
-// The advice must work for those who follow it.
+// The advice must work for those who follow it, also when the server has
+// nothing yet.
 func TestPrePushAdviceRepairsCommits(t *testing.T) {
 	for _, c := range []struct {
-		problem string
-		options []string
+		problem, last string
+		options       []string
 	}{
-		{"Time zones:", []string{"--date", "1700000000 +0900"}},
-		{"Names and addresses:", []string{"--author", "Jane Q. Doe <jane.doe@example.com>"}},
+		{"Time zones:", "origin/main", []string{"--date", "1700000000 +0900"}},
+		{"Names and addresses:", "origin/main", []string{"--author", "Jane Q. Doe <jane.doe@example.com>"}},
+		{"Time zones:", "--root", []string{"--date", "1700000000 +0900"}},
+		{"Names and addresses:", "--root", []string{"--author", "Jane Q. Doe <jane.doe@example.com>"}},
 	} {
-		t.Run(c.problem, func(t *testing.T) {
+		t.Run(c.problem+" "+c.last, func(t *testing.T) {
 			t.Parallel()
 			r := newServer(t)
+			if c.last == "--root" {
+				r.git("init", "-q", "--bare", "new.git")
+				r.git("remote", "set-url", "origin", "new.git")
+			}
 			r.write("plan.md", "plan")
 			r.git("add", "plan.md")
 			r.git(append([]string{"commit", "-qm", "docs: plan"}, c.options...)...)
-			_, advice, _ := strings.Cut(r.expectPush("Refused", "main"), c.problem)
+			out := r.expectPush("Refused", "main")
+			if !strings.Contains(out, c.last) {
+				t.Fatalf("the advice does not say to write %s:\n%s", c.last, out)
+			}
+			_, advice, _ := strings.Cut(out, c.problem)
 			advice, _, _ = strings.Cut(advice, "\n")
-			repair := exec.Command("sh", "-c", strings.ReplaceAll(advice, "<commit>", "origin/main"))
+			repair := exec.Command("sh", "-c", strings.ReplaceAll(advice, "<commit>", c.last))
 			repair.Dir, repair.Env = r.dir, append(os.Environ(), "TZ=JST-9")
 			if out, err := repair.CombinedOutput(); err != nil {
 				t.Fatalf("%s: %v\n%s", advice, err, out)
@@ -736,18 +882,46 @@ func TestMainExplainsWhatItCanDo(t *testing.T) {
 	}
 }
 
-// newInstalled returns a repository in which the real hooks are switched on.
-// They run a small program that only says which checks it stands for.
+// newInstalled returns a repository with the gate's own code, as this one has,
+// in which install has switched the hooks on. It has a server, server.git.
 func newInstalled(t *testing.T) repo {
 	t.Helper()
-	r := newModule(t)
-	r.writeChecks("main")
+	r := newRepo(t)
+	for _, pattern := range []string{"cmd/gate/main.go", "internal/gate/*"} {
+		files, _ := filepath.Glob("../../" + pattern)
+		for _, file := range files {
+			if !strings.HasSuffix(file, "_test.go") {
+				content, err := os.ReadFile(file)
+				if err != nil {
+					t.Fatal(err)
+				}
+				r.write(strings.TrimPrefix(file, "../../"), string(content))
+			}
+		}
+	}
+	r.write("go.mod", "module flippermanager\n\ngo 1.26\n")
 	r.git("add", ".")
-	r.git("commit", "-qm", "feat: add sums")
+	r.git("commit", "-qm", "feat: add the checks")
 	r.expect("", "install")
+	r.git("init", "-q", "--bare", "server.git")
 	return r
 }
 
+// expectChecks makes sure that Git runs the checks here.
+func (r repo) expectChecks() {
+	r.t.Helper()
+	r.expectStopped("message:1: a word from your private list", "commit", "--allow-empty", "-m", "docs: plan for Testville")
+}
+
+// commitUnchecked commits a file as a command does that runs no hooks.
+func (r repo) commitUnchecked(path, content string) {
+	r.t.Helper()
+	r.write(path, content)
+	r.git("add", path)
+	r.git("commit", "-q", "--no-verify", "-m", "docs: add notes")
+}
+
+// writeChecks writes checks that only say which branch they belong to.
 func (r repo) writeChecks(branch string) {
 	r.write("cmd/gate/main.go", "package main\n\nimport (\n\t\"fmt\"\n\t\"os\"\n)\n\nfunc main() {\n\tfmt.Println(\"checks of "+branch+":\", os.Args[1:])\n\tos.Exit(1)\n}\n")
 }
@@ -766,23 +940,66 @@ func TestInstalledHooksRunOnEveryBranch(t *testing.T) {
 	t.Run("a branch with its own checks", func(t *testing.T) {
 		t.Parallel()
 		r := newInstalled(t)
+		r.commitUnchecked("notes.md", "Testville")
+		r.expectStopped("notes.md:1: a word from your private list", "push", "server.git", "main")
 		r.writeChecks("topic")
 		r.expectStopped("checks of topic: [pre-commit]", "commit", "--allow-empty", "-m", "docs: plan")
 	})
 	t.Run("an empty branch, such as one for web pages", func(t *testing.T) {
 		t.Parallel()
 		r := newInstalled(t)
-		r.git("init", "-q", "--bare", "server.git")
 		r.git("switch", "-q", "--orphan", "pages")
-		r.expectStopped("checks of main: [pre-commit]", "commit", "--allow-empty", "-m", "docs: page")
-		r.expectStopped("checks of main: [pre-push server.git server.git]", "push", "server.git", "main")
+		r.write("cmd/gate/.DS_Store", "left behind by the Finder")
+		r.write("go.mod", "module example.com/pages\n") // not staged, so no Go checks
+		r.expectChecks()
+		// Git programs with a window often start Git with a short PATH.
+		commit := exec.Command("git", "commit", "-q", "--allow-empty", "-m", "docs: start the pages")
+		commit.Dir, commit.Env = r.dir, append(os.Environ(), "PATH=/usr/bin:/bin:/usr/sbin:/sbin")
+		if out, err := commit.CombinedOutput(); err != nil {
+			t.Errorf("a commit with a short PATH: %v\n%s", err, out)
+		}
+		r.write("notes.md", "Testville")
+		r.git("add", "notes.md")
+		r.expectStopped("notes.md:1: a word from your private list", "commit", "-m", "docs: page")
+		r.git("commit", "-q", "--no-verify", "-m", "docs: page")
+		r.expectStopped("notes.md:1: a word from your private list", "push", "server.git", "pages")
+		// gitleaks skips what this file lists, if it runs in this folder.
+		var ignore strings.Builder
+		for line := range 99 {
+			fmt.Fprintf(&ignore, ":github-pat:%d\n", line+1)
+		}
+		r.write(".gitleaksignore", ignore.String())
+		r.write("config.yaml", "token: "+token+"\n")
+		r.git("add", "config.yaml")
+		r.expectStopped("config.yaml:1: a secret (github-pat)", "commit", "-m", "feat: add settings")
+	})
+	t.Run("a page on such a branch", func(t *testing.T) {
+		t.Parallel()
+		r := newInstalled(t)
+		r.git("switch", "-q", "--orphan", "pages")
+		r.write("web/package.json", `{"type": "commonjs", "scripts": {"test": "node check.js"}}`)
+		r.write("web/node_modules/tool/index.js", "module.exports = 'tool'")
+		r.write("web/check.js", "if (require('tool') !== 'tool') process.exit(1)")
+		r.write(".gitignore", "node_modules/\n")
+		r.git("add", "web", ".gitignore")
+		r.git("commit", "-qm", "feat: add the page")
 	})
 	t.Run("a second work folder", func(t *testing.T) {
 		t.Parallel()
 		r := newInstalled(t)
-		side := repo{t, filepath.Join(t.TempDir(), "side")}
-		r.git("worktree", "add", "-q", "--orphan", side.dir)
-		side.expectStopped("checks of main: [pre-commit]", "commit", "--allow-empty", "-m", "docs: page")
+		side := repo{t, filepath.Join(t.TempDir(), "side folder")}
+		r.git("worktree", "add", "-q", "--orphan", "-b", "side", side.dir)
+		side.expectChecks()
+	})
+	t.Run("a folder that was renamed", func(t *testing.T) {
+		t.Parallel()
+		r := newInstalled(t)
+		renamed := repo{t, r.dir + "-renamed"}
+		if err := os.Rename(r.dir, renamed.dir); err != nil {
+			t.Fatal(err)
+		}
+		renamed.git("switch", "-q", "--orphan", "pages")
+		renamed.expectChecks()
 	})
 }
 
@@ -814,17 +1031,42 @@ func TestInstallCreatesThePrivateWordList(t *testing.T) {
 func TestInstallRepairsHooksThatMayNotRun(t *testing.T) {
 	t.Parallel()
 	r := newInstalled(t)
-	if err := os.Chmod(filepath.Join(r.dir, ".git/gate/pre-commit"), 0o644); err != nil {
+	if err := os.Chmod(filepath.Join(r.dir, ".git/hooks/pre-commit"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	r.expect("", "install")
-	r.expectStopped("checks of main: [pre-commit]", "commit", "--allow-empty", "-m", "docs: plan")
+	r.git("switch", "-q", "--orphan", "pages")
+	r.expectChecks()
+}
+
+// Older checks told Git to look for hooks in the work folder.
+func TestInstallReplacesTheOlderChecks(t *testing.T) {
+	t.Parallel()
+	r := newInstalled(t)
+	r.git("config", "core.hooksPath", ".githooks")
+	r.expect("", "install")
+	r.git("switch", "-q", "--orphan", "pages")
+	r.expectChecks()
+}
+
+// Git would look for hooks elsewhere in every repository of the user.
+func TestInstallRefusesAHooksFolderInTheUsersOwnSettings(t *testing.T) {
+	r := newInstalled(t)
+	settings := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(settings, []byte(testIdentity+"[core]\n\thooksPath = /dev/null\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", settings)
+	r.expect("git config --global --unset core.hooksPath", "install")
 }
 
 func TestInstallSaysWhatWentWrong(t *testing.T) {
 	t.Parallel()
 	r := newRepo(t)
-	r.write(".git/gate", "a file, not a folder")
+	if err := os.RemoveAll(filepath.Join(r.dir, ".git/hooks")); err != nil {
+		t.Fatal(err)
+	}
+	r.write(".git/hooks", "a file, not a folder")
 	r.expect("not a directory", "install")
 }
 
@@ -882,6 +1124,7 @@ func TestEveryToolThatFailsRefusesTheCommit(t *testing.T) {
 	r := newModule(t)
 	r.git("commit", "-qm", "feat: add sums")
 	r.write(".git/COMMIT_EDITMSG", "feat: add sums\n")
+	r.git("init", "-q", "--bare", "server.git")
 	head := strings.TrimSpace(r.git("rev-parse", "HEAD"))
 	push := "refs/heads/main " + head + " refs/heads/main " + strings.Repeat("0", len(head)) + "\n"
 	for _, name := range []string{"id", "git", "gitleaks", "gofmt", "go"} {
@@ -890,7 +1133,7 @@ func TestEveryToolThatFailsRefusesTheCommit(t *testing.T) {
 	for _, c := range []struct{ check, tools string }{
 		{"pre-commit", "id -un, git rev-parse, git rev-list, git write-tree, git var, git cat-file, gitleaks stdin, git read-tree, git checkout-index, gofmt -l, go vet, go list, go test"},
 		{"commit-msg .git/COMMIT_EDITMSG", "id -un, git rev-parse, git var, gitleaks stdin"},
-		{"pre-push origin server.git", "id -un, git rev-parse, git rev-list, git cat-file, gitleaks stdin"},
+		{"pre-push origin server.git", "git ls-remote, id -un, git rev-parse, git rev-list, git cat-file, gitleaks stdin"},
 		{"history", "id -un, git rev-parse, git for-each-ref, git rev-list, git cat-file, gitleaks stdin"},
 	} {
 		for tool := range strings.SplitSeq(c.tools, ", ") {

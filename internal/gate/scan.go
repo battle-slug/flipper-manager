@@ -117,9 +117,11 @@ func (s *Scanner) Commit(where string, raw []byte) []Finding {
 	var findings []Finding
 	header, message, _ := strings.Cut(string(raw), "\n\n")
 	for line := range strings.SplitSeq(header, "\n") {
-		switch role, person, _ := strings.Cut(line, " "); role {
+		switch key, value, _ := strings.Cut(line, " "); key {
 		case "author", "committer", "tagger":
-			findings = append(findings, s.Identity(where+" "+role, person)...)
+			findings = append(findings, s.Identity(where+" "+key, value)...)
+		case "tag": // the name it was made with, which it keeps when it is renamed
+			findings = append(findings, s.Text(where+" name", []byte(value))...)
 		}
 	}
 	if signature.Match(raw) {
@@ -174,7 +176,15 @@ func githubLogin(email string) (login string, ok bool) {
 
 // Text looks for private data in text. Each kind is reported once per line.
 func (s *Scanner) Text(where string, text []byte) []Finding {
-	hits := append(s.search(text), s.search(decode(text))...)
+	hits := s.search(text)
+	for range 3 { // a code can stand inside another, as in JSON in a Go string
+		plain := decode(text)
+		if bytes.Equal(plain, text) {
+			break
+		}
+		text = plain
+		hits = append(hits, s.search(text)...)
+	}
 	slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(a.line, b.line) })
 	var findings []Finding
 	seen := map[hit]bool{}
@@ -188,8 +198,8 @@ func (s *Scanner) Text(where string, text []byte) []Finding {
 }
 
 // code is a character that is written as a code in source text, in a web
-// address or in a page.
-var code = regexp.MustCompile(`\\(?:[ntr/\\]|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|[0-3][0-7]{2})|%[0-9A-Fa-f]{2}|&#?\w+;`)
+// address or in a page, or a code that colours the text in a terminal.
+var code = regexp.MustCompile(`\\(?:[ntr/\\]|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|[0-3][0-7]{2})|%[0-9A-Fa-f]{2}|&#?\w+;|\x1b\[[0-?]*[ -/]*[@-~]`)
 
 // decode replaces codes with the characters that they stand for. A line break
 // becomes a space, so that every line keeps its number.
@@ -197,6 +207,8 @@ func decode(text []byte) []byte {
 	return code.ReplaceAllFunc(text, func(c []byte) []byte {
 		var plain string
 		switch {
+		case c[0] == '\x1b':
+			plain = " "
 		case c[0] == '%':
 			plain, _ = url.PathUnescape(string(c))
 		case c[0] == '&':

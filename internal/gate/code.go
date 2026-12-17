@@ -92,23 +92,27 @@ func testProgram(tree, coverage string) (profile string, err error) {
 			others = append(others, name)
 		}
 	}
-	test := func(mode string, packages []string) func() error {
+	test := func(into *string, mode string, packages []string) func() error {
 		return func() error {
 			if packages == nil {
-				return nil
+				return nil // an empty profile is refused later
 			}
 			// Go stops a test that hangs before the gate stops Go, and names it.
+			// Without -trimpath, Go would run every test again in each new copy.
 			timeout := limits["go"] - time.Minute
-			return goCommand(tree, append([]string{"test", mode, "-trimpath", "-timeout=" + timeout.String(),
+			err := goCommand(tree, append([]string{"test", mode, "-trimpath", "-timeout=" + timeout.String(),
 				"-coverpkg=" + strings.Join(packages, ","), "-coverprofile=" + coverage + mode}, packages...)...)
+			if err != nil {
+				return err
+			}
+			content, err := os.ReadFile(coverage + mode)
+			*into = string(content)
+			return err
 		}
 	}
-	if err := together(test("-race", others), test("-covermode=atomic", own)); err != nil {
-		return "", err
-	}
-	raced, _ := os.ReadFile(coverage + "-race") // an empty profile is refused later
-	plain, _ := os.ReadFile(coverage + "-covermode=atomic")
-	return string(raced) + string(plain), nil
+	var raced, plain string
+	err = together(test(&raced, "-race", others), test(&plain, "-covermode=atomic", own))
+	return raced + plain, err
 }
 
 // checkPage runs the page's own tests, which also measure their coverage.
@@ -126,7 +130,8 @@ func checkPage(page, tools string) error {
 	if err != nil {
 		return err
 	}
-	if out, err := command(page, nil, nil, "node", "--run", "test"); err != nil {
+	// The same variables would point the page's tests at the user's repository.
+	if out, err := command(page, without("GIT_"), nil, "node", "--run", "test"); err != nil {
 		return fmt.Errorf("%w%s", err, out)
 	}
 	return nil

@@ -41,7 +41,7 @@ func Main(dir string, args []string, in io.Reader, out io.Writer) int {
 	case len(args) == 2 && args[0] == "commit-msg":
 		err = g.commitMessage(args[1])
 	case len(args) == 3 && args[0] == "pre-push":
-		err = g.prePush(args[1], in)
+		err = g.prePush(args[2], in)
 	case slices.Equal(args, []string{"history"}):
 		err = g.history()
 	default:
@@ -70,14 +70,15 @@ const firstList = `# Words that are private to you, one per line: names, places,
 var hook []byte
 
 // install makes Git run the checks in every work folder of this repository. The
-// hooks and the program go to the Git folder that all of them share, because a
-// branch may not have them. It returns where the private word list is.
+// hooks and the program go to Git's own folder for hooks, because a branch may
+// not have them. All work folders share it, and it moves with the repository.
+// It returns where the private word list is.
 func (g gate) install() (list string, err error) {
 	shared, err := g.shared()
 	if err != nil {
 		return "", err
 	}
-	hooks, list := filepath.Join(shared, "gate"), filepath.Join(shared, wordList)
+	hooks, list := filepath.Join(shared, "hooks"), filepath.Join(shared, wordList)
 	err = errors.Join(os.MkdirAll(hooks, 0o755), os.MkdirAll(filepath.Dir(list), 0o755))
 	for _, name := range []string{"pre-commit", "commit-msg", "pre-push"} {
 		file := filepath.Join(hooks, name)
@@ -87,10 +88,11 @@ func (g gate) install() (list string, err error) {
 	if _, missing := os.Stat(list); errors.Is(missing, fs.ErrNotExist) {
 		err = errors.Join(err, os.WriteFile(list, []byte(firstList), 0o600))
 	}
+	// Older checks set this. Git fails if it is not set.
+	g.git(nil, "config", "--unset-all", "core.hooksPath")
 	for _, step := range [][]string{
 		{"gitleaks", "version"},
 		{"go", "build", "-o", filepath.Join(hooks, "gate"), "./cmd/gate"},
-		{"git", "config", "core.hooksPath", hooks},
 		// A signature shows whose key made it.
 		{"git", "config", "commit.gpgsign", "false"},
 		{"git", "config", "tag.gpgsign", "false"},
@@ -98,6 +100,14 @@ func (g gate) install() (list string, err error) {
 		if err == nil {
 			_, err = command(g.dir, nil, nil, step[0], step[1:]...)
 		}
+	}
+	if err != nil {
+		return list, err
+	}
+	// The user's own Git settings can send Git to another folder.
+	used, err := g.git(nil, "rev-parse", "--path-format=absolute", "--git-path", "hooks")
+	if err == nil && strings.TrimSpace(used) != hooks {
+		err = errors.New("gate: Git looks for hooks in another folder. Remove that setting with: git config --global --unset core.hooksPath")
 	}
 	return list, err
 }
@@ -159,11 +169,12 @@ func (g gate) export(tree, folder, index string) error {
 	return err
 }
 
-// Git shows notes in the editor, and one of them says if it will remove them
-// afterwards. The same text can be in a message that nobody edited. Git sets
-// GIT_EDITOR to a colon then, and keeps everything.
+// Git shows notes in the editor. The last of them says if it will remove them
+// afterwards, and a cut line after it ends what Git keeps. An old message that is
+// used again can hold such text further up. So can a message that nobody edited:
+// Git sets GIT_EDITOR to a colon then, and keeps everything.
 var (
-	notesGo = regexp.MustCompile(`(?m)^# .*with '#' will be ignored`)
+	notesGo = regexp.MustCompile(`(?s)^(?:.*\n)?# [^\n]*with '#' will be ignored`)
 	note    = regexp.MustCompile(`(?m)^#.*$`)
 )
 
@@ -180,9 +191,9 @@ func (g gate) commitMessage(file string) error {
 		return err
 	}
 	message := string(raw)
-	if os.Getenv("GIT_EDITOR") != ":" && notesGo.MatchString(message) {
-		message, _, _ = strings.Cut(message, scissors)
-		message = note.ReplaceAllString(message, "")
+	if notes := notesGo.FindString(message); notes != "" && os.Getenv("GIT_EDITOR") != ":" {
+		kept, _, _ := strings.Cut(message[len(notes):], scissors)
+		message = note.ReplaceAllString(notes+kept, "")
 	}
 	return g.refuse(adviceForCommit, g.identities, func(s *Scanner) ([]Finding, error) {
 		leaks, err := secrets([]text{{"message", message}})
@@ -190,14 +201,14 @@ func (g gate) commitMessage(file string) error {
 	})
 }
 
-// prePush checks what a push sends. Git describes each branch or tag on a line:
-// its name and commit here, then its name and commit on the server.
-func (g gate) prePush(server string, lines io.Reader) error {
+// prePush checks what a push to an address sends. Git describes each branch or
+// tag on a line: its name and commit here, then its name and commit on the server.
+func (g gate) prePush(address string, lines io.Reader) error {
 	list, err := io.ReadAll(lines)
 	if err != nil {
 		return err
 	}
-	var commits, known []string
+	var commits []string
 	var names strings.Builder
 	for line := range strings.Lines(string(list)) {
 		// The name here can contain spaces, such as HEAD@{1 day ago}.
@@ -211,11 +222,19 @@ func (g gate) prePush(server string, lines io.Reader) error {
 		}
 		commits = append(commits, last[0])
 		names.WriteString(last[1] + "\n")
-		known = append(known, last[2])
 	}
-	// What the server has cannot be changed here. Its commits can be missing in
-	// this copy, so from there on Git ignores those it does not know.
-	from := slices.Concat(commits, []string{"--ignore-missing", "--not", "--remotes=" + server}, known)
+	// What the server has cannot be changed here. Only the server itself knows
+	// what that is: a remote can have a new address. Its commits can be missing
+	// in this copy, so from there on Git ignores those it does not know.
+	has, err := g.git(nil, "ls-remote", address)
+	if err != nil {
+		return err
+	}
+	from := append(commits, "--ignore-missing", "--not")
+	for line := range strings.Lines(has) {
+		commit, _, _ := strings.Cut(line, "\t")
+		from = append(from, commit)
+	}
 	return g.refuse(adviceForPush, branchNames(names.String()), g.objects(from...))
 }
 
@@ -277,7 +296,7 @@ const (
 	adviceForCommit = `Take it out, stage the change and commit again. If it is your time zone, commit with: TZ=UTC git commit
 docs/development.md lists made-up examples that are accepted.`
 
-	adviceForPush = `Repair what is named above, then push again. <commit> is the last one that the server has, such as origin/main.
+	adviceForPush = `Repair what is named above, then push again. <commit> is the last one that the server has, such as origin/main, or --root if it has none.
   Time zones: TZ=UTC git rebase --force-rebase --reset-author-date <commit>
   Names and addresses: TZ=UTC git rebase --exec 'git commit --amend --no-edit --no-verify --reset-author' <commit>
   Branches and tags: rename the branch, or delete the tag and make it again

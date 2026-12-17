@@ -8,9 +8,9 @@
 4. Add [your own private words](#your-own-private-words) to the list that step 3 names.
 5. Commit with `TZ=UTC git commit`, so that commits don't show your time zone.
 
-Git doesn't copy steps 2 to 4 with the repository, so repeat them in every new copy. Repeat step 3 after a change in `internal/gate/hook.sh`. A test fails while the checks are off.
+Git doesn't copy steps 2 to 4 with the repository, so repeat them in every new copy. Repeat step 3 after every change in `internal/gate`, on a branch that has it. `go test -count=1 -run ChecksAreOn ./internal/gate` fails while the checks are off or old.
 
-Step 3 puts the hooks and a copy of the program into the `.git` folder, so that they also run in a second work folder and on a branch without code. It switches signing off for this repository, because a signature shows whose key made it.
+Step 3 puts the hooks and a copy of the program into Git's own folder for hooks in `.git`, so that they also run in a second work folder, on a branch without code and after the folder is moved. It switches signing off for this repository, because a signature shows whose key made it.
 
 ## What is checked when
 
@@ -21,17 +21,17 @@ Step 3 puts the hooks and a copy of the program into the `.git` folder, so that 
 | On the commit message | Private data and keys |
 | Before a push | Private data, keys and other identities in everything that the push sends, including older commits, messages, and the names of branches and tags |
 
-The check before a commit reads exactly what is staged. Git doesn't run it for `git rebase`, `git cherry-pick`, `git revert`, `git am`, `git tag` and `git stash`. What these make is checked only at the push, and a stash never leaves your Mac.
+The check before a commit reads exactly what is staged. Git doesn't run it for `git merge` and `git pull` without conflicts, `git rebase`, `git cherry-pick`, `git revert`, `git am`, `git tag` and `git stash`. What these make is checked only at the push, and a stash never leaves your Mac.
 
 Private data means names, logins, home folders, computer names, time zones, email and network addresses, serial numbers and hardware IDs. The checks ask your Mac for its own values every time, so none of them is written in the code. A refusal names the place and the kind of data, never the data itself.
 
-The only identity allowed is the GitHub user name that made the first commit, with GitHub's no-reply address.
+The only identity allowed is the GitHub user name that made the first commit, with GitHub's no-reply address. Merge pull requests on your Mac and push the result: GitHub's merge button signs its commits and gives them your browser's time zone.
 
 To check everything that the repository has ever held, run `go run ./cmd/gate history`.
 
 ## Your own private words
 
-Your Mac can't know every word that is private to you. Add the others to `.git/info/private-terms`, one per line. Git never commits that file. These belong there:
+Your Mac can't know every word that is private to you. Add the others to `.git/info/private-terms`, one per line, and remarks on lines of their own that start with `#`. Git never commits that file. These belong there:
 
 - the name of your Flipper, if it isn't always connected
 - first names, also those of your family and friends
@@ -42,7 +42,7 @@ Your Mac can't know every word that is private to you. Add the others to `.git/i
 A Mac can store `é` as one letter, or as `e` and an accent. Both look the same. This adds the second form of every word on the list:
 
 ```sh
-more=$(iconv -f UTF-8 -t UTF-8-MAC .git/info/private-terms) && echo "$more" >> .git/info/private-terms
+more=$(iconv -f UTF-8 -t UTF-8-MAC .git/info/private-terms) && { echo; echo "$more"; } >> .git/info/private-terms
 ```
 
 ## Made-up examples that are accepted

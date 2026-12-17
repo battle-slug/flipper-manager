@@ -5,7 +5,10 @@
 #
 # The checks of the branch in this folder run, if it has any. Otherwise, such as
 # on a branch for web pages, the installed ones do.
-if [ -d cmd/gate ]; then
+#
+# Git programs with a window often leave out where Homebrew and Go put programs.
+PATH=$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/local/go/bin
+if [ -f cmd/gate/main.go ]; then
 	exec go run ./cmd/gate "${0##*/}" "$@"
 fi
 exec "${0%/*}/gate" "${0##*/}" "$@"

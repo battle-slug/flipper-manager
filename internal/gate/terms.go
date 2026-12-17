@@ -131,6 +131,9 @@ func OwnTerms(list string) ([]Term, error) {
 		if length(word) < 2 {
 			return nil, fmt.Errorf("gate: line %d of your private word list is too short. Write at least two letters or digits", number)
 		}
+		if strings.Contains(word, "#") { // the whole line would be one term, which never turns up
+			return nil, fmt.Errorf("gate: line %d of your private word list has a remark. Write it on a line of its own, after #", number)
+		}
 		terms = append(terms, Term{"a word from your private list", word})
 	}
 	return terms, nil
