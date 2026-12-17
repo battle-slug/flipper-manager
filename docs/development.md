@@ -2,18 +2,19 @@
 
 ## Before your first commit
 
-1. Install the tools: `brew install go gitleaks`
-2. Switch the checks on: `go run ./cmd/gate install`
-3. Commit with `TZ=UTC git commit`, so that commits don't show your time zone.
+1. Install the tools: `brew install go gitleaks node`
+2. Install the page's tools: `npm ci --prefix web --ignore-scripts`
+3. Switch the checks on: `go run ./cmd/gate install`
+4. Commit with `TZ=UTC git commit`, so that commits don't show your time zone.
 
-Git doesn't copy step 2 with the repository, so repeat it in every new copy.
+Git doesn't copy steps 2 and 3 with the repository, so repeat them in every new copy.
 
 ## What the checks refuse
 
 | When | Refused |
 |---|---|
 | Before a commit | Private data or keys in any file or file name, a real name or email address as author, a local time zone, files such as `.env`, logs, keys and saved cards, and binary files outside the test data |
-| Before a commit | Code that isn't formatted, `go vet` problems, failing tests, data races, and packages whose tests run less than 98% of their code |
+| Before a commit | Go code that isn't formatted, `go vet` problems, type errors in the page, failing tests, data races, and tests that run less than 98% of a Go package or of the page |
 | On the commit message | Private data and keys |
 | Before a push | Private data and keys in anything the repository has ever held, including older commits, branch names and tags |
 

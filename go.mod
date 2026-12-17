@@ -10,3 +10,5 @@ require (
 )
 
 tool google.golang.org/protobuf/cmd/protoc-gen-go
+
+ignore ./web/node_modules

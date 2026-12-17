@@ -83,7 +83,7 @@ func (g gate) preCommit() error {
 	if err != nil {
 		return err
 	}
-	return checkCode(tree, filepath.Join(temp, "coverage"))
+	return checkCode(tree, filepath.Join(temp, "coverage"), filepath.Join(g.dir, "web/node_modules"))
 }
 
 // Git shows these notes in the editor and removes them afterwards. Without an

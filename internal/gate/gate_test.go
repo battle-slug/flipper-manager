@@ -188,6 +188,51 @@ func TestPreCommitCountsTestsInOtherPackages(t *testing.T) {
 	r.expect("", "pre-commit")
 }
 
+// The page has its own tests. They run on the staged copy, with the tools that
+// are installed in the work folder.
+func TestPreCommitRunsThePageTests(t *testing.T) {
+	newPage := func(t *testing.T) repo {
+		t.Parallel()
+		r := newRepo(t)
+		r.write("web/package.json", `{"type": "commonjs", "scripts": {"test": "node check.js"}}`)
+		r.write("web/node_modules/tool/index.js", "module.exports = 'tool'")
+		r.write("web/check.js", "if (require('tool') !== 'tool') process.exit(1)")
+		r.write(".gitignore", "node_modules/\n")
+		r.git("add", ".")
+		return r
+	}
+	t.Run("they pass", func(t *testing.T) {
+		newPage(t).expect("", "pre-commit")
+	})
+	t.Run("they fail", func(t *testing.T) {
+		r := newPage(t)
+		r.write("web/check.js", "console.log('wrong colour'); process.exit(1)")
+		r.git("add", ".")
+		r.write("web/check.js", "")
+		r.expect("wrong colour", "pre-commit")
+	})
+	t.Run("their tools are not installed", func(t *testing.T) {
+		r := newPage(t)
+		if err := os.RemoveAll(filepath.Join(r.dir, "web/node_modules")); err != nil {
+			t.Fatal(err)
+		}
+		r.expect("npm ci --prefix web --ignore-scripts", "pre-commit")
+	})
+	t.Run("their tools are staged by mistake", func(t *testing.T) {
+		r := newPage(t)
+		r.git("add", "-f", "web/node_modules")
+		r.expect("node_modules: file exists", "pre-commit")
+	})
+	t.Run("they and the Go code have problems", func(t *testing.T) {
+		r := newPage(t)
+		r.write("web/check.js", "console.log('wrong colour'); process.exit(1)")
+		r.write("sum.go", "package m\n\nfunc Sum(a, b int) int { return a - b }\n")
+		r.git("add", ".")
+		r.expect("wrong sum", "pre-commit")
+		r.expect("wrong colour", "pre-commit")
+	})
+}
+
 // A hook runs with Git settings that point at the user's repository. A test
 // that uses Git would change that repository if it inherited them.
 func TestPreCommitKeepsGitSettingsAwayFromTests(t *testing.T) {

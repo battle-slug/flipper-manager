@@ -219,7 +219,7 @@ Each message has a "Technical details" section. Leave the Flipper's hardware ID 
 - Do not allow the page to be framed, and allow only its own scripts (Content-Security-Policy).
 - Change device state only through the WebSocket, never through a plain web request.
 - Show names from the Flipper as text, never as HTML.
-- Let only `cmd/devfake` accept the Vite development address, never the real program.
+- Make no exception for development. `cmd/devfake` serves the built page under the same rules.
 
 Other programs run by the same Mac user are out of scope, because they can already open the USB port directly.
 
