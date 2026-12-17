@@ -1,0 +1,8 @@
+.DS_Store
+/bin/
+node_modules/
+/web/dist/*
+!/web/dist/.gitkeep
+*.log
+.env*
+.claude/settings.local.json

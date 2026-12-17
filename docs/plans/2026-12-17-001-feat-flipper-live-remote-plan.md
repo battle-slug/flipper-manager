@@ -1,0 +1,348 @@
+---
+title: "feat: Flipper live remote, app launcher and status (V1)"
+type: feat
+status: active
+date: 2026-12-17
+origin: docs/brainstorms/2026-12-17-flipper-live-remote-requirements.md
+---
+
+# feat: Flipper live remote, app launcher and status (V1)
+
+## Overview
+
+Build one program for an Apple Silicon Mac that controls a USB-connected Flipper Zero from a browser page. V1 shows the Flipper's live screen, sends button presses, launches apps from the SD card and shows device status. Card reading and app management come later and reuse this base (see origin: `docs/brainstorms/2026-12-17-flipper-live-remote-requirements.md`).
+
+## Problem Statement
+
+The user wants to run their Flipper from their Mac instead of its small screen. The full goal is a card reader and complete device manager. V1 proves the USB connection and gives control of the apps already on the device.
+
+## Before Building
+
+- [x] **User:** update the Flipper to firmware 1.5.1 with [qFlipper](https://flipperzero.one/update), microSD card inserted
+- [x] Leave the Flipper's USB port alone until the user confirms that the update is finished
+- [x] Create the Git repository, with checks that refuse private data, keys and untested code (see `docs/development.md`)
+
+## Rules for Building
+
+The user added these on 2026-12-17. They apply to every phase.
+
+- **Tests first:** write the test, watch it fail, then write the code. Tests run at least 98% of every package's code.
+- **Nothing private in the repository:** no names, logins, keys, addresses, or details of the user's Mac or Flipper. Git hooks check every commit and message and, before a push, the whole history. The user's GitHub user name with GitHub's no-reply address may be on commits.
+- **Nothing private from the program:** no tracking and no internet connections. Messages and logs never contain hardware IDs or Bluetooth addresses.
+
+## What Research Changed
+
+These come from the firmware 1.5.1 source, the official release package and a read-only check of the device. Where this table and the origin document differ, this table applies.
+
+| Requirement | Change | Reason |
+|---|---|---|
+| R3 | The "no Flipper found" message also covers a PIN-locked Flipper and an app that has taken over USB | Both make the USB port disappear |
+| R6 | Other websites can neither **see** nor control the Flipper through the manager | The screen would leak too |
+| R7 | The live screen may pause briefly, with a label, while the manager checks or closes an app | Naming and closing apps only work in the text console, which cannot run during a live session |
+| R10 | The list comes from app files on the SD card | In 1.5.1 the main apps are files there, and the Flipper's own list command names only settings pages |
+| R11, R12 | Some apps, including Snake, cannot be closed remotely. The user leaves those with Back on the live screen | They do not respond to the firmware's close request |
+| R15 | "Old firmware" means older than 1.5.1 | Closing apps needs 0.104.0 or newer, and 1.5.1 is the version checked |
+| Success criterion 2 | Excludes Bad USB, U2F, Remote (USB) and GPIO's USB-UART bridge | The first two refuse to run during a session. The others take over the USB port |
+
+## Deferred Questions, Answered
+
+| Question from the origin document | Answer |
+|---|---|
+| How do streaming and input work, and how responsive are they? | Both use the Flipper's binary control protocol. A screen is 1,024 bytes and is sent when it changes. Phase 1 measured the speed: 95% of menu presses show a new picture within 31 ms |
+| How are apps reported? | List `/ext/apps/<category>/*.fap` over the protocol |
+| How can the open app be identified and closed? | The protocol says only whether an app is open. `loader info` and `loader close` in the console give its name and close it |
+| How can the program holding the port be found? | Run `lsof` on the Flipper's `/dev/cu.*` and `/dev/tty.*` paths |
+| How are other websites blocked? | Listen on 127.0.0.1 only, and accept only the manager's own Host and Origin. See Security |
+| Which language and packaging? | Go, built as one file with the web page inside. See Technical Choices |
+
+## Technical Approach
+
+### Architecture
+
+```mermaid
+flowchart LR
+  T1[Browser tab] <-->|WebSocket| S
+  T2[Browser tab] <-->|WebSocket| S
+  subgraph M[flipper-manager, one Go program]
+    S[Web server] <--> D[Device service: one owner, one queue]
+  end
+  D <-->|USB serial| F[Flipper Zero]
+```
+
+The device service is the only code that touches the USB port. Tabs send it requests and receive state.
+
+### Technical Choices
+
+| Part | Choice | Reason |
+|---|---|---|
+| Program | Go 1.26 | One file to run, with no runtime to install |
+| USB | `go.bug.st/serial` v1.8.0 | Finds ports by USB ID and reports a busy port |
+| Protocol | Generated from `flipperzero-protobuf` tag 0.25 | This exact commit is used by firmware 1.5.1. Code generation was tested |
+| WebSocket | `github.com/coder/websocket` v1.8.16 | Small, with built-in Origin checks |
+| Page | TypeScript and Vite, no UI framework | V1 is one screen. Reconsider when the card desk is planned |
+
+### Project Layout
+
+```text
+cmd/flipper-manager/main.go       start, stop, single instance, open browser
+cmd/devfake/main.go               runs the page against a fake Flipper, development only
+cmd/probe/main.go                 checks the connection to a real Flipper
+cmd/gate/main.go                  checks every commit for private data, keys and tests
+internal/usb/                     what a USB port can do, and one shared reader for it
+internal/machost/                 finds the Flipper and whatever holds its port
+internal/console/console.go       text console: prompt, device_info, loader info/close
+internal/session/session.go       binary protocol: requests, replies, screen frames
+internal/device/service.go        connection states, queue, idle release
+internal/device/keys.go           press, long press, repeat, release
+internal/device/launch.go         app list, launch and switch flow
+internal/web/server.go            page, WebSocket, Host and Origin checks
+internal/flipperpb/               generated protocol code
+internal/fakeflipper/fake.go      scripted Flipper for tests
+internal/gate/                    what cmd/gate looks for
+proto/                            protocol files, pinned to tag 0.25
+web/src/{main,screen,keys,apps,status,messages}.ts
+docs/setup.md                     for the user
+docs/development.md               for changing the code
+```
+
+### Connection States
+
+```mermaid
+stateDiagram-v2
+  [*] --> Waiting
+  Waiting --> Blocked: qFlipper running or port in use
+  Blocked --> Waiting: check again every 2 s
+  Waiting --> Connecting: Flipper found and port free
+  Connecting --> UpdateNeeded: firmware older than 1.5.1
+  UpdateNeeded --> Connecting: user clicks Check again
+  Connecting --> Ready: session answers
+  Connecting --> Waiting: no answer
+  Ready --> Console: check or close an app
+  Console --> Ready: done
+  Ready --> Waiting: unplugged or silent for 5 s
+  Ready --> Released: no tabs for 30 s
+  Released --> Waiting: a tab opens
+```
+
+**Rules**
+
+- Never open the port while qFlipper is running or another program holds it. This keeps automatic reconnect from interrupting a firmware update.
+- In `UpdateNeeded`, close the port and stay off it until the user clicks "Check again".
+- With no tabs open for 30 seconds, close the port so other tools, Bad USB and U2F can use it.
+
+**Connecting**
+
+1. Find a port with USB ID 0483:5740 and a serial number starting `flip_`.
+2. Check for qFlipper and other port holders, then open the port exclusively.
+3. Drop and raise the DTR signal, then wait up to 5 seconds for the `>: ` prompt. This gives a fresh console from any earlier state and leaves the Flipper's open app alone.
+4. Read `device_info` for the name and firmware version.
+5. Send `start_rpc_session`, read to the end of the echoed line, then require a reply to a ping.
+6. Start the screen stream, read status and list apps.
+
+If no prompt appears, send nothing more and report "The Flipper isn't answering".
+
+**Leaving a session:** release held keys, stop the stream, then repeat step 3.
+
+### Live Screen and Buttons
+
+- Frames are 128x64, one bit per pixel, eight rows per byte, lowest bit at the top. Rotate the picture by the orientation sent with each frame.
+- Software presses are not remapped for rotated apps, so the Up button always sends Up.
+- The page sends only "key down" and "key up". The program sends the Flipper's event sequence:
+  - Down: `PRESS`
+  - Still held at 300 ms: `LONG`, then `REPEAT` every 150 ms
+  - Up before 300 ms: `SHORT`, then `RELEASE`
+  - Up later: `RELEASE`
+- Release held keys when the remote loses focus, the pointer leaves a button, the tab closes or the session ends. After an unexpected disconnect, send `RELEASE` for all six keys on reconnect.
+- Discard presses made while the screen is paused or disconnected.
+- Keyboard: arrow keys, Enter for OK, Escape or Backspace for Back.
+- Keep only the newest frame for each tab, so a slow tab skips frames and never blocks the Flipper. A new tab gets the latest frame at once.
+- The first tab to press a key owns it until release.
+
+### Launching an App
+
+1. Ignore the click if a launch is already running.
+2. If the Flipper is locked, ask the user to unlock it on the live screen first.
+3. Ask whether an app is open. If not, go to step 7.
+4. Switch to the console, read the app's name with `loader info`, and return to the live screen before showing anything. If it is the chosen app, focus the remote and stop.
+5. Show which app is open, warn about unsaved work, and offer "Close it and continue" or "Cancel". Cancel has the initial focus, so a stray Enter does nothing.
+6. After confirmation, run `loader info` again:
+   - Same app: run `loader close`, then check for up to 5 seconds that it closed.
+   - Different app: ask again with the new name.
+   - No app: continue.
+   - Cannot be closed, or still open after 5 seconds: return to the live screen, explain, and stop. Do not launch later.
+7. Start the app by its file path. Allow 15 seconds, because loading from the SD card blocks other replies.
+
+Only accept paths from the list the program produced. Cancel any open confirmation after a disconnect, Mac sleep or closed tab.
+
+**App labels**
+
+| App | Shown as |
+|---|---|
+| Bad USB, U2F | Unavailable: "Needs the USB connection. Use it on the Flipper with the manager stopped" |
+| Remote (USB) | Warning before launch: "This disconnects the manager until you close the app on the Flipper" |
+| GPIO | Available, with a note that the USB-UART bridge disconnects the manager |
+| Other shipped apps | Normal name |
+| Apps the manager does not know | Name made from the file name |
+
+### Status
+
+| Item | Source | Refresh |
+|---|---|---|
+| Name, firmware | `device_info` | On connect |
+| Battery level and charging | Protocol property `pwrinfo` (`charge.level`, `charge.state`) | Every 30 s |
+| SD card space | Protocol storage info for `/ext` | On connect and every 60 s |
+| App open or not | Protocol lock status | Every 2 s. Also the connection check, paused during a launch |
+
+### Messages the User Sees
+
+| Situation | Message and next step |
+|---|---|
+| No Flipper found | "No Flipper found. Connect it with a data cable and unlock it. If an app such as USB Remote is open on it, close that app." |
+| Port in use | "{Program} is using the Flipper. Quit it and this page will connect by itself." |
+| qFlipper running | "qFlipper is open. Finish there, then quit it." |
+| Not answering | "The Flipper isn't answering. Unplug it and plug it back in." |
+| Old firmware | "Firmware {version} is too old. Stop the manager, update with qFlipper, then start it again." |
+| Newer or custom firmware | Connects, with "Not tested with firmware {version}" |
+| No SD card | "Insert the SD card to see your apps." |
+| No app files | "The Flipper's apps are missing from the SD card. Run the firmware update again in qFlipper." |
+| App will not close | "{App} can't be closed from here. Press Back on the live screen until it closes." |
+| App will not start | "{App} couldn't start. It may not match your firmware." If an app was just closed, say that too |
+| Manager stopped | "The manager has stopped. Start it again on your Mac." |
+
+Each message has a "Technical details" section. Leave the Flipper's hardware ID and Bluetooth address out of it and out of logs.
+
+### Security
+
+- Listen on `127.0.0.1:47800` only.
+- Reject any request whose Host is not `127.0.0.1:47800` or `localhost:47800`. The WebSocket library trusts any Origin that matches the Host, so this check is needed to stop DNS rebinding.
+- Require a matching Origin on the WebSocket, and reject a missing one.
+- Do not allow the page to be framed, and allow only its own scripts (Content-Security-Policy).
+- Change device state only through the WebSocket, never through a plain web request.
+- Show names from the Flipper as text, never as HTML.
+- Let only `cmd/devfake` accept the Vite development address, never the real program.
+
+Other programs run by the same Mac user are out of scope, because they can already open the USB port directly.
+
+### Starting and Stopping
+
+- Start from Terminal. Print the address and open the browser.
+- If the manager is already running, open its page and exit. If another program uses port 47800, say so and accept `--port`.
+- On Ctrl-C or a closed Terminal window, release keys, end the session, close the port and tell open pages. Leave the Flipper's app open.
+- Treat waking from sleep as a lost connection.
+
+## System-Wide Impact
+
+- **Interaction graph:** a click goes from the tab to the web server, the device queue and the USB port. The result returns as a state update to every tab. Launching can also switch between session and console, which pauses the screen for all tabs.
+- **Error propagation:** USB and protocol errors become one of the messages above in `internal/device`. The web layer never invents its own device errors. Only connecting is retried automatically. Launching and closing are not.
+- **State lifecycle risks:** held keys, a half-finished app switch and an outdated confirmation are the risky states. Each has a cleanup rule above. The program stores nothing on disk.
+- **API surface parity:** the WebSocket is the only interface, and all tabs use the same messages.
+- **Integration scenarios:** see the fake Flipper tests in Phase 2 and the device checklist in Phase 5.
+
+## Implementation Phases
+
+### Phase 1: Prove the connection
+
+- [x] Create the Go module, pinned `proto/` files and generated code
+- [ ] Build `internal/usb`, `internal/console` and `internal/session`
+- [ ] Write a small test command that connects, reads status and counts frames
+- [x] With the user's go-ahead, measure on the updated Flipper, using only the main menu
+
+**Gate:** at least 95% of menu presses show a new frame within 100 ms, and leaving and re-entering a session works 20 times in a row. These targets are our own choice. If they are missed, stop and review before building the page.
+
+**Passed on 2026-12-17:** all 60 presses showed a new picture, 95% of them within 31 ms. All 20 switches worked, the slowest in 0.34 s.
+
+### Phase 2: Device service
+
+- [ ] Build `internal/fakeflipper` with prompt, session, frames, app states and forced disconnects
+- [ ] Build connection states, queue, keys, health check and idle release
+- [ ] Detect qFlipper and port holders. Confirm qFlipper's process name once it is installed
+- [ ] Test: unplugging in every state, silent port, busy port, qFlipper running, PIN lock, sleep
+- [ ] Test: a key held during a tab close, a disconnect and an app switch always ends in `RELEASE`
+- [ ] Run all tests with Go's race detector
+
+### Phase 3: Page with live remote and status
+
+- [ ] Build `internal/web` with the security rules and tests for each
+- [ ] Build the screen, buttons, keyboard control with a visible focus state, status and messages
+- [ ] Test frame drawing in all four orientations
+- [ ] Test two tabs, a slow tab and a page left open after the program stops
+
+### Phase 4: App launcher
+
+- [ ] List apps with labels, plus the missing SD card and missing app messages
+- [ ] Build the launch and switch flow with the confirmation dialog
+- [ ] Test every branch of step 6 in "Launching an App", plus double clicks, a failed start and a disconnect while the dialog is open
+
+### Phase 5: Finish
+
+- [ ] Package as one Apple Silicon file and check whether macOS shows any approval prompt
+- [ ] Write `docs/setup.md`: first start, firmware update, common problems. Include "stop the manager before updating"
+- [ ] Complete the device checklist with the user
+
+**Device checklist:** follow the setup guide from scratch, use Sub-GHz, NFC and Infrared without touching the Flipper, play Snake, switch from Sub-GHz to NFC, unplug and reconnect, lock and unlock with a PIN, sleep and wake the Mac, open qFlipper while the manager is running.
+
+## Acceptance Criteria
+
+### Functional
+
+- [ ] R1, R2: one command opens the page and connects without choosing a port
+- [ ] R3: unplugging, restarting or a PIN lock shows the right message, and the page reconnects by itself
+- [ ] R4: a busy port names the program when macOS reveals it, and connects once it is free
+- [ ] R5: two tabs show the same state, and their actions do not conflict
+- [ ] R6: requests with a foreign Host or Origin, or no Origin on the WebSocket, are refused
+- [ ] R7, R8, R9: live screen, six buttons, long presses and clear keyboard focus all work
+- [ ] R10: every `.fap` file under `/ext/apps/<category>/` is listed with the right label
+- [ ] R11, R12, R13: no app is ever closed without a confirmation naming that same app, or saying its name is unknown
+- [ ] R14, R15: all status items are shown, and every blocked action gives a reason and next step
+- [ ] R16, R17: the setup guide works from scratch, and every message matches the table above
+
+### Non-functional
+
+- [ ] The Phase 1 speed target still holds in the finished page
+- [ ] No key stays stuck after any tested failure
+- [ ] The manager never opens the port while qFlipper is running
+
+### Quality
+
+- [ ] Go and page tests pass, including the race detector, and run at least 98% of the code
+- [ ] The device checklist is completed on the real Flipper
+
+## Dependencies and Risks
+
+| Risk | Response |
+|---|---|
+| Streaming is slower than expected | Phase 1 gate, before any page work |
+| The manager interrupts a firmware update | qFlipper check, port released on old firmware, setup guide warning. A browser-based updater is not detected between its own reconnects, so the guide says to stop the manager first |
+| Firmware behaves differently from its source | Phase 1 and the device checklist test the real device |
+| A later firmware changes the console text | Show "Not tested" for newer versions, and keep all console parsing in `internal/console` |
+| Closing an app loses unsaved work | Confirmation that names the app and is checked again just before closing |
+| The protocol repository has no licence file | Fine for personal use. Settle this before sharing the program |
+
+## Alternatives Considered
+
+- **Browser talks to USB directly:** rejected in ideation. Several tabs could not share the port, and browser support is limited.
+- **Mac app window first:** the user chose the browser page first. The page can move into an app window later.
+- **Node.js program:** it would need a runtime and a native USB module on the Mac.
+- **Pressing Back repeatedly to close apps:** it could trigger actions inside an app. `loader close` is the firmware's own request to exit.
+
+## Out of Scope
+
+Carried from the origin document: card reading screen, card library, installing or deleting apps, file management, firmware updating, dedicated hardware controls, Intel Macs, public download, Apple signing, automatic updates, several Flippers and Bluetooth.
+
+Recording real USB sessions (ideation idea 7) also waits. V1 uses a scripted fake Flipper instead.
+
+## Sources
+
+- **Origin document:** [docs/brainstorms/2026-12-17-flipper-live-remote-requirements.md](../brainstorms/2026-12-17-flipper-live-remote-requirements.md). Carried forward: browser page first, a Mac program owns the USB port, Apple Silicon only, ask before closing an app, update firmware first.
+- **Ideation:** [docs/ideation/2026-12-17-flipper-mac-manager-ideation.md](../ideation/2026-12-17-flipper-mac-manager-ideation.md)
+- **Firmware 1.5.1 source:** [flipperzero-firmware](https://github.com/flipperdevices/flipperzero-firmware/tree/1.5.1)
+  - App start and lock status: `applications/services/rpc/rpc_app.c`
+  - Screen and input: `applications/services/rpc/rpc_gui.c`, `applications/services/gui/gui.c`, `applications/services/gui/view_port.c`
+  - Button timing: `applications/services/input/input.c`
+  - Naming and closing apps: `applications/services/loader/loader_cli.c`, `furi/core/event_loop.c`
+  - USB console and PIN lock: `applications/services/cli/cli_vcp.c`, `applications/services/desktop/desktop.c`
+  - USB conflicts: `applications/main/bad_usb/bad_usb_app.c`, `applications/main/u2f/u2f_app.c`, `applications/system/hid_app/hid.c`, `applications/main/gpio/usb_uart_bridge.c`
+- **Protocol:** [flipperzero-protobuf 0.25](https://github.com/flipperdevices/flipperzero-protobuf/tree/0.25)
+- **Official Mac app, for session and rotation handling:** [qFlipper source](https://github.com/flipperdevices/qFlipper)
+- **Firmware update and recovery:** [update guide](https://docs.flipper.net/zero/basics/firmware-update), [recovery guide](https://docs.flipper.net/zero/basics/firmware-update/firmware-recovery)
+- **WebSocket Origin rules:** [coder/websocket](https://github.com/coder/websocket)

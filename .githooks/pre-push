@@ -1,0 +1,3 @@
+#!/bin/sh
+# Checks everything the repository has ever held before any of it leaves this Mac.
+exec go run ./cmd/gate history
