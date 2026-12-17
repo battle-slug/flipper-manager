@@ -75,7 +75,7 @@ The device service is the only code that touches the USB port. Tabs send it requ
 
 | Part | Choice | Reason |
 |---|---|---|
-| Program | Go 1.26 | One file to run, with no runtime to install |
+| Program | Go 1.26.12 or newer | One file to run, with no runtime to install. Older versions have known security holes in the parts that the web server uses |
 | USB | `go.bug.st/serial` v1.8.0 | Finds ports by USB ID and reports a busy port |
 | Protocol | Generated from `flipperzero-protobuf` tag 0.25 | This exact commit is used by firmware 1.5.1. Code generation was tested |
 | WebSocket | `github.com/coder/websocket` v1.8.16 | Small, with built-in Origin checks |
@@ -84,23 +84,28 @@ The device service is the only code that touches the USB port. Tabs send it requ
 ### Project Layout
 
 ```text
-cmd/flipper-manager/main.go       start, stop, single instance, open browser
-cmd/devfake/main.go               runs the page against a fake Flipper, development only
+cmd/flipper-manager/main.go       the program: puts the parts below together
+cmd/devfake/                      the same program with a fake Flipper, development only
 cmd/probe/main.go                 checks the connection to a real Flipper
 cmd/gate/main.go                  checks every commit for private data, keys and tests
 internal/usb/                     what a USB port can do, and one shared reader for it
 internal/machost/                 finds the Flipper and whatever holds its port
 internal/console/console.go       text console: prompt, device_info, loader info/close
 internal/session/session.go       binary protocol: requests, replies, screen frames
-internal/device/service.go        connection states, queue, idle release
+internal/device/service.go        connection states, status, idle release
+internal/device/tabs.go           what each tab sees and asks for
+internal/device/messages.go       every message about the Flipper
 internal/device/keys.go           press, long press, repeat, release
 internal/device/launch.go         app list, launch and switch flow
-internal/web/server.go            page, WebSocket, Host and Origin checks
+internal/web/                     page, WebSocket, Host and Origin checks
+internal/manager/manager.go       start, stop, single instance, open browser
 internal/flipperpb/               generated protocol code
 internal/fakeflipper/fake.go      scripted Flipper for tests
 internal/gate/                    what cmd/gate looks for
 proto/                            protocol files, pinned to tag 0.25
-web/src/{main,screen,keys,apps,status,messages}.ts
+web/page.go                       puts the built page into the program
+web/src/                          the page
+web/browser/                      tests of the whole program in real browsers
 docs/setup.md                     for the user
 docs/development.md               for changing the code
 ```
@@ -134,7 +139,7 @@ stateDiagram-v2
 
 1. Find a port with USB ID 0483:5740 and a serial number starting `flip_`.
 2. Check for qFlipper and other port holders, then open the port exclusively.
-3. Drop and raise the DTR signal, then wait up to 5 seconds for the `>: ` prompt. This gives a fresh console from any earlier state and leaves the Flipper's open app alone.
+3. Drop and raise the DTR signal, then wait up to 5 seconds for the `>: ` prompt. This gives a fresh console from any earlier state and leaves the Flipper's open app alone. It takes about 0.2 seconds. Do it directly after opening the port: a reset that arrives about 150 ms after the last console began makes the next one take about 4 seconds (measured on the real Flipper).
 4. Read `device_info` for the name and firmware version.
 5. Send `start_rpc_session`, read to the end of the echoed line, then require a reply to a ping.
 6. Start the screen stream, read status and list apps.
@@ -162,7 +167,7 @@ If no prompt appears, send nothing more and report "The Flipper isn't answering"
 
 1. Ignore the click if a launch is already running.
 2. If the Flipper is locked, ask the user to unlock it on the live screen first.
-3. Ask whether an app is open. If not, go to step 7.
+3. Ask whether an app is open. If not, go to step 7. If the chosen app takes the USB port, ask the user first, because this ends the connection.
 4. Switch to the console, read the app's name with `loader info`, and return to the live screen before showing anything. If it is the chosen app, focus the remote and stop.
 5. Show which app is open, warn about unsaved work, and offer "Close it and continue" or "Cancel". Cancel has the initial focus, so a stray Enter does nothing.
 6. After confirmation, run `loader info` again:
@@ -170,9 +175,9 @@ If no prompt appears, send nothing more and report "The Flipper isn't answering"
    - Different app: ask again with the new name.
    - No app: continue.
    - Cannot be closed, or still open after 5 seconds: return to the live screen, explain, and stop. Do not launch later.
-7. Start the app by its file path. Allow 15 seconds, because loading from the SD card blocks other replies.
+7. Start the app by its file path. Allow 15 seconds, because loading from the SD card blocks other replies. Send nothing else in that time. If another app turns out to be open after all, go back to step 3 once, then say that the Flipper is busy.
 
-Only accept paths from the list the program produced. Cancel any open confirmation after a disconnect, Mac sleep or closed tab.
+Only accept paths from the list the program produced. Cancel any open confirmation after a disconnect, Mac sleep or closed tab. A launch from another tab withdraws an open confirmation. If the connection is lost while an app that takes the USB port starts, that is the expected result and not an error.
 
 **App labels**
 
@@ -190,23 +195,31 @@ Only accept paths from the list the program produced. Cancel any open confirmati
 |---|---|---|
 | Name, firmware | `device_info` | On connect |
 | Battery level and charging | Protocol property `pwrinfo` (`charge.level`, `charge.state`) | Every 30 s |
-| SD card space | Protocol storage info for `/ext` | On connect and every 60 s |
-| App open or not | Protocol lock status | Every 2 s. Also the connection check, paused during a launch |
+| SD card space | Protocol storage info for `/ext` | On connect and every 60 s. Without a card, every 5 s |
+| App open or not, keypad locked or not | Protocol lock status and desktop status | Every 2 s. Also the connection check, paused during a launch |
 
 ### Messages the User Sees
 
 | Situation | Message and next step |
 |---|---|
-| No Flipper found | "No Flipper found. Connect it with a data cable and unlock it. If an app such as USB Remote is open on it, close that app." |
-| Port in use | "{Program} is using the Flipper. Quit it and this page will connect by itself." |
+| No Flipper found | "No Flipper found. Connect it with a data cable and unlock it. If an app such as Remote (USB) is open on it, close that app." |
+| Port in use | "{Program} is using the Flipper. Quit it and this page will connect by itself." The program is "Another program" if macOS does not name it |
 | qFlipper running | "qFlipper is open. Finish there, then quit it." |
+| macOS gives no answer about the port | "Your Mac didn't say whether another program is using the Flipper. This page keeps trying. If nothing changes, restart your Mac." |
 | Not answering | "The Flipper isn't answering. Unplug it and plug it back in." |
 | Old firmware | "Firmware {version} is too old. Stop the manager, update with qFlipper, then start it again." |
-| Newer or custom firmware | Connects, with "Not tested with firmware {version}" |
-| No SD card | "Insert the SD card to see your apps." |
+| An app has taken the USB port | "{App} is open on the Flipper and uses the USB connection. Close it on the Flipper and this page will connect by itself." |
+| Newer or custom firmware | Connects, with "Not tested with firmware {version}. Some things may not work." |
+| No SD card | "There is no SD card in the Flipper. Insert the SD card to see your apps." |
 | No app files | "The Flipper's apps are missing from the SD card. Run the firmware update again in qFlipper." |
+| App list failed | "The app list couldn't be read. Refresh the list." |
+| Flipper locked | "The Flipper is locked. Press Back three times quickly on the live screen, then open {App} again." |
 | App will not close | "{App} can't be closed from here. Press Back on the live screen until it closes." |
-| App will not start | "{App} couldn't start. It may not match your firmware." If an app was just closed, say that too |
+| App will not start | "{App} couldn't start. It may not match your firmware. Update it, then try again." If an app was just closed, the message says that too |
+| App file gone | "{App} is no longer on the SD card. Choose another app." |
+| Another app keeps opening | "The Flipper is busy and can't open {App} now. Wait a moment, then try again." |
+| Connection lost during a launch | "The connection was lost before {App} opened. Open it again when the Flipper is back." |
+| Answer not understood | "The Flipper gave an answer the manager doesn't understand. Close the open app on the live screen, then try again." |
 | Manager stopped | "The manager has stopped. Start it again on your Mac." |
 
 Each message has a "Technical details" section. Leave the Flipper's hardware ID and Bluetooth address out of it and out of logs.

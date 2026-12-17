@@ -7,13 +7,13 @@ The page and the manager talk over one WebSocket at `/ws`. Text messages are JSO
 | Message | Meaning |
 |---|---|
 | `{"type":"state","state":{...}}` | Everything the page shows except the picture. Always complete, and the first message on every connection |
-| `{"type":"confirm","confirm":{"id","target","closeApp","openName","takesUSB"}}` | Ask the user before launching `target`. `openName` is empty if the Flipper doesn't say which app is open |
+| `{"type":"confirm","confirm":{"id","target","closeApp","openName","takesUSB"}}` | Ask the user before launching `target`. `target` and `openName` are names to show. `openName` is empty if the Flipper doesn't say which app is open |
 | `{"type":"confirm_closed","id":"..."}` | That question no longer applies. Take it away without an answer |
 | `{"type":"message","message":{"code","text","next","detail"}}` | Something this tab asked for didn't work |
 | `{"type":"focus_remote"}` | The app this tab asked for is open now, or already was. Put the keyboard on the live screen |
 | `{"type":"stopping"}` | The manager is shutting down on purpose |
 
-The state is `device.State` in `internal/device/state.go`.
+The state is `device.State` in `internal/device/state.go`. Show apps in the order of its list. If the Flipper isn't ready and there is no `problem`, the manager is still looking for it or connecting to it.
 
 A picture is 1,025 bytes: the orientation, then the 1,024 bytes of the Flipper's 128x64 panel. Pixel (x, y) of the panel is bit `y % 8` of byte `(y / 8) * 128 + x`. A set bit is dark. Apps can draw upright, so turn the picture before showing it:
 
