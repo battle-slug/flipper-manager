@@ -36,13 +36,13 @@ These come from the firmware 1.5.1 source, the official release package and a re
 
 | Requirement | Change | Reason |
 |---|---|---|
-| R3 | The "no Flipper found" message also covers a PIN-locked Flipper and an app that has taken over USB | Both make the USB port disappear |
+| R3 | The "no Flipper found" message also covers an app that has taken over USB and a Flipper that was locked with a PIN before the manager connected. After a PIN lock while connected, the message is "The Flipper isn't answering" | The first two make the USB port disappear. While connected, the port stays but is silent until the Flipper is unlocked |
 | R6 | Other websites can neither **see** nor control the Flipper through the manager | The screen would leak too |
 | R7 | The live screen may pause briefly, with a label, while the manager checks or closes an app | Naming and closing apps only work in the text console, which cannot run during a live session |
 | R10 | The list comes from app files on the SD card | In 1.5.1 the main apps are files there, and the Flipper's own list command names only settings pages |
 | R11, R12 | Some apps, including Snake, cannot be closed remotely. The user leaves those with Back on the live screen | They do not respond to the firmware's close request |
 | R15 | "Old firmware" means older than 1.5.1 | Closing apps needs 0.104.0 or newer, and 1.5.1 is the version checked |
-| Success criterion 2 | Excludes Bad USB, U2F, Remote (USB) and GPIO's USB-UART bridge | The first two refuse to run during a session. The others take over the USB port |
+| Success criterion 2 | Excludes Bad USB, U2F, Remote (USB) and GPIO's USB-UART bridge | Remote (USB) takes over the USB port. The others refuse to run while the manager is connected |
 
 ## Deferred Questions, Answered
 
@@ -121,7 +121,8 @@ stateDiagram-v2
   Connecting --> UpdateNeeded: firmware older than 1.5.1
   UpdateNeeded --> Connecting: user clicks Check again
   Connecting --> Ready: session answers
-  Connecting --> Waiting: no answer
+  Connecting --> Connecting: no answer, wait for the Flipper
+  Connecting --> Waiting: unplugged, no tabs for 30 s, qFlipper opened or the Mac slept
   Ready --> Console: check or close an app
   Console --> Ready: done
   Ready --> Waiting: unplugged or silent for 5 s
@@ -144,7 +145,7 @@ stateDiagram-v2
 5. Send `start_rpc_session`, read to the end of the echoed line, then require a reply to a ping.
 6. Start the screen stream, read status and list apps.
 
-If no prompt appears, send nothing more and report "The Flipper isn't answering".
+If no prompt appears, report "The Flipper isn't answering", keep the port open and send nothing until the Flipper sends something. A busy or PIN-locked Flipper queues every change of DTR, and a full queue makes it restart (read in the firmware source). So never reset a silent Flipper a second time, also not by opening the port again.
 
 **Leaving a session:** release held keys, stop the stream, then repeat step 3.
 
@@ -185,7 +186,7 @@ Only accept paths from the list the program produced. Cancel any open confirmati
 |---|---|
 | Bad USB, U2F | Unavailable: "Needs the USB connection. Use it on the Flipper with the manager stopped" |
 | Remote (USB) | Warning before launch: "This disconnects the manager until you close the app on the Flipper" |
-| GPIO | Available, with a note that the USB-UART bridge disconnects the manager |
+| GPIO | Available, with a note that its USB-UART bridge only works with the manager stopped |
 | Other shipped apps | Normal name |
 | Apps the manager does not know | Name made from the file name |
 
@@ -206,7 +207,7 @@ Only accept paths from the list the program produced. Cancel any open confirmati
 | Port in use | "{Program} is using the Flipper. Quit it and this page will connect by itself." The program is "Another program" if macOS does not name it |
 | qFlipper running | "qFlipper is open. Finish there, then quit it." |
 | macOS gives no answer about the port | "Your Mac didn't say whether another program is using the Flipper. This page keeps trying. If nothing changes, restart your Mac." |
-| Not answering | "The Flipper isn't answering. Unplug it and plug it back in." |
+| Not answering | "The Flipper isn't answering. It may be locked or waiting for a button press. If not, unplug it and plug it back in." |
 | Old firmware | "Firmware {version} is too old. Stop the manager, update with qFlipper, then start it again." |
 | An app has taken the USB port | "{App} is open on the Flipper and uses the USB connection. Close it on the Flipper and this page will connect by itself." |
 | Newer or custom firmware | Connects, with "Not tested with firmware {version}. Some things may not work." |
