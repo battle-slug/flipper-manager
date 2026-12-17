@@ -4,6 +4,8 @@ package gate
 import (
 	"bytes"
 	"cmp"
+	"html"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -29,7 +31,8 @@ type Term struct {
 
 // Scanner looks for private data.
 type Scanner struct {
-	terms []term
+	terms  []term
+	owners []string // email addresses of those who made the first commits
 }
 
 // term is a Term prepared for searching. Case and separators do not matter, so
@@ -38,24 +41,20 @@ type term struct {
 	what   string
 	joined string   // all its letters and digits
 	words  []string // set if it is so short that it only counts as whole words
+	single bool     // whether it is one word
 }
 
 func NewScanner(terms []Term) *Scanner {
 	s := &Scanner{}
 	for _, t := range terms {
 		words, joined := split([]byte(t.Text))
-		switch n := utf8.RuneCountInString(joined); {
-		case n < 2, n < 5 && !strings.ContainsFunc(joined, unicode.IsLetter):
-			// One letter or a short number identifies nobody and is everywhere.
-		case n < 5:
-			short := term{what: t.What, joined: joined}
+		next := term{what: t.What, joined: joined, single: len(words) == 1}
+		if utf8.RuneCountInString(joined) < 5 {
 			for _, w := range words {
-				short.words = append(short.words, w.text)
+				next.words = append(next.words, w.text)
 			}
-			s.terms = append(s.terms, short)
-		default:
-			s.terms = append(s.terms, term{what: t.What, joined: joined})
 		}
+		s.terms = append(s.terms, next)
 	}
 	return s
 }
@@ -66,21 +65,27 @@ var checksum = regexp.MustCompile(`(?:h1:|sha\d+-)[A-Za-z0-9+/]{27,}=*`)
 
 var (
 	// Keys, logins, logs, and cards or remotes saved on a Flipper.
-	privateFile = regexp.MustCompile(`(?i)(?:^|/)(?:\.env(?:\..+)?|\.netrc|\.npmrc|\.DS_Store|settings\.local\.json|id_(?:rsa|dsa|ecdsa|ed25519)(?:\..+)?|.+\.(?:pem|key|p12|pfx|keychain|keychain-db|log|nfc|rfid|sub|ibtn))$`)
+	privateFile = regexp.MustCompile(`(?i)(?:^|/)(?:\.env(?:\..+)?|\.netrc|\.npmrc|\.DS_Store|settings\.local\.json|id_(?:rsa|dsa|ecdsa|ed25519)(?:\..+)?|.+\.(?:pem|key|p12|pfx|keychain|keychain-db|log|nfc|keys|rfid|sub|ibtn|u2f))$`)
 	// Recorded responses and screens of the made-up Flipper.
 	recording = regexp.MustCompile(`(?:^|/)(?:testdata|frames)/.+\.bin$`)
 )
 
-// File looks for private data in a file's name and content.
+// Name looks for private data in the path of a file or folder.
+func (s *Scanner) Name(path string, folder bool) []Finding {
+	var findings []Finding
+	for _, f := range s.Text("", []byte(path)) {
+		findings = append(findings, Finding{s.mask(path), f.What + " in the file name"})
+	}
+	if !folder && privateFile.MatchString(path) {
+		findings = append(findings, Finding{s.mask(path), "a type of file that is kept out of the repository"})
+	}
+	return findings
+}
+
+// File looks for private data in the content of a file.
 func (s *Scanner) File(path string, content []byte) []Finding {
 	var findings []Finding
 	shown := s.mask(path)
-	for _, f := range s.Text("", []byte(path)) {
-		findings = append(findings, Finding{shown, f.What + " in the file name"})
-	}
-	if privateFile.MatchString(path) {
-		findings = append(findings, Finding{shown, "a type of file that is kept out of the repository"})
-	}
 	if bytes.IndexByte(content, 0) >= 0 && !recording.MatchString(path) {
 		findings = append(findings, Finding{shown, "a binary file, which can hide private data"})
 	}
@@ -114,7 +119,7 @@ func (s *Scanner) Commit(where string, raw []byte) []Finding {
 	for line := range strings.SplitSeq(header, "\n") {
 		switch role, person, _ := strings.Cut(line, " "); role {
 		case "author", "committer", "tagger":
-			findings = append(findings, Identity(where+" "+role, person)...)
+			findings = append(findings, s.Identity(where+" "+role, person)...)
 		}
 	}
 	if signature.Match(raw) {
@@ -123,25 +128,37 @@ func (s *Scanner) Commit(where string, raw []byte) []Finding {
 	return append(findings, s.Text(where+" message", []byte(message))...)
 }
 
-const timeZone = "your time zone"
+const realName = "a name that is not the GitHub user name"
 
 // Identity checks a person as Git records them: Name <address> 1700000000 +0000.
 //
-// A GitHub user name with GitHub's no-reply address is public and may be on
-// every commit. A real name, a real address and a time zone may not.
-func Identity(where, person string) []Finding {
+// The GitHub user name that started this repository is public and may be on
+// every commit, with GitHub's no-reply address. A real name, a real address, a
+// time zone and the link to another account may not.
+func (s *Scanner) Identity(where, person string) []Finding {
 	var findings []Finding
 	name, rest, _ := strings.Cut(person, " <")
 	email, _, _ := strings.Cut(rest, ">")
 	if login, ok := githubLogin(email); !ok {
 		findings = append(findings, Finding{where, "an email address that is not GitHub's no-reply address"})
 	} else if !strings.EqualFold(name, login) {
-		findings = append(findings, Finding{where, "a name that is not the GitHub user name"})
+		findings = append(findings, Finding{where, realName})
+	} else if !s.started(login) {
+		findings = append(findings, Finding{where, "a GitHub account that did not start this repository"})
 	}
 	if !strings.HasSuffix(person, " +0000") {
-		findings = append(findings, Finding{where, timeZone})
+		findings = append(findings, Finding{where, "your time zone"})
 	}
 	return findings
+}
+
+// started returns whether a GitHub user made one of the first commits. Before
+// there is any, everybody may make it.
+func (s *Scanner) started(login string) bool {
+	return len(s.owners) == 0 || slices.ContainsFunc(s.owners, func(address string) bool {
+		owner, _ := githubLogin(address)
+		return strings.EqualFold(owner, login)
+	})
 }
 
 var noReplyAddress = regexp.MustCompile(`^(?:\d+\+)?([A-Za-z0-9-]+)@users\.noreply\.github\.com$`)
@@ -157,6 +174,52 @@ func githubLogin(email string) (login string, ok bool) {
 
 // Text looks for private data in text. Each kind is reported once per line.
 func (s *Scanner) Text(where string, text []byte) []Finding {
+	hits := append(s.search(text), s.search(decode(text))...)
+	slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(a.line, b.line) })
+	var findings []Finding
+	seen := map[hit]bool{}
+	for _, h := range hits {
+		if !seen[h] {
+			seen[h] = true
+			findings = append(findings, Finding{where + ":" + strconv.Itoa(h.line), h.what})
+		}
+	}
+	return findings
+}
+
+// code is a character that is written as a code in source text, in a web
+// address or in a page.
+var code = regexp.MustCompile(`\\(?:[ntr/\\]|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|[0-3][0-7]{2})|%[0-9A-Fa-f]{2}|&#?\w+;`)
+
+// decode replaces codes with the characters that they stand for. A line break
+// becomes a space, so that every line keeps its number.
+func decode(text []byte) []byte {
+	return code.ReplaceAllFunc(text, func(c []byte) []byte {
+		var plain string
+		switch {
+		case c[0] == '%':
+			plain, _ = url.PathUnescape(string(c))
+		case c[0] == '&':
+			plain = html.UnescapeString(string(c))
+		case c[1] == '/':
+			plain = "/"
+		default:
+			plain, _ = strconv.Unquote(`"` + string(c) + `"`) // half of a character pair has no meaning
+		}
+		if plain == "" || plain == "\n" {
+			plain = " "
+		}
+		return []byte(plain)
+	})
+}
+
+// hit is a line that holds something private.
+type hit struct {
+	line int
+	what string
+}
+
+func (s *Scanner) search(text []byte) []hit {
 	var hits []hit
 	words, joined := split(checksum.ReplaceAll(text, []byte(" ")))
 	for _, t := range s.terms {
@@ -172,21 +235,7 @@ func (s *Scanner) Text(where string, text []byte) []Finding {
 			}
 		}
 	}
-	slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(a.line, b.line) })
-	var findings []Finding
-	seen := map[hit]bool{}
-	for _, h := range hits {
-		if !seen[h] {
-			seen[h] = true
-			findings = append(findings, Finding{where + ":" + strconv.Itoa(h.line), h.what})
-		}
-	}
-	return findings
-}
-
-type hit struct {
-	line int
-	what string
+	return hits
 }
 
 // find returns the words at which t begins.
@@ -206,10 +255,32 @@ func (t term) find(words []word, joined string) []word {
 			return found
 		}
 		at := from + i
-		next, _ := slices.BinarySearchFunc(words, at+1, func(w word, pos int) int { return cmp.Compare(w.start, pos) })
-		found = append(found, words[next-1])
-		from = at + len(t.joined)
+		if match := wordsIn(words, at, at+len(t.joined)); !t.single || len(match) == 1 || connected(match, t.joined) {
+			found = append(found, match[0])
+		}
+		from = at + 1
 	}
+}
+
+// wordsIn returns the words that a part of the joined text belongs to.
+func wordsIn(words []word, from, to int) []word {
+	before := func(w word, pos int) int { return cmp.Compare(w.start, pos) }
+	first, _ := slices.BinarySearchFunc(words, from+1, before)
+	last, _ := slices.BinarySearchFunc(words, to, before)
+	return words[first-1 : last]
+}
+
+// connected returns whether words are exactly the text, without a space or line
+// break between them, such as jane-doe. Otherwise they only meet by chance.
+func connected(words []word, text string) bool {
+	var all strings.Builder
+	for i, w := range words {
+		if i > 0 && w.spaced {
+			return false
+		}
+		all.WriteString(w.text)
+	}
+	return all.String() == text
 }
 
 func startsWith(words []word, want []string) bool {
@@ -226,21 +297,22 @@ func startsWith(words []word, want []string) bool {
 
 // word is a run of letters and digits in lower case.
 type word struct {
-	text  string
-	start int // position in the joined text
-	line  int
+	text   string
+	start  int // position in the joined text
+	line   int
+	spaced bool // whether a space or line break comes before it
 }
 
 // split returns the words in text, and all of them joined together.
 func split(text []byte) (words []word, joined string) {
 	lower := strings.ToLower(string(text))
 	var all strings.Builder
-	line, begin := 1, -1
+	line, begin, spaced := 1, -1, false
 	end := func(i int) {
 		if begin >= 0 {
-			words = append(words, word{lower[begin:i], all.Len(), line})
+			words = append(words, word{lower[begin:i], all.Len(), line, spaced})
 			all.WriteString(lower[begin:i])
-			begin = -1
+			begin, spaced = -1, false
 		}
 	}
 	for i, r := range lower {
@@ -251,6 +323,7 @@ func split(text []byte) (words []word, joined string) {
 			continue
 		}
 		end(i)
+		spaced = spaced || unicode.IsSpace(r)
 		if r == '\n' {
 			line++
 		}

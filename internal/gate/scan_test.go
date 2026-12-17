@@ -41,9 +41,10 @@ func TestTextFindsWordsThatIdentifyTheUser(t *testing.T) {
 		{"a short word inside other words", "jdk ajd jd2", nil},
 		{"the line it is on", "one\r\ntwo\r\njd\r\n", []string{"f:3: your login name"}},
 		{"every line once", "jd jd\njd", []string{"f:1: your login name", "f:2: your login name"}},
-		{"several kinds", "jd\nJane Q Doe", []string{"f:1: your login name", "f:2: your full name"}},
+		{"several kinds, in the order of the text", "Jane Q Doe\njd", []string{"f:1: your full name", "f:2: your login name"}},
 		{"a short word by chance in a Go checksum", "h1:" + strings.Repeat("a", 20) + "/jd/" + strings.Repeat("a", 19) + "=", nil},
 		{"a short word by chance in an npm checksum", "sha512-" + strings.Repeat("a", 40) + "/jd+" + strings.Repeat("a", 42) + "==", nil},
+		{"a short word by chance in an older npm checksum", "sha1-" + strings.Repeat("a", 12) + "/jd/" + strings.Repeat("a", 11) + "=", nil},
 		{"a short word that only looks like a checksum", "sha1-jd", []string{"f:1: your login name"}},
 		{"a short word on two lines in a row", "jd\njd", []string{"f:1: your login name", "f:2: your login name"}},
 	} {
@@ -64,13 +65,67 @@ func TestTextFindsAShortNameOfTwoWords(t *testing.T) {
 	}
 }
 
-func TestTextIgnoresTermsTooShortToMeanAnything(t *testing.T) {
-	s := NewScanner([]Term{{What: "empty", Text: ""}, {What: "one letter", Text: "a"}, {What: "symbols", Text: "-- "}, {What: "a short number", Text: "192"}, {What: "a long number", Text: "1234 5678"}})
-	if got := s.Text("f", []byte("a -- b 192")); got != nil {
-		t.Errorf("got %v, want nothing", got)
+// docs/development.md says to list such words in both written forms.
+func TestTextFindsWordsWithAccents(t *testing.T) {
+	s := NewScanner([]Term{{What: "a name", Text: "Ren\u00e9e"}, {What: "a name", Text: "Rene\u0301e"}})
+	for _, text := range []string{"Ren\u00e9e", "Rene\u0301e", "Renee"} {
+		if s.Text("f", []byte("by "+text)) == nil {
+			t.Errorf("%+q is not found", text)
+		}
 	}
-	if got, want := report(s.Text("f", []byte("12345678"))), []string{"f:1: a long number"}; !slices.Equal(got, want) {
-		t.Errorf("got %q, want %q", got, want)
+}
+
+// The end of one word and the beginning of the next can spell a name by chance.
+func TestTextKeepsNeighbouringWordsApart(t *testing.T) {
+	s := NewScanner([]Term{{What: "your login name", Text: "atest"}})
+	for text, found := range map[string]bool{
+		"atest": true, "my_atest2": true, "myatest2": true, "a-test": true, "by a.test!": true,
+		"a test": false, "a\ntest": false, "data-tests": false, "a-testing": false, "extra-test": false,
+	} {
+		if got := s.Text("f", []byte(text)) != nil; got != found {
+			t.Errorf("%q: found is %v, want %v", text, got, found)
+		}
+	}
+}
+
+// Programs write some characters as codes. The letter of a code would otherwise
+// belong to the word after it.
+func TestTextReadsEscapeCodes(t *testing.T) {
+	s := NewScanner([]Term{{What: "your login name", Text: "jd"}, {What: "this Mac's name", Text: "Jane’s MacBook Pro"}})
+	for _, c := range []struct{ name, text, want string }{
+		{"a line break in a Go string", `"root /sbin/launchd\njd /bin/sh\n"`, "f:1: your login name"},
+		{"a tab", `a\tjd`, "f:1: your login name"},
+		{"a carriage return", `a\rjd`, "f:1: your login name"},
+		{"a quote", `say \"jd\"`, "f:1: your login name"},
+		{"two hexadecimal digits", `\x6ad`, "f:1: your login name"},
+		{"three octal digits", `\152d`, "f:1: your login name"},
+		{"a quote in a JSON string", `{"host": "Jane\u2019s MacBook Pro"}`, "f:1: this Mac's name"},
+		{"a path in a JSON string", `"\/Users\/` + `marlo\/x"`, "f:1: a home folder path"},
+		{"a Windows path in a JSON string", `"C:\\Users\\` + `marlo"`, "f:1: a home folder path"},
+		{"a path in a web address", `vscode://file%2FUsers%2F` + `marlo%2Fx`, "f:1: a home folder path"},
+		{"an email address in a web address", `mailto:marlo%40` + `mail.example.io`, "f:1: an email address"},
+		{"an email address in a page", `marlo&#64;` + `mail.example.io`, "f:1: an email address"},
+		{"a name in a page", `Jane&rsquo;s MacBook Pro`, "f:1: this Mac's name"},
+		{"the line of the text, not of the string", "`a\\nb\\nc`\n`\\x0ajd`", "f:2: your login name"},
+		{"half of a character pair", `a\ud83d\ude00jd`, "f:1: your login name"},
+		{"a path that only looks like a code", `C:\Users\` + `nina`, "f:1: a home folder path"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := report(s.Text("f", []byte(c.text))); !slices.Equal(got, []string{c.want}) {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestTextFindsShortNumbersAsWholeWords(t *testing.T) {
+	s := NewScanner([]Term{{What: "a PIN", Text: "4711"}, {What: "a house number", Text: "42"}, {What: "a long number", Text: "1234 5678"}})
+	for text, want := range map[string][]string{
+		"The PIN is 4711.": {"f:1: a PIN"}, "Teststraße 42": {"f:1: a house number"}, "x12345678x": {"f:1: a long number"}, "147112 and 1042": nil,
+	} {
+		if got := report(s.Text("f", []byte(text))); !slices.Equal(got, want) {
+			t.Errorf("%q: got %q, want %q", text, got, want)
+		}
 	}
 }
 
@@ -134,17 +189,17 @@ func TestFileRefusesTypesThatOftenHoldPrivateData(t *testing.T) {
 	for _, path := range []string{
 		".env", "web/.env.local", ".netrc", "web/.npmrc", "a/.DS_Store", ".claude/settings.local.json",
 		"certs/server.pem", "server.key", "cert.p12", "cert.pfx", "Login.KEYCHAIN-DB", "id_ed25519", "keys/id_rsa.pub",
-		"debug.log", "cards/office.nfc", "garage.sub", "badge.rfid", "door.ibtn",
+		"debug.log", "cards/office.nfc", "garage.sub", "badge.rfid", "door.ibtn", "cards/office.keys", "stick.u2f",
 	} {
 		want := []string{path + ": a type of file that is kept out of the repository"}
-		if got := report(s.File(path, []byte("text"))); !slices.Equal(got, want) {
+		if got := report(s.Name(path, false)); !slices.Equal(got, want) {
 			t.Errorf("%s: got %q, want %q", path, got, want)
 		}
 	}
 	for _, path := range []string{
 		".gitignore", "go.sum", "internal/device/keys.go", "web/src/environment.ts", "web/dist/.gitkeep", "docs/login.md",
 	} {
-		if got := s.File(path, []byte("text")); got != nil {
+		if got := s.Name(path, false); got != nil {
 			t.Errorf("%s: got %v, want nothing", path, got)
 		}
 	}
@@ -174,7 +229,8 @@ func TestFileRefusesBinariesThatNobodyCanRead(t *testing.T) {
 
 func TestFileFindsPrivateWordsInNamesWithoutRepeatingThem(t *testing.T) {
 	s := NewScanner([]Term{{What: "your full name", Text: "Jane Q. Doe"}, {What: "your login name", Text: "jd"}})
-	got := report(s.File("docs/jane-q-doe/jd.md", []byte("by jd")))
+	const path = "docs/jane-q-doe/jd.md"
+	got := report(append(s.Name(path, false), s.File(path, []byte("by jd"))...))
 	want := []string{
 		"docs/***/***: your login name in the file name",
 		"docs/***/***: your full name in the file name",
@@ -189,7 +245,7 @@ func TestFileFindsPrivateWordsInNamesWithoutRepeatingThem(t *testing.T) {
 
 func TestFileHidesThePathWhenANameIsSpreadOverFolders(t *testing.T) {
 	s := NewScanner([]Term{{What: "your full name", Text: "Jane Q. Doe"}})
-	got := report(s.File("jane/q/doe.md", nil))
+	got := report(s.Name("jane/q/doe.md", false))
 	if want := []string{"***: your full name in the file name"}; !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}

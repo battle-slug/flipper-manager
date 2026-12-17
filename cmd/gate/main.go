@@ -1,5 +1,5 @@
 // Command gate refuses commits that hold secrets, personal data or untested
-// code. The Git hooks in .githooks run it.
+// code. Git runs it before every commit and push.
 package main
 
 import (
@@ -10,4 +10,4 @@ import (
 
 var exit = os.Exit // replaced in tests
 
-func main() { exit(gate.Main(".", os.Args[1:], os.Stdout)) }
+func main() { exit(gate.Main(".", os.Args[1:], os.Stdin, os.Stdout)) }

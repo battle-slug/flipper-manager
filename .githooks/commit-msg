@@ -1,3 +1,1 @@
-#!/bin/sh
-# Refuses private data and keys in commit messages. See docs/development.md.
-exec go run ./cmd/gate commit-msg "$1"
+../internal/gate/hook.sh
