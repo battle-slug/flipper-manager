@@ -16,7 +16,7 @@ Step 3 puts the hooks and a copy of the program into Git's own folder for hooks 
 
 | When | Refused |
 |---|---|
-| Before a commit | Private data or keys in any file or file name, another identity than the one below, a local time zone, files such as `.env`, logs, keys and saved cards, and binary files outside the test data |
+| Before a commit | Private data or keys in any file or file name, another identity than the one below, a local time zone, files such as `.env`, logs, keys and saved cards, and binary files other than recordings in the test data and [plain pictures](#pictures) |
 | Before a commit | Go code that isn't formatted, `go vet` problems, type errors in the page, failing tests, data races, and tests that run less than 98% of a Go package or of the page |
 | On the commit message | Private data and keys |
 | Before a push | Private data, keys and other identities in everything that the push sends, including older commits, messages, and the names of branches and tags |
@@ -58,9 +58,22 @@ more=$(iconv -f UTF-8 -t UTF-8-MAC .git/info/private-terms) && { echo; echo "$mo
 
 A test that needs an example which must be refused puts it together from parts, as `internal/gate/scan_test.go` does.
 
+## Pictures
+
+Pictures for the README go in `docs/images`, named `<name>.png`. The checks can't see what a picture shows, so look at every picture before you commit it. They make sure that it holds nothing else. Before a commit, before a push and in the history check, they accept a picture only if
+
+- it is a PNG file of at most 512 KB and 32 million pixels
+- it has only the chunks IHDR, PLTE, tRNS, sRGB, gAMA, pHYs, IDAT and IEND, with IHDR first and right checksums
+- nothing comes after IEND, or after the compressed pixels in IDAT
+- Go's `image/png` can read it
+
+They don't read a picture as text, because compressed pixels can spell any word by chance. Other binary files are refused, also a picture in another folder or named `.PNG`.
+
+Screenshot tools add chunks with the time, the software or the colour profile of your screen. A refusal names such a chunk. Re-encode the picture with Go's `image/png`: read it with `png.Decode` and write it with `png.Encode`. `exiftool -all=` and `sips` leave or add chunks that are refused.
+
 ## Rules
 
 - Write the test first, watch it fail, then write the code.
 - Use made-up data, never your own.
-- Look at every recorded screen before you commit it. The checks read text, so they can't see a name in a picture.
+- Look at every picture and recorded screen before you commit it. The checks can't see a name in a picture.
 - Never use `--no-verify` to get past a check. If a check is wrong, fix it in `internal/gate`, with a test.
