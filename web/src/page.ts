@@ -14,9 +14,12 @@ export function setText(element: Element, text: string): void {
   if (element.textContent !== visible) element.textContent = visible
 }
 
+/** What leaves nothing to see: spaces, invisible characters and fillers, which only leave a gap. */
+const empty = /[\s\p{C}\p{Default_Ignorable_Code_Point}\u2800]/gu
+
 /** A name from the Flipper, or the stand-in if there is nothing to read in it. */
 export function named(name: string, standIn: string): string {
-  return name.replace(invisible, '').trim() || standIn
+  return name.replace(empty, '') ? name.replace(invisible, '').trim() : standIn
 }
 
 /**

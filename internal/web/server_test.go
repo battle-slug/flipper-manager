@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -240,7 +241,8 @@ func TestRefusesOtherHosts(t *testing.T) {
 	}
 }
 
-// Go's own server refuses these before the manager sees them.
+// Go's own server refuses these before the manager sees them, so its headers are
+// missing. The answers hold nothing.
 func TestRefusesUnclearHosts(t *testing.T) {
 	port := listen(t, noTab)
 	for name, header := range map[string]string{
@@ -296,7 +298,8 @@ func TestProtectsEveryAnswer(t *testing.T) {
 		"a foreign origin": {"GET /ws HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nOrigin: http://example.com\r\n", "127.0.0.1:PORT", 403},
 		"no WebSocket":     {"GET /ws HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nOrigin: http://127.0.0.1:PORT\r\n", "127.0.0.1:PORT", 426},
 		// What a stranger sends must not end up in the policy, where it could add rules.
-		"a foreign host": {"GET / HTTP/1.1\r\nHost: example.com;script-src:PORT\r\n", "127.0.0.1:PORT", 403},
+		"a foreign host":  {"GET / HTTP/1.1\r\nHost: example.com;script-src:PORT\r\n", "127.0.0.1:PORT", 403},
+		"another website": {"GET / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nSec-Fetch-Site: cross-site\r\n", "127.0.0.1:PORT", 403},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := ask(t, port, test.request+"Connection: close\r\n\r\n")
@@ -315,6 +318,36 @@ func TestProtectsEveryAnswer(t *testing.T) {
 					t.Errorf("%s: %q, want %q", header, values, want)
 				}
 			}
+			// Others could let websites read the answer, or tell them about it.
+			for header := range got.header {
+				if !slices.Contains(allowedHeaders, header) {
+					t.Errorf("the answer has the header %s", header)
+				}
+			}
 		})
+	}
+}
+
+// allowedHeaders are those that an answer may have.
+var allowedHeaders = []string{
+	"Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy", "Cross-Origin-Opener-Policy",
+	"Cross-Origin-Resource-Policy", "Cache-Control", "Content-Type", "Content-Length", "Date", "Connection",
+	"Allow", "Upgrade", "Sec-Websocket-Version",
+}
+
+// A window that another website opens could catch the second click of a double
+// click. Browsers say where a request comes from: only the person and the page
+// itself may ask for anything.
+func TestRefusesWhatOtherWebsitesAskFor(t *testing.T) {
+	port := listen(t, noTab)
+	for site, want := range map[string]int{"": 200, "none": 200, "same-origin": 200, "same-site": 403, "cross-site": 403} {
+		request := "GET / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\n"
+		if site != "" {
+			request += "Sec-Fetch-Site: " + site + "\r\n"
+		}
+		got := ask(t, port, request+"Connection: close\r\n\r\n")
+		if got.status != want || want == 403 && got.body != "Open this address yourself, not from another website.\n" {
+			t.Errorf("from %q: got %d %q, want %d and what to do", site, got.status, got.body, want)
+		}
 	}
 }

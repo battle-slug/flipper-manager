@@ -47,6 +47,21 @@ func TestScreenIsLive(t *testing.T) {
 	})
 }
 
+func TestNewTabNeverHoldsTheKeysOfAnother(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, first := ready(t)
+		second := b.open()
+		first.Close()
+		second.Key(flipperpb.InputKey_UP, true)
+		third := b.open()
+		third.Close()
+		b.wait(0)
+		if got := b.flipper.HeldKeys(); !slices.Equal(got, []flipperpb.InputKey{flipperpb.InputKey_UP}) {
+			t.Errorf("the Flipper takes %v for pressed, want UP, which only the second tab can let go of", got)
+		}
+	})
+}
+
 func TestKeysWorkOnceReady(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := start(t)
@@ -247,6 +262,44 @@ func TestSilentFlipperIsPluggedInAgain(t *testing.T) {
 	})
 }
 
+// A busy Flipper keeps every change of DTR in a small queue, and one too many
+// makes it restart: the bench fails the test then. So until the Flipper speaks,
+// the manager neither closes its port nor opens it again.
+func TestPortOfASilentFlipperStaysAsItIs(t *testing.T) {
+	for name, happens := range map[string]func(b *bench, tab **viewer){
+		"the Mac sleeps": func(b *bench, _ **viewer) { b.sleep(time.Hour) },
+		"the last tab closes for a while": func(b *bench, tab **viewer) {
+			(*tab).Close()
+			b.wait(time.Minute)
+			*tab = b.open()
+		},
+		"qFlipper opens for a while": func(b *bench, _ **viewer) {
+			b.flipper.SetQFlipper(true)
+			b.wait(time.Minute)
+			b.flipper.SetQFlipper(false)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				b, tab := ready(t)
+				b.flipper.SetSilent(true)
+				b.wait(20 * time.Second)
+				for range 5 {
+					happens(b, &tab)
+					b.wait(20 * time.Second)
+					tab.mustHaveProblem("not_answering")
+				}
+				if got := b.flipper.Opens(); got != 2 {
+					t.Errorf("the port was opened %d times, want twice: at first and once after the Flipper fell silent", got)
+				}
+				b.flipper.SetSilent(false)
+				b.wait(3 * time.Second)
+				tab.mustBeReady()
+			})
+		})
+	}
+}
+
 func TestSlowGreetingIsNoProblem(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := start(t)
@@ -297,16 +350,61 @@ func TestCableIsPulledWhileReady(t *testing.T) {
 	})
 }
 
-// After a lost connection the manager must not wait before it looks again.
+// After a connection that worked for a while, the manager must not wait before it
+// looks again.
 func TestConnectionBreaksAndFlipperStays(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := start(t)
 		tab := b.open()
-		b.wait(time.Second)
+		b.wait(time.Minute)
 		b.flipper.LockWithPIN() // and at once unlocked again, which ends only the session
 		b.flipper.UnlockPIN()
 		b.wait(500 * time.Millisecond)
 		tab.mustBeReady()
+	})
+}
+
+// One that breaks as soon as it is ready would break again at once, for example
+// with a firmware that refuses one of the checks.
+func TestConnectionThatBreaksAtOnceIsTriedAgainEvery2Seconds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := start(t)
+		b.onRequest(func(request *flipperpb.Main) {
+			if request.GetDesktopIsLockedRequest() != nil {
+				b.flipper.LockWithPIN() // and at once unlocked again, which ends only the session
+				b.flipper.UnlockPIN()
+			}
+		})
+		b.open()
+		b.wait(10 * time.Second)
+		if got := b.flipper.Opens(); got > 5 {
+			t.Errorf("the port was opened %d times in 10 seconds, want at most 5", got)
+		}
+	})
+}
+
+// The manager uses the first Flipper that the Mac finds, and checks that very port.
+func TestTwoFlippers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := start(t)
+		b.mac.change(faults{secondFlipper: true})
+		tab := b.open()
+		b.wait(time.Second)
+		tab.mustBeReady()
+	})
+}
+
+// If the Mac can't say whether the Flipper is still there, it may be.
+func TestBothChecksFail(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := start(t)
+		failed := errors.New("machost: lsof failed")
+		b.mac.change(faults{holdersError: failed, onHolders: func() {
+			b.mac.change(faults{holdersError: failed, findError: failed})
+		}})
+		tab := b.open()
+		b.wait(time.Second)
+		tab.mustPassThrough("blocked check_failed")
 	})
 }
 
@@ -611,20 +709,36 @@ func TestLastTabClosesWhileTheFlipperIsSilent(t *testing.T) {
 		b.wait(10 * time.Second)
 		tab.mustHaveProblem("not_answering")
 		tab.Close()
-		b.wait(29 * time.Second)
+		b.wait(time.Hour)
 		if !b.flipper.PortOpen() {
-			t.Error("the port was closed early")
-		}
-		b.wait(15 * time.Second)
-		if b.flipper.PortOpen() {
-			t.Error("the port is still open")
+			t.Error("the port was closed while the Flipper was silent")
 		}
 		b.flipper.SetSilent(false)
+		b.wait(33 * time.Second) // 3s to connect, then 30s without a tab
+		if b.flipper.PortOpen() {
+			t.Error("the port is still open 30 seconds after the Flipper answered")
+		}
 		tab = b.open()
 		b.wait(0)
 		tab.mustPassThrough("connecting") // nothing is left of the old problem
 		b.wait(3 * time.Second)
 		tab.mustBeReady()
+	})
+}
+
+func TestOldFirmwareIsNotTriedAgainForANewTab(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := start(t)
+		b.flipper.SetFirmware("1.4.3")
+		tab := b.open()
+		b.wait(time.Second)
+		tab.Close()
+		b.wait(time.Minute)
+		b.open()
+		b.wait(time.Minute)
+		if got := b.flipper.Opens(); got != 1 {
+			t.Errorf("the port was opened %d times, want once until someone asks to check again", got)
+		}
 	})
 }
 
@@ -842,21 +956,95 @@ func TestFlipperFallsSilentWhileReady(t *testing.T) {
 	})
 }
 
+// openFromMenu presses OK twice. The first click opens the menu, the second an app.
+func (b *bench) openFromMenu(tab *viewer) {
+	for range 2 {
+		tab.Key(flipperpb.InputKey_OK, true)
+		b.wait(100 * time.Millisecond)
+		tab.Key(flipperpb.InputKey_OK, false)
+		b.wait(100 * time.Millisecond)
+	}
+}
+
+// Until the app has loaded, the Flipper does not say whether one is open. That
+// does not mean that the connection is lost.
+func TestAppFromTheMenuLoads(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, tab := ready(t)
+		tab.mustPassThrough("connecting", "ready")
+		b.flipper.SetLoadTime(14 * time.Second)
+		b.openFromMenu(tab)
+		b.wait(14 * time.Second)
+		tab.mustPassThrough("ready")
+		tab.mustHaveApp(true, "")
+	})
+}
+
+// Keys that wait behind an answer that the Flipper holds back would reach a screen
+// that nobody has seen yet, here the app that has loaded meanwhile.
+func TestKeysStopWhileTheFlipperHoldsAnAnswerBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, tab := ready(t)
+		b.flipper.SetLoadTime(5 * time.Second)
+		b.openFromMenu(tab)
+		b.wait(2500 * time.Millisecond) // the next check waits for the app
+		tab.mustShowScreen(device.ScreenPaused)
+		tab.Key(flipperpb.InputKey_DOWN, true)
+		b.wait(100 * time.Millisecond)
+		tab.Key(flipperpb.InputKey_DOWN, false)
+		b.wait(5 * time.Second)
+		tab.mustShowScreen(device.ScreenLive)
+		for _, event := range b.flipper.KeyEvents() {
+			if event.Key == flipperpb.InputKey_DOWN && event.Type == flipperpb.InputType_PRESS {
+				t.Error("DOWN reached the Flipper after the app had loaded")
+			}
+		}
+		tab.Key(flipperpb.InputKey_UP, true)
+		b.wait(0)
+		if got := b.flipper.HeldKeys(); !slices.Equal(got, []flipperpb.InputKey{flipperpb.InputKey_UP}) {
+			t.Errorf("the Flipper takes %v for pressed, want UP, because keys work again", got)
+		}
+	})
+}
+
+// Keys from a tab can close the app and open another, faster than the next check.
+func TestKeysMakeTheNameOfTheOpenAppUncertain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, tab := ready(t)
+		tab.Launch(nfcPath)
+		b.wait(time.Second)
+		tab.mustHaveApp(true, "NFC")
+		tab.Key(flipperpb.InputKey_BACK, true)
+		b.wait(100 * time.Millisecond)
+		tab.Key(flipperpb.InputKey_BACK, false)
+		b.openFromMenu(tab) // Sub-GHz
+		b.wait(time.Minute)
+		tab.mustHaveApp(true, "")
+	})
+}
+
+// Only an app that loads makes the Flipper hold its answer back.
+func TestAppThatLoadsMayBeAnotherOne(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, tab := ready(t)
+		tab.Launch(nfcPath)
+		b.wait(time.Second)
+		tab.mustHaveApp(true, "NFC")
+		b.flipper.SetLoadTime(3 * time.Second)
+		b.flipper.ExitApp() // on the Flipper itself, where the manager can't see it
+		b.flipper.LoadApp(subGHzPath)
+		b.wait(time.Minute)
+		tab.mustHaveApp(true, "")
+	})
+}
+
 func TestAppFromTheMenuLoadsForALongTime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		b := start(t)
-		b.flipper.SetApps([]fakeflipper.App{{Path: subGHzPath, Name: "Sub-GHz", StartTakes: time.Minute}})
-		tab := b.open()
-		b.wait(time.Second)
-		tab.mustBeReady()
-		for range 2 { // the first click opens the menu, the second an app
-			tab.Key(flipperpb.InputKey_OK, true)
-			b.wait(100 * time.Millisecond)
-			tab.Key(flipperpb.InputKey_OK, false)
-			b.wait(100 * time.Millisecond)
-		}
+		b, tab := ready(t)
+		b.flipper.SetLoadTime(time.Minute)
+		b.openFromMenu(tab)
 		b.wait(50 * time.Second)
-		tab.mustHaveProblem("not_answering") // until then, the Flipper answers no question about apps
+		tab.mustHaveProblem("not_answering") // nothing real takes that long
 		b.wait(20 * time.Second)
 		tab.mustHaveApp(true, "")
 		tab.mustShowScreen(device.ScreenLive)
@@ -1253,26 +1441,6 @@ func TestSleepingWhileConnecting(t *testing.T) {
 	})
 }
 
-// Every byte that gets through shows progress, so no single write gives up.
-func TestSleepingWhileTheFlipperIsSilent(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		b := start(t)
-		b.flipper.SetSilent(true)
-		tab := b.open()
-		b.wait(10 * time.Second)
-		tab.mustPassThrough("connecting", "connecting not_answering")
-		b.sleep(time.Hour) // the Flipper takes DTR for dropped now, so it would stay silent for ever
-		b.wait(10 * time.Second)
-		if got := b.flipper.Opens(); got != 2 {
-			t.Errorf("the port was opened %d times, want a second time after the sleep", got)
-		}
-		tab.mustPassThrough("searching not_answering", "connecting not_answering")
-		b.flipper.SetSilent(false)
-		b.wait(3 * time.Second)
-		tab.mustBeReady()
-	})
-}
-
 func TestStoppingWhileTheFlipperTakesOneByteAtATime(t *testing.T) {
 	for name, busy := range map[string]func(tab *viewer){
 		"with a key down":       func(tab *viewer) { tab.Key(flipperpb.InputKey_UP, true) },
@@ -1353,27 +1521,6 @@ func TestQFlipperUpdatesTheFlipper(t *testing.T) {
 		}
 		b.flipper.SetQFlipper(false)
 		b.wait(3 * time.Second)
-		tab.mustBeReady()
-	})
-}
-
-// Whether qFlipper is running does not matter then.
-func TestQFlipperOpensWhileTheFlipperIsSilent(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		b := start(t)
-		b.flipper.SetSilent(true)
-		tab := b.open()
-		b.wait(10 * time.Second)
-		tab.mustHaveProblem("not_answering")
-		b.flipper.SetQFlipper(true)
-		b.wait(10 * time.Second)
-		tab.mustHaveProblem("qflipper")
-		if b.flipper.PortOpen() {
-			t.Error("qFlipper can't help, because the port is still open")
-		}
-		b.flipper.SetQFlipper(false)
-		b.flipper.SetSilent(false)
-		b.wait(4 * time.Second)
 		tab.mustBeReady()
 	})
 }

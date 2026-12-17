@@ -101,7 +101,7 @@ type fault struct {
 
 func randomUse(t *testing.T, seed uint64, seen *sightings) {
 	w := &world{bench: start(t), random: rand.New(rand.NewPCG(seed, 0)), seen: seen, began: time.Now()}
-	w.mayRestart = true
+	w.mayRestart, w.mac.repeatable = true, true
 	t.Cleanup(func() {
 		if t.Failed() {
 			t.Logf("this was seed %d with the steps\n\t%s", seed, strings.Join(w.steps, "\n\t"))

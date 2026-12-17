@@ -116,18 +116,20 @@ func msgCannotClose(openName string) *Message {
 	}
 }
 
-// msgStartFailed also says which app was closed for the launch, if closed is true.
-func msgStartFailed(app string, closed bool, openName string, err error) *Message {
-	text := fmt.Sprintf("%.100s couldn't start.", app)
-	if closed {
-		text += fmt.Sprintf(" %.100s was closed.", cmp.Or(openName, "The open app"))
-	}
+func msgStartFailed(app string, err error) *Message {
 	return &Message{
 		Code:   "start_failed",
-		Text:   text,
+		Text:   fmt.Sprintf("%.100s couldn't start.", app),
 		Next:   "It may not match your firmware. Update it, then try again.",
 		Detail: detail(err),
 	}
+}
+
+// closedFor adds to a message that ends a launch the note that an app was closed
+// for that launch.
+func closedFor(message *Message, openName string) *Message {
+	message.Text += fmt.Sprintf(" %.100s was closed.", cmp.Or(openName, "The open app"))
+	return message
 }
 
 func msgAppMissing(app string) *Message {
@@ -146,11 +148,13 @@ func msgBusy(app string) *Message {
 	}
 }
 
+// msgLaunchInterrupted does not say that the app is closed. What the Flipper was
+// told before the connection was lost, it still does.
 func msgLaunchInterrupted(app string, err error) *Message {
 	return &Message{
 		Code:   "launch_interrupted",
-		Text:   fmt.Sprintf("The connection was lost before %.100s opened.", app),
-		Next:   "Open it again when the Flipper is back.",
+		Text:   fmt.Sprintf("The connection was lost while opening %.100s.", app),
+		Next:   fmt.Sprintf("If %.100s isn't open when the Flipper is back, open it again.", app),
 		Detail: detail(err),
 	}
 }

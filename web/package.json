@@ -4,9 +4,11 @@
   "type": "module",
   "scripts": {
     "test": "tsc --noEmit && vitest run --coverage",
+    "test:browser": "node --run build && playwright test --config browser",
     "build": "tsc --noEmit && vite build"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.0",
     "@vitest/coverage-v8": "5.1.2",
     "happy-dom": "21.0.4",
     "typescript": "7.0.2",

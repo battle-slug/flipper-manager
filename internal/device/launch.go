@@ -54,7 +54,7 @@ func (c *connection) begin(ctx context.Context, l *launch) error {
 	if err != nil {
 		return err
 	}
-	if !open && l.app.TakesUSB {
+	if !open && l.app.TakesUSB && !l.usbAgreed {
 		c.ask(l, false, "")
 		return nil
 	}
@@ -67,7 +67,7 @@ func (c *connection) startOrAsk(ctx context.Context, l *launch, open bool, name 
 	switch {
 	case !open:
 		return c.start(ctx, l)
-	case l.app.isOpen(name):
+	case c.isTheOpenApp(l.app, name):
 		c.finish(l, Event{Type: EventFocusRemote})
 	default:
 		c.ask(l, true, name)
@@ -75,10 +75,27 @@ func (c *connection) startOrAsk(ctx context.Context, l *launch, open bool, name 
 	return nil
 }
 
+// isTheOpenApp reports whether the app is the one with this name in the console.
+// If the name fits more than one app in the list, nobody can tell.
+func (c *connection) isTheOpenApp(app App, loaderName string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	fitting := 0
+	for _, listed := range c.state.Apps {
+		if listed.isOpen(loaderName) {
+			fitting++
+		}
+	}
+	return app.isOpen(loaderName) && fitting == 1
+}
+
 // goOn goes on with a launch after a yes.
 func (c *connection) goOn(ctx context.Context, yes *question) error {
 	if !yes.CloseApp {
-		return c.start(ctx, yes.launch)
+		// The question may have waited for long. Meanwhile the Flipper may have
+		// locked itself, or someone may have opened an app on it.
+		yes.usbAgreed = true
+		return c.begin(ctx, yes.launch)
 	}
 	var name string
 	var open bool
@@ -110,10 +127,12 @@ func (c *connection) closeApp(ctx context.Context, shell *console.Console, yes *
 	if err != nil || result == console.CloseManual {
 		return name, open, err
 	}
-	yes.closed, yes.closedName = true, yes.OpenName
 	for end := time.Now().Add(5 * time.Second); ; {
 		name, open, err = c.nameApp(ctx, shell)
-		if err != nil || !open || name != yes.loaderName || !time.Now().Before(end) {
+		if err == nil && (!open || name != yes.loaderName) {
+			yes.closed, yes.closedName = true, yes.OpenName
+		}
+		if err != nil || yes.closed || !time.Now().Before(end) {
 			return name, open, err
 		}
 		select {
@@ -154,7 +173,7 @@ func (c *connection) start(ctx context.Context, l *launch) error {
 	case errors.Is(err, session.ErrNotFound):
 		return c.findMissing(ctx, l)
 	default:
-		c.fail(l, msgStartFailed(l.app.Name, l.closed, l.closedName, err))
+		c.fail(l, msgStartFailed(l.app.Name, err))
 	}
 	return nil
 }
@@ -163,7 +182,7 @@ func (c *connection) start(ctx context.Context, l *launch) error {
 // nothing and loses input that doesn't fit into its buffer, so nothing else may
 // be sent. lost reports whether the connection is over.
 func (c *connection) load(ctx context.Context, app App) (lost bool, err error) {
-	c.keys.Pause()
+	c.pauseKeys()
 	ctx, cancel := context.WithTimeoutCause(ctx, 15*time.Second, session.ErrNoAnswer)
 	defer cancel()
 	err = c.session.StartApp(ctx, app.Path)
@@ -174,7 +193,7 @@ func (c *connection) load(ctx context.Context, app App) (lost bool, err error) {
 	if err != nil && (c.session.Err() != nil || ctx.Err() != nil) {
 		return true, err
 	}
-	c.keys.Start(c.session)
+	c.startKeys()
 	return false, err
 }
 
@@ -192,8 +211,12 @@ func (c *connection) findMissing(ctx context.Context, l *launch) error {
 	return nil
 }
 
-// fail ends a launch with a message for its tab.
+// fail ends a launch with a message for its tab. If an app was closed for the
+// launch, the message says so, because work may have been lost there.
 func (c *connection) fail(l *launch, message *Message) {
+	if l.closed {
+		message = closedFor(message, l.closedName)
+	}
 	c.finish(l, Event{Type: EventMessage, Message: message})
 }
 

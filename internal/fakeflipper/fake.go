@@ -244,6 +244,16 @@ func (f *Flipper) SetApps(apps []App) {
 	f.update(func() { f.apps = slices.Clone(apps) })
 }
 
+// SetLoadTime makes every app on the SD card take this long to load.
+func (f *Flipper) SetLoadTime(takes time.Duration) {
+	f.update(func() {
+		f.apps = slices.Clone(f.apps) // New gives all Flippers the same ones
+		for i := range f.apps {
+			f.apps[i].StartTakes = takes
+		}
+	})
+}
+
 // SetBattery sets the charge in percent and the state, which is "charging",
 // "charged" or "discharging" on a real Flipper.
 func (f *Flipper) SetBattery(level int, state string) {
@@ -263,6 +273,10 @@ func (f *Flipper) OpenApp(name string) {
 		f.setUp(f.app)
 	})
 }
+
+// LoadApp starts an app from the SD card by its path, as the Flipper's own menu
+// does: it loads first, and it does not start while another app is open.
+func (f *Flipper) LoadApp(path string) { f.update(func() { f.load(path) }) }
 
 // ExitApp closes the open app as if someone did it on the Flipper.
 func (f *Flipper) ExitApp() { f.update(func() { f.app = nil }) }

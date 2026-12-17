@@ -46,7 +46,7 @@ To stop, press Control-C in the Terminal window or close it. The app that is ope
 | No Flipper found | Connect it with a data cable and unlock it. If Remote (USB), Bad USB or U2F is open on it, close that app |
 | qFlipper is open | Quit qFlipper. The page then connects by itself |
 | Another program is using the Flipper | Quit that program, such as a Terminal window with a serial connection, or a browser tab with another Flipper tool |
-| The Flipper isn't answering | Unlock it if it's locked, and press a button if it shows a message. If that isn't it, unplug it and plug it back in |
+| The Flipper isn't answering | Unlock it if it's locked, and press a button if it shows a message. If the page doesn't connect a few seconds later, unplug the Flipper and plug it back in |
 | The Flipper is locked | Press Back three times quickly on the live screen |
 | Firmware is too old | Update it as described above |
 

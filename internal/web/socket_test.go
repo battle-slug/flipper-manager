@@ -339,8 +339,10 @@ func TestClosesTheConnectionAfterAWrongMessage(t *testing.T) {
 				if err := page.Write(t.Context(), test.kind, []byte(test.message)); err != nil {
 					t.Fatal(err)
 				}
-				if _, got, err := page.receive(); websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
-					t.Errorf("got %q, %v, want the connection closed with status 1008", got, err)
+				// The reason stays empty: what went wrong inside is nothing for the page.
+				var closed websocket.CloseError
+				if _, got, err := page.receive(); !errors.As(err, &closed) || closed != (websocket.CloseError{Code: websocket.StatusPolicyViolation}) {
+					t.Errorf("got %q, %v, want the connection closed with status 1008 and no reason", got, err)
 				}
 				page.Write(t.Context(), websocket.MessageText, []byte(`{"type":"retry"}`)) // too late
 				tab.wantCalls(t, "Close()")

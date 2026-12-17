@@ -56,6 +56,7 @@ type launch struct {
 	closed     bool // another app was closed for it
 	closedName string
 	again      bool // it has started over, because another app was open after all
+	usbAgreed  bool // a person agreed that the app takes the USB connection
 }
 
 // progress is what the state shows of a launch.
@@ -298,6 +299,11 @@ func (t *Tab) Key(key flipperpb.InputKey, down bool) {
 		s.keys.Up(t.owner, key)
 	case !t.closed:
 		s.keys.Down(t.owner, key)
+		// The key may close the app, or open another one sooner than the next check.
+		if s.state.AppName != "" {
+			s.state.AppName = ""
+			s.wake()
+		}
 	}
 }
 
@@ -335,7 +341,7 @@ func (t *Tab) Answer(id string, accept bool) {
 	if !accept {
 		return
 	}
-	step := StepStarting
+	step := StepChecking
 	if q.CloseApp {
 		step = StepClosing
 	}

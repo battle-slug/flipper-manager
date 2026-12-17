@@ -3,9 +3,9 @@ import { arrange, find, mark, named, setText } from './page'
 import type { App, State } from './protocol'
 
 /** What the manager is doing while it checks, closes or starts an app. */
-export function progress({ launch, appName }: State): string {
-  if (launch?.step === 'starting') return `Starting ${named(launch.name, 'the app')}`
-  if (launch?.step === 'closing') return `Closing ${named(appName, 'the open app')}`
+export function progress({ launch, appOpen, appName }: State): string {
+  if (launch?.step === 'closing' && appOpen) return `Closing ${named(appName, 'the open app')}`
+  if (launch?.step === 'closing' || launch?.step === 'starting') return `Starting ${named(launch.name, 'the app')}`
   return 'Checking which app is open'
 }
 
@@ -30,6 +30,8 @@ export function createApps(launch: (path: string) => void, refreshList: () => vo
   refresh.addEventListener('click', refreshList)
 
   return (state) => {
+    const before = [...list.querySelectorAll('button')]
+    const focusedAt = before.findIndex((button) => button === document.activeElement)
     const ready = state.phase === 'ready'
     idle = ready && state.launch === null
     const open = state.appOpen ? named(state.appName, 'An app') : 'No app'
@@ -53,6 +55,10 @@ export function createApps(launch: (path: string) => void, refreshList: () => vo
       return group.element
     })
     arrange(list, shown)
+    if (before[focusedAt]?.isConnected === false) {
+      const after = [...list.querySelectorAll('button')]
+      ;(after[focusedAt] ?? after.at(-1) ?? refresh).focus()
+    }
   }
 }
 

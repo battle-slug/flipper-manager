@@ -42,3 +42,5 @@ The manager closes the connection after anything else.
 ## Plain requests
 
 `GET /api/identity` returns `{"app":"flipper-manager"}`, so a second start can recognise the first. Nothing on the Flipper can be changed with a plain request.
+
+The manager refuses every request, `/ws` included, that a browser marks as coming from another website: a `Sec-Fetch-Site` header other than `none` or `same-origin`.

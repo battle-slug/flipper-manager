@@ -58,7 +58,7 @@ func TestWrongOptionsShowHelp(t *testing.T) {
 	} {
 		var out strings.Builder
 		noBrowser := func(string) error { t.Errorf("%q opened a browser", args); return nil }
-		code := Run(t.Context(), args, fakeflipper.New().Host(), madeUpPage, noBrowser, &out)
+		code := Run(soon(t), args, fakeflipper.New().Host(), madeUpPage, noBrowser, &out)
 		if code != 2 || !strings.Contains(out.String(), "--port N") || !strings.Contains(out.String(), "1024 to 65535") {
 			t.Errorf("%q gave %d and %q, want 2 and a help text", args, code, out.String())
 		}
@@ -88,10 +88,18 @@ func TestSaysHowToBuildAMissingPage(t *testing.T) {
 	var out strings.Builder
 	noBrowser := func(string) error { t.Error("a browser was opened"); return nil }
 	unbuilt := fstest.MapFS{".gitkeep": {}}
-	code := Run(t.Context(), []string{"--port", freePort(t)}, fakeflipper.New().Host(), unbuilt, noBrowser, &out)
+	code := Run(soon(t), []string{"--port", freePort(t)}, fakeflipper.New().Host(), unbuilt, noBrowser, &out)
 	if code != 1 || !strings.Contains(out.String(), "npm run build --prefix web") || strings.Contains(out.String(), "http://") {
 		t.Errorf("got %d and %q, want 1 and how to build the page", code, out.String())
 	}
+}
+
+// soon is for a Run that must return at once. If it runs by mistake, it stops
+// after 10 s, and the test fails instead of hanging.
+func soon(t *testing.T) context.Context {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	t.Cleanup(cancel)
+	return ctx
 }
 
 // freePort returns a port that nobody uses at the moment.
@@ -276,6 +284,11 @@ func TestGoesOnWithoutABrowser(t *testing.T) {
 	program.stop()
 	if code := wait(t, "the end", program.ended); code != 0 {
 		t.Errorf("the exit code is %d, want 0", code)
+	}
+	// Why the browser didn't open would only be in the way.
+	want := "Flipper Manager is running at " + address + "\nPress Control-C to stop it.\nOpen this address in your browser: " + address + "\nStopped.\n"
+	if got := program.String(); got != want {
+		t.Errorf("it printed %q, want %q", got, want)
 	}
 }
 

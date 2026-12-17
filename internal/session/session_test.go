@@ -461,7 +461,7 @@ func TestEndlessReplyEndsTheSession(t *testing.T) {
 	})
 }
 
-func TestRequestGivesUpAfterFiveSeconds(t *testing.T) {
+func TestRequestGivesUp(t *testing.T) {
 	for name, request := range map[string]func(context.Context, *Session) error{
 		"StartScreen": func(ctx context.Context, s *Session) error { return s.StartScreen(ctx) },
 		"StopScreen":  func(ctx context.Context, s *Session) error { return s.StopScreen(ctx) },
@@ -474,8 +474,12 @@ func TestRequestGivesUpAfterFiveSeconds(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				_, s := start(t)
+				limit := 5 * time.Second
+				if name == "AppOpen" {
+					limit = 15 * time.Second // the Flipper answers only when an app has loaded
+				}
 				answer := background(func() (any, error) { return nil, request(t.Context(), s) })
-				time.Sleep(5*time.Second - time.Millisecond)
+				time.Sleep(limit - time.Millisecond)
 				mustStillWait(t, answer)
 				time.Sleep(time.Millisecond)
 				if _, err := mustReturn(t, answer); err != ErrNoAnswer {
@@ -510,7 +514,7 @@ func TestRequestThatGivesUpLeavesHalfAMessageAlone(t *testing.T) {
 		synctest.Wait()
 		frame := message(screenFrame(flipperpb.ScreenOrientation_HORIZONTAL, recorded(t, "frame_menu.bin")))
 		f.send(frame[:500])
-		time.Sleep(5 * time.Second)
+		time.Sleep(15 * time.Second)
 		if _, err := mustReturn(t, answer); err != ErrNoAnswer {
 			t.Errorf("AppOpen = %v, want ErrNoAnswer", err)
 		}
@@ -545,7 +549,7 @@ func TestReplyAtTheVeryLastMomentDoesNotBlockTheSession(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			f, s := start(t)
 			first := background(func() (bool, error) { return s.AppOpen(t.Context()) })
-			time.Sleep(5 * time.Second)
+			time.Sleep(15 * time.Second)
 			f.port.Write([]byte(message(appLockStatus(2, true))))
 			if open, err := mustReturn(t, first); open != (err == nil) || err != nil && err != ErrNoAnswer {
 				t.Fatalf("AppOpen = %v, %v, want the reply or ErrNoAnswer", open, err)

@@ -67,11 +67,12 @@ func script(t *testing.T, commands string) {
 
 func TestOpenBrowserPassesTheAddressOn(t *testing.T) {
 	script(t, `printf '%s|' "$#" "$@" > "$(dirname "$0")/arguments"`)
-	if err := openBrowser("http://127.0.0.1:50000"); err != nil {
+	// A shell would act on the semicolon.
+	if err := openBrowser("http://127.0.0.1:50000/;false"); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(filepath.Dir(opener), "arguments"))
-	if err != nil || string(got) != "1|http://127.0.0.1:50000|" {
+	if err != nil || string(got) != "1|http://127.0.0.1:50000/;false|" {
 		t.Errorf("the program got %q, %v, want one argument, the address", got, err)
 	}
 }

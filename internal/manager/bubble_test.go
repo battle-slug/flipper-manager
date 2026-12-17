@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"io"
 	"net"
@@ -170,21 +171,45 @@ func TestStopsInOrder(t *testing.T) {
 	})
 }
 
-// A page that has only just connected must hear about the end like all others.
-func TestTellsAPageThatHasJustConnected(t *testing.T) {
-	for range 100 { // the moment in which it can go wrong is short
-		synctest.Test(t, func(t *testing.T) {
-			b := startBubble(t, untilTold)
-			page := b.connect(t)
-			b.stop()
-			if _, message, err := page.Read(t.Context()); strings.TrimSpace(string(message)) != `{"type":"stopping"}` {
-				t.Errorf("the page got %q, %v", message, err)
-			}
-		})
-		if t.Failed() {
-			return
+// A page that is just connecting must hear about the end like all others. Until
+// it has read the answer to its request, its connection belongs to Go's server,
+// which must not close it too early.
+func TestTellsAPageThatIsJustConnecting(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := startBubble(t, untilTold)
+		page, err := b.network.dial(t.Context(), "", "")
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
+		defer page.Close()
+		io.WriteString(page, "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:50000\r\nOrigin: http://127.0.0.1:50000\r\nConnection: Upgrade\r\n"+
+			"Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: "+base64.StdEncoding.EncodeToString([]byte("the sample nonce"))+"\r\n\r\n")
+		synctest.Wait() // the manager waits until the page reads the answer
+		b.stop()
+		synctest.Wait()
+		if got, err := io.ReadAll(page); !strings.Contains(string(got), `{"type":"stopping"}`) {
+			t.Errorf("the page got %q, %v, want to hear about the end", got, err)
+		}
+	})
+}
+
+// Whatever opening the page prints comes before the end.
+func TestOpensThePageBeforeItStops(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		events := new(diary)
+		site := web.New(func() web.Tab { return quietTab{diary: events} }, madeUpPage, 50000)
+		ctx, stop := context.WithCancel(t.Context())
+		stop()
+		browserFailed := make(chan struct{})
+		go serve(ctx, newNetwork(events), site, func(ctx context.Context) { <-ctx.Done() }, func() {
+			<-browserFailed
+			events.note("printed the address")
+		}, events)
+		synctest.Wait()
+		close(browserFailed)
+		synctest.Wait()
+		events.check(t, "printed the address", "no new pages", "printed Stopped.")
+	})
 }
 
 // brokenListener fails after the first page has connected.
@@ -259,13 +284,22 @@ func untilTold(ctx context.Context, _ *diary) { <-ctx.Done() }
 func TestCutsOffClientsThatHang(t *testing.T) {
 	read := func(client net.Conn) error { _, err := client.Read(make([]byte, 1)); return err }
 	write := func(client net.Conn) error { _, err := client.Write(make([]byte, 100)); return err }
+	readAll := func(client net.Conn) error {
+		if _, err := io.Copy(io.Discard, client); err != nil {
+			return err
+		}
+		return io.EOF
+	}
+	const request = "GET / HTTP/1.1\r\nHost: 127.0.0.1:50000\r\n"
 	for name, test := range map[string]struct {
 		send string
 		wait func(client net.Conn) error // returns when the server hangs up
 		want time.Duration
 	}{
 		"in the middle of a request": {"GET / HTTP/1.1\r\nHost: 127.0", read, 5 * time.Second},
-		"before the answer is read":  {"GET / HTTP/1.1\r\nHost: 127.0.0.1:50000\r\n\r\n", write, 10 * time.Second},
+		"before the body":            {request + "Content-Length: 10\r\n\r\n", readAll, 5 * time.Second},
+		"after the answer":           {request + "\r\n", readAll, 5 * time.Second},
+		"before the answer is read":  {request + "\r\n", write, 10 * time.Second},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -281,7 +315,8 @@ func TestCutsOffClientsThatHang(t *testing.T) {
 					t.Fatal(err)
 				}
 				err = test.wait(client)
-				if took := time.Since(begin); err == nil || took != test.want {
+				// After an answer, Go waits half a second more, so that the client can read it.
+				if took := time.Since(begin); err == nil || took < test.want || took > test.want+time.Second/2 {
 					t.Errorf("after %v came %v, want the server to hang up after %v", took, err, test.want)
 				}
 			})
@@ -290,6 +325,23 @@ func TestCutsOffClientsThatHang(t *testing.T) {
 }
 
 // The limits for plain requests must not reach the pages that are connected.
+// A client can't fill the memory with one header.
+func TestRefusesAHugeHeader(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := startBubble(t, untilTold)
+		client, err := b.network.dial(t.Context(), "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer client.Close()
+		go io.WriteString(client, "GET / HTTP/1.1\r\nHost: 127.0.0.1:50000\r\nX-Huge: "+strings.Repeat("a", 2<<20)+"\r\n\r\n")
+		answer, err := io.ReadAll(client)
+		if !strings.HasPrefix(string(answer), "HTTP/1.1 431 ") {
+			t.Errorf("got %.100q, %v, want a refusal", answer, err)
+		}
+	})
+}
+
 func TestAQuietPageStaysConnected(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := startBubble(t, untilTold)

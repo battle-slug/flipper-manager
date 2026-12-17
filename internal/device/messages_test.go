@@ -45,20 +45,20 @@ func TestMessages(t *testing.T) {
 			"Press Back on the live screen until it closes.", ""}},
 		{msgCannotClose(""), Message{"cannot_close", "The open app can't be closed from here.",
 			"Press Back on the live screen until it closes.", ""}},
-		{msgStartFailed("NFC", false, "", err), Message{"start_failed", "NFC couldn't start.",
+		{msgStartFailed("NFC", err), Message{"start_failed", "NFC couldn't start.",
 			"It may not match your firmware. Update it, then try again.", detail}},
-		{msgStartFailed("NFC", true, "Sub-GHz", err), Message{"start_failed", "NFC couldn't start. Sub-GHz was closed.",
-			"It may not match your firmware. Update it, then try again.", detail}},
-		{msgStartFailed("NFC", true, "", err), Message{"start_failed", "NFC couldn't start. The open app was closed.",
+		{closedFor(msgAppMissing("NFC"), "Sub-GHz"), Message{"app_missing", "NFC is no longer on the SD card. Sub-GHz was closed.",
+			"Choose another app.", ""}},
+		{closedFor(msgStartFailed("NFC", err), ""), Message{"start_failed", "NFC couldn't start. The open app was closed.",
 			"It may not match your firmware. Update it, then try again.", detail}},
 		{msgAppMissing("NFC"), Message{"app_missing", "NFC is no longer on the SD card.",
 			"Choose another app.", ""}},
 		{msgBusy("NFC"), Message{"busy", "The Flipper is busy and can't open NFC now.",
 			"Wait a moment, then try again.", ""}},
-		{msgLaunchInterrupted("NFC", err), Message{"launch_interrupted", "The connection was lost before NFC opened.",
-			"Open it again when the Flipper is back.", detail}},
-		{msgLaunchInterrupted("NFC", nil), Message{"launch_interrupted", "The connection was lost before NFC opened.",
-			"Open it again when the Flipper is back.", ""}},
+		{msgLaunchInterrupted("NFC", err), Message{"launch_interrupted", "The connection was lost while opening NFC.",
+			"If NFC isn't open when the Flipper is back, open it again.", detail}},
+		{msgLaunchInterrupted("NFC", nil), Message{"launch_interrupted", "The connection was lost while opening NFC.",
+			"If NFC isn't open when the Flipper is back, open it again.", ""}},
 		{msgUnexpected(err), Message{"unexpected", "The Flipper gave an answer the manager doesn't understand.",
 			"Close the open app on the live screen, then try again.", detail}},
 	} {
@@ -73,7 +73,7 @@ func TestMessagesCutNamesWithoutEnd(t *testing.T) {
 	endless := strings.Repeat("ä", 1<<20)
 	for _, got := range []*Message{
 		msgPortInUse(endless), msgOldFirmware(endless), msgUSBTaken(endless), msgUntestedFirmware(endless),
-		msgLocked(endless), msgCannotClose(endless), msgStartFailed(endless, true, endless, nil),
+		msgLocked(endless), msgCannotClose(endless), closedFor(msgStartFailed(endless, nil), endless),
 		msgAppMissing(endless), msgBusy(endless), msgLaunchInterrupted(endless, nil),
 	} {
 		if n := utf8.RuneCountInString(got.Text + got.Next); n < 100 || n > 400 || !utf8.ValidString(got.Text+got.Next) {

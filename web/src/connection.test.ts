@@ -49,6 +49,7 @@ test('says only that the manager has stopped when the connection drops, and keep
   manager.state({ appOpen: true, appName: 'Sub-GHz' })
   manager.send({ type: 'message', message: { code: 'busy', text: 'The Flipper is busy.', next: 'Wait a moment.', detail: '' } })
   manager.drop()
+  manager.drop() // the page tries again at once
   expect(seen()).toBe(
     'Flipper Manager Not connected The manager has stopped. Start it again on your Mac. ' +
       'Up ↑ Left ← OK Enter Right → Down ↓ Back Esc The Flipper is busy. Wait a moment. Dismiss ' +
@@ -60,9 +61,32 @@ test('says only that the manager has stopped when the connection drops, and keep
 test('says so too, and tries again, when there is no manager to begin with', async () => {
   const manager = await openPage()
   manager.drop()
-  vi.advanceTimersByTime(2000)
+  manager.drop()
   expect(seen(get('#problem'))).toBe('The manager has stopped. Start it again on your Mac.')
+  vi.advanceTimersByTime(2000)
+  expect(manager.connections).toHaveLength(3)
+})
+
+test('tries again at once before it says that the manager has stopped', async () => {
+  const manager = await openPage()
+  manager.accept()
+  manager.state()
+  manager.drop()
   expect(manager.connections).toHaveLength(2)
+  expect(seen()).not.toContain('stopped')
+  manager.drop()
+  expect(seen()).toContain('The manager has stopped.')
+})
+
+test('loads the page again at once if the manager is still there, as after the browser froze the tab', async () => {
+  const reload = vi.spyOn(location, 'reload').mockImplementation(() => {})
+  const manager = await openPage()
+  manager.accept()
+  manager.state()
+  manager.drop()
+  manager.accept()
+  expect(reload).toHaveBeenCalledOnce()
+  expect(seen()).not.toContain('stopped')
 })
 
 test('says so as soon as the manager announces that it is stopping', async () => {
@@ -73,17 +97,18 @@ test('says so as soon as the manager announces that it is stopping', async () =>
   expect(seen()).toContain('The manager has stopped. Start it again on your Mac.')
 })
 
-test('tries to connect again every two seconds', async () => {
+test('then tries to connect again every two seconds', async () => {
   const manager = await openPage()
   manager.accept()
   manager.drop()
+  manager.drop()
   vi.advanceTimersByTime(1999)
-  expect(manager.connections).toHaveLength(1)
-  vi.advanceTimersByTime(1)
   expect(manager.connections).toHaveLength(2)
+  vi.advanceTimersByTime(1)
+  expect(manager.connections).toHaveLength(3)
   manager.drop()
   vi.advanceTimersByTime(2000)
-  expect(manager.connections).toHaveLength(3)
+  expect(manager.connections).toHaveLength(4)
   expect(seen()).toContain('The manager has stopped.')
 })
 
@@ -91,6 +116,7 @@ test('loads the page again once the manager is back', async () => {
   const reload = vi.spyOn(location, 'reload').mockImplementation(() => {})
   const manager = await openPage()
   manager.accept()
+  manager.drop()
   manager.drop()
   vi.advanceTimersByTime(2000)
   expect(reload).not.toHaveBeenCalled()
@@ -104,6 +130,7 @@ test('sends nothing more once the manager is gone', async () => {
   manager.state()
   get('[data-key=ok]').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1 }))
   manager.received()
+  manager.drop()
   manager.drop()
   expect(manager.received()).toEqual([])
   expect(get('[data-key=ok]').matches('[data-down]')).toBe(false)

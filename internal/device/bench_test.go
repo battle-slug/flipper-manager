@@ -168,6 +168,8 @@ type mac struct {
 	unheard   bool                  // the port was reset, and the Flipper has sent nothing since
 	unchanged bool                  // the port was opened, and nothing has happened since
 
+	repeatable bool // the same happens again with the same seed
+
 	drips    atomic.Bool // the Flipper takes one byte every 2.9 seconds
 	trickles atomic.Bool // the Flipper sends 64 bytes every 20 milliseconds
 }
@@ -184,7 +186,11 @@ type faults struct {
 	onHolders     func() // what happens while the Mac lists other programs
 	holdersHang   bool   // the check answers only when its context ends
 	qFlipperHangs bool
+	secondFlipper bool // the Mac finds another one after the first, and another program uses it
 }
+
+// otherFlipper is the second Flipper with secondFlipper.
+var otherFlipper = usb.Port{Path: "/dev/cu.usbmodemflip_Testname2", Name: "Testname"}
 
 func (m *mac) change(faults faults) {
 	m.mu.Lock()
@@ -224,6 +230,9 @@ func (m *mac) Find(ctx context.Context) ([]usb.Port, error) {
 	if len(ports) == 0 {
 		m.news(false)
 	}
+	if m.now().secondFlipper {
+		ports = append(ports, otherFlipper)
+	}
 	return ports, err
 }
 
@@ -237,6 +246,9 @@ func (m *mac) Holders(ctx context.Context, p usb.Port) ([]usb.Holder, error) {
 	}
 	if now.holdersError != nil {
 		return nil, now.holdersError
+	}
+	if p == otherFlipper {
+		return []usb.Holder{{PID: 2, Name: "Some Program"}}, nil
 	}
 	return m.Host.Holders(ctx, p)
 }
@@ -394,6 +406,9 @@ func (p *port) Write(b []byte) (int, error) {
 		}
 	}
 	n, err := p.Conn.Write(b)
+	if p.mac.repeatable && string(b) == "loader close\r" {
+		time.Sleep(time.Millisecond) // otherwise chance decides whether the next look still finds the app
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if err == nil {

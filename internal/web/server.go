@@ -101,6 +101,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	protect(w, r.Host)
+	// A window that another website opens could catch the second click of a double
+	// click. Browsers say where a request comes from: only the person, who types
+	// the address, and the page itself may ask for anything.
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "none" && site != "same-origin" {
+		http.Error(w, "Open this address yourself, not from another website.", http.StatusForbidden)
+		return
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "Nothing can be changed this way.", http.StatusMethodNotAllowed)

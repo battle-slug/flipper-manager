@@ -37,7 +37,9 @@ func (s *Service) Run(ctx context.Context) {
 }
 
 // connect looks for the Flipper, connects to it and stays until the connection
-// is over. It reports whether Run can go on at once, without a pause.
+// is over. It reports whether Run can go on at once, without a pause: after a
+// connection that worked for a while or ended because the Mac slept. One that
+// broke at once would break again.
 func (s *Service) connect(ctx context.Context) (atOnce bool) {
 	port, obstacle := s.look(ctx)
 	if ctx.Err() != nil {
@@ -56,7 +58,8 @@ func (s *Service) connect(ctx context.Context) (atOnce bool) {
 		s.update(func(state *State) { *state = *s.after(err) })
 		return false
 	}
-	c := &connection{Service: s, stream: usb.NewStream(conn), awake: time.Now(), awakeWall: s.wallClock()}
+	began := time.Now()
+	c := &connection{Service: s, stream: usb.NewStream(conn), awake: began, awakeWall: s.wallClock()}
 	// Run must end in time, even if the Flipper takes its input one byte at a time.
 	defer context.AfterFunc(ctx, func() {
 		select {
@@ -70,7 +73,7 @@ func (s *Service) connect(ctx context.Context) (atOnce bool) {
 		reason = nil // the manager stops, which is no problem to show
 	}
 	c.end(reason)
-	return ready
+	return ready && (time.Since(began) >= 2*time.Second || errors.Is(reason, errAsleep))
 }
 
 // look finds the Flipper. If its port has to stay closed, look returns what the
@@ -202,7 +205,8 @@ func (c *connection) use(ctx context.Context) (ready bool, reason error) {
 }
 
 // firstConsole opens a console on a port that has just been opened. It waits for
-// as long as the Flipper is silent.
+// as long as the Flipper is silent. Closing the port would change DTR again, so
+// it stays open, even if the Mac sleeps, qFlipper opens or no tab is left.
 func (c *connection) firstConsole(ctx context.Context) (*console.Console, error) {
 	for {
 		shell, err := c.openConsole(ctx)
@@ -210,27 +214,7 @@ func (c *connection) firstConsole(ctx context.Context) (*console.Console, error)
 			return shell, err
 		}
 		c.update(func(state *State) { state.Problem = msgNotAnswering(err) })
-		if c.mustLetGo(ctx) {
-			return nil, err
-		}
 	}
-}
-
-// mustLetGo reports whether the port has to be closed although the Flipper is
-// still there and silent.
-func (c *connection) mustLetGo(ctx context.Context) bool {
-	select {
-	case <-c.whenUnused():
-		return true
-	default:
-	}
-	if c.checkAwake() != nil {
-		return true // since the Mac slept, the Flipper takes DTR for dropped and sends nothing
-	}
-	// People may try qFlipper now, and that needs the port. If the check fails,
-	// listening does no harm.
-	running, _ := limited(ctx, c.host.QFlipperRunning)
-	return running
 }
 
 // openConsole ends what runs on the port and opens a console there.
@@ -399,18 +383,20 @@ func (c *connection) checkAwake() error {
 // check looks whether an app is open and whether the keypad is locked. It also
 // shows whether the Flipper still answers.
 func (c *connection) check(ctx context.Context) (open, locked bool, err error) {
-	open, err = c.session.AppOpen(ctx)
+	// This answer comes at once, so it shows soon if the Flipper has fallen silent.
+	// The next one can take long, while an app loads.
+	locked, err = c.session.Locked(ctx)
 	if err != nil {
 		return false, false, err
 	}
-	locked, err = c.session.Locked(ctx)
+	open, late, err := c.appOpen(ctx)
 	if err != nil {
 		return false, false, err
 	}
 	c.update(func(state *State) {
 		state.AppOpen, state.Locked = open, locked
-		if !open {
-			state.AppName = ""
+		if !open || late {
+			state.AppName = "" // after a late answer, because an app has loaded meanwhile, maybe another one
 		}
 	})
 	if !open {
@@ -418,6 +404,40 @@ func (c *connection) check(ctx context.Context) (open, locked bool, err error) {
 	}
 	c.checkDue = time.Now().Add(2 * time.Second)
 	return open, locked, nil
+}
+
+// appOpen asks whether an app is open. While an app loads, the Flipper holds this
+// answer back, and keys that wait behind it would reach a screen that nobody has
+// seen yet. So if the answer is late, the keys are off until it comes.
+func (c *connection) appOpen(ctx context.Context) (open, late bool, err error) {
+	answered := make(chan struct{})
+	go func() {
+		defer close(answered)
+		open, err = c.session.AppOpen(ctx)
+	}()
+	select {
+	case <-answered:
+		return open, false, err
+	case <-time.After(300 * time.Millisecond):
+	}
+	c.pauseKeys()
+	<-answered
+	if err == nil {
+		c.startKeys()
+	}
+	return open, true, err
+}
+
+// pauseKeys lets go of all keys and ignores the tabs' keys until startKeys. The
+// tabs show that.
+func (c *connection) pauseKeys() {
+	c.update(func(state *State) { state.Screen = ScreenPaused })
+	c.keys.Pause()
+}
+
+func (c *connection) startKeys() {
+	c.keys.Start(c.session)
+	c.update(func(state *State) { state.Screen = ScreenLive })
 }
 
 // The readings below return an error only if the session has ended. Whatever else

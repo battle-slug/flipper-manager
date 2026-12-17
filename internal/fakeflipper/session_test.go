@@ -215,6 +215,22 @@ func TestLoadingAnAppHoldsBackAllReplies(t *testing.T) {
 	})
 }
 
+func TestLoadTimeCountsForAllAppsOfOneFlipper(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		slow := New()
+		slow.SetLoadTime(4 * time.Second)
+		m := openSession(t, slow)
+		m.request(start(3, "/ext/apps/NFC/nfc.fap"))
+		m.quiet(4*time.Second - time.Nanosecond)
+		time.Sleep(time.Nanosecond)
+		m.expect(answered(3, flipperpb.CommandStatus_OK))
+
+		m = openSession(t, New())
+		m.request(start(3, "/ext/apps/NFC/nfc.fap"))
+		m.expect(answered(3, flipperpb.CommandStatus_OK))
+	})
+}
+
 // The thread that loads an app also answers what others ask about apps.
 func TestQuestionsAboutAppsWaitWhileOneFromTheMenuLoads(t *testing.T) {
 	for name, c := range map[string]struct{ asked, want *flipperpb.Main }{
@@ -243,6 +259,25 @@ func TestQuestionsAboutAppsWaitWhileOneFromTheMenuLoads(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLoadAppLoadsAsTheMenuDoes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := New()
+		f.SetLoadTime(4 * time.Second)
+		m := openSession(t, f)
+		f.LoadApp("/ext/apps/NFC/nfc.fap")
+		m.request(lockStatus(2))
+		m.quiet(4*time.Second - time.Nanosecond)
+		time.Sleep(time.Nanosecond)
+		m.expect(appOpen(2, true))
+		if got := f.OpenAppName(); got != "NFC" {
+			t.Errorf("OpenAppName() = %q, want NFC", got)
+		}
+		if got := f.Started(); got != nil {
+			t.Errorf("Started() = %q, want nothing, because the Mac asked for nothing", got)
+		}
+	})
 }
 
 func TestHangingUpDoesNotStopAnAppFromLoading(t *testing.T) {

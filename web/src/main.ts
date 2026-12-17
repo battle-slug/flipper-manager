@@ -3,7 +3,7 @@ import { connect } from './connection'
 import { createDialog } from './dialog'
 import { createKeys } from './keys'
 import { createNotice } from './messages'
-import { find, setText } from './page'
+import { find, mark, setText } from './page'
 import type { Message, State } from './protocol'
 import { drawPicture, followDevicePixels } from './screen'
 import { createStatus } from './status'
@@ -59,7 +59,7 @@ const send = connect({
     if (message.type === 'confirm') dialog.ask(message.confirm)
     if (message.type === 'confirm_closed') dialog.withdraw(message.id)
     if (message.type === 'message') tell(message.message)
-    if (message.type === 'focus_remote') screen.focus()
+    if (message.type === 'focus_remote' || (message.type === 'message' && pressBackThere(message.message))) screen.focus()
     if (message.type === 'stopping') stop()
   },
   picture: (picture) => drawPicture(canvas, picture),
@@ -69,7 +69,7 @@ const send = connect({
 const showKeys = createKeys(screen, send)
 const showApps = createApps(launch, () => send({ type: 'refresh_apps' }))
 const dialog = createDialog(send)
-// Both buttons go away. In Safari a click has not given them the keyboard, but it has taken it from the screen.
+// Both buttons go away, Check again once the Flipper is ready. Then the screen gets the keyboard, also in Safari, where a click does not give it to the button.
 for (const button of [retry, dismiss]) button.addEventListener('click', () => (keyboardLost = true))
 retry.addEventListener('click', () => send({ type: 'retry' }))
 dismiss.addEventListener('click', () => tell(null))
@@ -112,7 +112,7 @@ function showLock(): void {
 function show(state: State, connectingTo = 'Flipper'): void {
   const focused = document.activeElement
   clearTimeout(slowStart)
-  if (latest.locked && !state.locked && told?.code === 'locked') tell(null)
+  if (told && untrue(told, state)) tell(null)
   latest = state
   const ready = state.phase === 'ready'
   const paused = state.screen === 'paused'
@@ -126,8 +126,22 @@ function show(state: State, connectingTo = 'Flipper'): void {
   setText(spokenProgress, paused || state.launch ? progress(state) : '')
   showLock()
   showProblem(ready ? null : (state.problem ?? { code: '', text: `Connecting to the ${connectingTo}`, next: '', detail: '' }))
-  retry.toggleAttribute('hidden', state.phase !== 'update_needed')
+  // The manager keeps the problem while it checks again.
+  const tooOld = state.problem?.code === 'old_firmware'
+  retry.toggleAttribute('hidden', !tooOld)
+  mark(retry, 'aria-busy', tooOld && state.phase !== 'update_needed')
   passKeyboardOn(focused)
+}
+
+/** Whether a message says to press Back on the live screen. */
+const pressBackThere = ({ code }: Message) => code === 'locked' || code === 'cannot_close'
+
+/** Whether the new state has made a message untrue. */
+function untrue({ code }: Message, state: State): boolean {
+  if (code === 'locked') return latest.locked && !state.locked
+  if (code === 'no_card') return state.apps.length > 0
+  if (code === 'cannot_close') return !state.appOpen
+  return false
 }
 
 /** If what had the keyboard is hidden now, the screen gets it, as soon as there is one. */

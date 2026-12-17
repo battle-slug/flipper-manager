@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"flippermanager/internal/flipperpb"
 )
@@ -62,10 +63,13 @@ func (s *Session) SendKey(key flipperpb.InputKey, event flipperpb.InputType) err
 	})
 }
 
-// AppOpen reports whether an app is open.
+// AppOpen reports whether an app is open. While one is loading, the Flipper keeps
+// the answer back, so it may take 15 seconds.
 func (s *Session) AppOpen(ctx context.Context) (bool, error) {
 	const name = "check for an open app"
-	reply, err := s.ask(ctx, name, &flipperpb.Main{Content: &flipperpb.Main_AppLockStatusRequest{AppLockStatusRequest: &flipperpb.LockStatusRequest{}}})
+	ctx, cancel := context.WithTimeoutCause(ctx, 15*time.Second, ErrNoAnswer)
+	defer cancel()
+	reply, err := s.exchange(ctx, name, &flipperpb.Main{Content: &flipperpb.Main_AppLockStatusRequest{AppLockStatusRequest: &flipperpb.LockStatusRequest{}}})
 	if err != nil {
 		return false, err
 	}

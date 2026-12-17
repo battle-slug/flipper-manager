@@ -675,7 +675,7 @@ func TestYesLetsTheLaunchGoOn(t *testing.T) {
 	}{
 		"close an app":             {nfc, true, "Sub-GHz", StepClosing},
 		"close an app and use USB": {remote, true, "", StepClosing},
-		"use USB":                  {remote, false, "", StepStarting},
+		"use USB":                  {remote, false, "", StepChecking},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

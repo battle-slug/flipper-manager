@@ -249,6 +249,53 @@ func TestAppThatTakesUSB(t *testing.T) {
 	})
 }
 
+// While no app is open, the Flipper may lock itself during the question. An app
+// that started then would run hidden behind the lock screen.
+func TestYesToTheUSBAppAfterTheFlipperLocked(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, tab := ready(t)
+		tab.Launch(remoteUSBPath)
+		b.wait(time.Second)
+		b.flipper.SetKeypadLock(true)
+		b.wait(10 * time.Second)
+		tab.Answer("1", true)
+		b.wait(time.Second)
+		tab.mustGet(confirm(device.Confirm{ID: "1", Target: "Remote (USB)", TakesUSB: true}),
+			message("locked", "The Flipper is locked.", "Press Back three times quickly on the live screen, then open Remote (USB) again.", ""))
+		b.mustHaveStarted()
+	})
+}
+
+// The one way that both closes an app and takes the USB connection.
+func TestUSBAppWhileAnotherAppIsOpen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, tab := ready(t)
+		b.flipper.OpenApp("Sub-GHz")
+		tab.Launch(remoteUSBPath)
+		b.wait(time.Second)
+		tab.mustGet(confirm(device.Confirm{ID: "1", Target: "Remote (USB)", CloseApp: true, OpenName: "Sub-GHz", TakesUSB: true}))
+		tab.Answer("1", true)
+		b.wait(time.Second)
+		tab.mustGet(focusRemote)
+		tab.mustHaveProblem("usb_taken")
+		b.mustHaveStarted(remoteUSBPath)
+	})
+}
+
+// Without an answer nobody knows whether the Flipper is locked.
+func TestLockCheckWithoutAnAnswer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, tab := ready(t)
+		b.hangAt(func(request *flipperpb.Main) bool { return request.GetDesktopIsLockedRequest() != nil })
+		tab.Launch(nfcPath)
+		b.wait(5100 * time.Millisecond)
+		tab.mustHaveProblem("not_answering")
+		tab.mustGet(message("launch_interrupted", "The connection was lost while opening NFC.",
+			"If NFC isn't open when the Flipper is back, open it again.", "session: the Flipper does not answer"))
+		b.mustHaveStarted()
+	})
+}
+
 func TestUSBIsTakenUntilTheAppIsClosed(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b, tab := ready(t)
@@ -318,6 +365,75 @@ func TestAppFailsToStartAfterAnotherWasClosed(t *testing.T) {
 
 // In the console, both remotes are called Remote. It can only be the one for
 // Bluetooth, because the other one takes the port away.
+// Whatever ends the launch, a person who agreed to close an app learns that it was
+// closed, because work may have been lost there.
+func TestEndOfALaunchSaysThatTheAppWasClosed(t *testing.T) {
+	for name, test := range map[string]struct {
+		meanwhile func(*fakeflipper.Flipper)
+		want      device.Event
+	}{
+		"the SD card is pulled out": {
+			func(f *fakeflipper.Flipper) { f.SetSDCard(false) },
+			message("no_card", "There is no SD card in the Flipper. Sub-GHz was closed.", "Insert the SD card to see your apps.", ""),
+		},
+		"the app is deleted": {
+			func(f *fakeflipper.Flipper) { f.SetApps([]fakeflipper.App{{Path: subGHzPath, Name: "Sub-GHz"}}) },
+			message("app_missing", "NFC is no longer on the SD card. Sub-GHz was closed.", "Choose another app.", ""),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				b, tab := ready(t)
+				b.flipper.OpenApp("Sub-GHz")
+				tab.Launch(nfcPath)
+				b.wait(time.Second)
+				test.meanwhile(b.flipper)
+				tab.Answer("1", true)
+				b.wait(time.Second)
+				tab.mustGet(confirm(device.Confirm{ID: "1", Target: "NFC", CloseApp: true, OpenName: "Sub-GHz"}), test.want)
+			})
+		})
+	}
+}
+
+// Names made from file names can be the same for two apps. The console can't
+// tell which of them is open then.
+func TestAppOfTheSameNameIsNotTakenForTheOpenOne(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := start(t)
+		b.flipper.SetApps([]fakeflipper.App{{Path: nfcPath, Name: "NFC"}, {Path: "/ext/apps/Tools/nfc.fap", Name: "Nfc"}})
+		tab := b.open()
+		b.wait(time.Second)
+		b.flipper.OpenApp(nfcPath)
+		tab.Launch("/ext/apps/Tools/nfc.fap")
+		b.wait(time.Second)
+		tab.mustGet(confirm(device.Confirm{ID: "1", Target: "Nfc", CloseApp: true, OpenName: "NFC"}))
+	})
+}
+
+// Another app that opens while the first one closes is asked about at once.
+func TestAnotherAppOpensWhileTheFirstCloses(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, tab := asked(t)
+		b.atCommand("loader info", 2, func() { b.flipper.OpenApp("Infrared") })
+		tab.Answer("1", true)
+		b.wait(time.Second)
+		tab.mustGet(confirm(device.Confirm{ID: "2", Target: "NFC", CloseApp: true, OpenName: "Infrared"}))
+	})
+}
+
+// A console that falls silent is noticed within 5 seconds, as anywhere else.
+func TestConsoleFallsSilentDuringALaunch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, tab := ready(t)
+		b.flipper.OpenApp("Sub-GHz")
+		b.atCommand("loader info", 1, func() { b.flipper.SetSilent(true) })
+		tab.Launch(nfcPath)
+		b.wait(5300 * time.Millisecond)
+		tab.mustHaveProblem("not_answering")
+	})
+}
+
 func TestBluetoothRemoteIsNamed(t *testing.T) {
 	const path = "/ext/apps/Bluetooth/hid_ble.fap"
 	synctest.Test(t, func(t *testing.T) {
@@ -402,7 +518,7 @@ func TestCableIsPulledWhileLookingForAMissingApp(t *testing.T) {
 		})
 		tab.Launch(nfcPath)
 		b.wait(0)
-		tab.mustGet(message("launch_interrupted", "The connection was lost before NFC opened.", "Open it again when the Flipper is back.", "usb: port is gone"))
+		tab.mustGet(message("launch_interrupted", "The connection was lost while opening NFC.", "If NFC isn't open when the Flipper is back, open it again.", "usb: port is gone"))
 		tab.mustShow(notFound)
 	})
 }
@@ -434,10 +550,12 @@ func TestAppLoadsForALongTime(t *testing.T) {
 		tab.Launch(nfcPath)
 		b.wait(13 * time.Second)
 		tab.mustLaunch(&device.Progress{Path: nfcPath, Name: "NFC", Step: device.StepStarting})
+		tab.mustShowScreen(device.ScreenPaused) // so that nobody presses keys, which are off
 		tab.mustGet()
 		b.wait(time.Second)
 		tab.mustGet(focusRemote)
 		tab.mustHaveApp(true, "NFC")
+		tab.mustShowScreen(device.ScreenLive)
 		if n := b.flipper.Opens(); n != 1 {
 			t.Errorf("the port was opened %d times, want the same connection", n)
 		}
@@ -453,7 +571,7 @@ func TestAppLoadsForTooLong(t *testing.T) {
 		tab.mustLaunch(&device.Progress{Path: nfcPath, Name: "NFC", Step: device.StepStarting})
 		b.wait(2*time.Second + 100*time.Millisecond) // up to a second for the goodbye
 		tab.mustHaveProblem("not_answering")
-		tab.mustGet(message("launch_interrupted", "The connection was lost before NFC opened.", "Open it again when the Flipper is back.", "session: the Flipper does not answer"))
+		tab.mustGet(message("launch_interrupted", "The connection was lost while opening NFC.", "If NFC isn't open when the Flipper is back, open it again.", "session: the Flipper does not answer"))
 		b.wait(10 * time.Second)
 		if got := tab.look().state; got.Phase != device.Ready || !got.AppOpen {
 			t.Errorf("the tab shows\n\t%s\nwant it ready, with the app that has loaded in the end", stateText(got))
@@ -549,7 +667,7 @@ func TestCableIsPulledDuringALaunch(t *testing.T) {
 
 // While the manager waits for an answer that never comes, people can still click.
 func TestLaunchWhileTheConnectionIsBeingLost(t *testing.T) {
-	interrupted := message("launch_interrupted", "The connection was lost before NFC opened.", "Open it again when the Flipper is back.", "session: the Flipper does not answer")
+	interrupted := message("launch_interrupted", "The connection was lost while opening NFC.", "If NFC isn't open when the Flipper is back, open it again.", "session: the Flipper does not answer")
 	for name, test := range map[string]struct {
 		prepare func(t *testing.T) (*bench, *viewer)
 		click   func(tab *viewer)
@@ -641,7 +759,7 @@ func TestNoConsoleAfterASessionThatHangs(t *testing.T) {
 		})
 		tab.Launch(nfcPath)
 		b.wait(1050 * time.Millisecond)
-		tab.mustGet(message("launch_interrupted", "The connection was lost before NFC opened.", "Open it again when the Flipper is back.", "session: the Flipper does not answer"))
+		tab.mustGet(message("launch_interrupted", "The connection was lost while opening NFC.", "If NFC isn't open when the Flipper is back, open it again.", "session: the Flipper does not answer"))
 		b.wait(time.Second)
 		if n := b.flipper.Opens(); n != 2 {
 			t.Errorf("the port was opened %d times, want a new connection instead of a console on the old one", n)
@@ -778,7 +896,7 @@ func TestUSBAppIsCutOffBeforeItStarts(t *testing.T) {
 		b.atCommand("loader info", 1, b.flipper.Unplug)
 		tab.Launch(remoteUSBPath)
 		b.wait(time.Second)
-		tab.mustGet(message("launch_interrupted", "The connection was lost before Remote (USB) opened.", "Open it again when the Flipper is back.", "usb: port is gone"))
+		tab.mustGet(message("launch_interrupted", "The connection was lost while opening Remote (USB).", "If Remote (USB) isn't open when the Flipper is back, open it again.", "usb: port is gone"))
 		tab.mustShow(notFound)
 	})
 }
@@ -887,7 +1005,7 @@ func TestSleepingBeforeTheStart(t *testing.T) {
 		tab.Launch(nfcPath)
 		b.wait(10 * time.Second)
 		b.mustHaveStarted()
-		tab.mustGet(message("launch_interrupted", "The connection was lost before NFC opened.", "Open it again when the Flipper is back.", "device: the Mac was asleep"))
+		tab.mustGet(message("launch_interrupted", "The connection was lost while opening NFC.", "If NFC isn't open when the Flipper is back, open it again.", "device: the Mac was asleep"))
 		tab.mustBeReady()
 	})
 }
@@ -902,7 +1020,7 @@ func TestSleepingBeforeTheAppIsClosed(t *testing.T) {
 			t.Errorf("the open app is %q, want Sub-GHz as before", got)
 		}
 		b.mustHaveStarted()
-		tab.mustGet(message("launch_interrupted", "The connection was lost before NFC opened.", "Open it again when the Flipper is back.", "device: the Mac was asleep"))
+		tab.mustGet(message("launch_interrupted", "The connection was lost while opening NFC.", "If NFC isn't open when the Flipper is back, open it again.", "device: the Mac was asleep"))
 	})
 }
 

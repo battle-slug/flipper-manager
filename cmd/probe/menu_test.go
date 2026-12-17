@@ -388,7 +388,7 @@ func TestMenuGetsNoButtonsWithoutAnAnswer(t *testing.T) {
 			onCall := func(call string) {
 				if reflect.TypeOf(content(call)) == reflect.TypeOf(question) {
 					f.SetSilent(true)
-					time.AfterFunc(6*time.Second, func() { f.SetSilent(false) }) // the program waits 5 s
+					time.AfterFunc(16*time.Second, func() { f.SetSilent(false) }) // the program waits 15 s at most
 				}
 			}
 			code, printed := start(&mac{

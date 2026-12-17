@@ -24,6 +24,14 @@ The only identity allowed on a commit is a GitHub user name with GitHub's no-rep
 
 To check the whole history at any time, run `go run ./cmd/gate history`.
 
+## Tests in real browsers
+
+`npm run test:browser --prefix web` runs the whole program with a simulated Flipper in Chromium and in WebKit, the engine of Safari. It takes about half a minute. The checks before a commit leave it out, so run it yourself after every change to the program.
+
+Every Mac needs the browsers once: `web/node_modules/.bin/playwright install chromium webkit`
+
+The tests are in `web/browser`. They change the simulated Flipper with the commands in `cmd/devfake/control.go`.
+
 ## Your own private words
 
 Your Mac can't know every word that is private to you. Add others, such as the name of your Flipper, to `.git/info/private-terms`, one per line. Git never commits that file.

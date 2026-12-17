@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"flippermanager/internal/fakeflipper"
 	"flippermanager/internal/usb"
@@ -40,6 +41,10 @@ func control(in io.Reader, out io.Writer, fake *fakeflipper.Flipper) {
 		"open":     fake.OpenApp,
 		"exit":     func(string) { fake.ExitApp() },
 		"firmware": fake.SetFirmware,
+		"load": func(value string) {
+			takes, _ := time.ParseDuration(value)
+			fake.SetLoadTime(takes)
+		},
 		"battery": func(value string) {
 			level, state, _ := strings.Cut(value, " ")
 			percent, _ := strconv.Atoi(level)

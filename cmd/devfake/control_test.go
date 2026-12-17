@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"flippermanager/internal/console"
 	"flippermanager/internal/fakeflipper"
@@ -136,12 +137,46 @@ func TestCommandsChangeTheFlipper(t *testing.T) {
 func TestUnknownCommandListsTheKnownOnes(t *testing.T) {
 	fake := fakeflipper.New()
 	got := do(fake, "dance", "plug off")
-	if want := "Commands: battery, card, exit, firmware, holder, lock, open, pin, plug, qflipper, show, silent\n"; got != want {
+	if want := "Commands: battery, card, exit, firmware, holder, load, lock, open, pin, plug, qflipper, show, silent\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	if plugged(t, fake) {
 		t.Error("the next command did nothing")
 	}
+}
+
+// Browser tests need the time to pull the cable while an app is loading.
+func TestLoadSaysHowLongAppsTakeToLoad(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fake := fakeflipper.New()
+		do(fake, "load 3s")
+		ports, _ := fake.Host().Find(t.Context())
+		conn, err := fake.Host().Open(ports[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		stream := usb.NewStream(conn)
+		defer stream.Close()
+		text, err := console.Open(t.Context(), stream)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := text.StartSession(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		flipper, err := session.Start(t.Context(), stream, func(session.Frame) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer flipper.Stop()
+		start := time.Now()
+		if err := flipper.StartApp(t.Context(), "/ext/apps/NFC/nfc.fap"); err != nil {
+			t.Fatal(err)
+		}
+		if took := time.Since(start); took != 3*time.Second {
+			t.Errorf("NFC loaded for %v, want 3s", took)
+		}
+	})
 }
 
 func TestShowTellsWhatTheFlipperReceived(t *testing.T) {

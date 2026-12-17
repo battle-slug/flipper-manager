@@ -33,6 +33,13 @@ test.each([
     'Close it and continue',
   ],
   [
+    'an open app with a name that looks empty',
+    { openName: '\u3164' },
+    'Close the open app?',
+    "An app is open on the Flipper, but it doesn't say which one. Anything you haven't saved there will be lost.",
+    'Close it and continue',
+  ],
+  [
     'an app without a name that takes USB',
     { target: '', closeApp: false, openName: '', takesUSB: true },
     'Open the app?',
@@ -170,6 +177,7 @@ test('takes Enter on an app at once after a question', () => {
 test('goes away when the manager stops', () => {
   ask()
   manager.drop()
+  manager.drop() // the page tries again at once
   expect(document.querySelector('dialog')).toBeNull()
 })
 

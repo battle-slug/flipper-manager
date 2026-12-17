@@ -122,7 +122,7 @@ stateDiagram-v2
   UpdateNeeded --> Connecting: user clicks Check again
   Connecting --> Ready: session answers
   Connecting --> Connecting: no answer, wait for the Flipper
-  Connecting --> Waiting: unplugged, no tabs for 30 s, qFlipper opened or the Mac slept
+  Connecting --> Waiting: unplugged
   Ready --> Console: check or close an app
   Console --> Ready: done
   Ready --> Waiting: unplugged or silent for 5 s
@@ -134,7 +134,8 @@ stateDiagram-v2
 
 - Never open the port while qFlipper is running or another program holds it. This keeps automatic reconnect from interrupting a firmware update.
 - In `UpdateNeeded`, close the port and stay off it until the user clicks "Check again".
-- With no tabs open for 30 seconds, close the port so other tools, Bad USB and U2F can use it.
+- With no tabs open for 30 seconds, close the port so other tools, Bad USB and U2F can use it. A silent Flipper is the exception (see below).
+- A connection that broke within 2 seconds is not tried again for 2 seconds, unless the Mac slept, because it would break again at once.
 
 **Connecting**
 
@@ -145,7 +146,9 @@ stateDiagram-v2
 5. Send `start_rpc_session`, read to the end of the echoed line, then require a reply to a ping.
 6. Start the screen stream, read status and list apps.
 
-If no prompt appears, report "The Flipper isn't answering", keep the port open and send nothing until the Flipper sends something. A busy or PIN-locked Flipper queues every change of DTR, and a full queue makes it restart (read in the firmware source). So never reset a silent Flipper a second time, also not by opening the port again.
+If no prompt appears, report "The Flipper isn't answering", keep the port open and send nothing until the Flipper sends something. A busy or PIN-locked Flipper queues every change of DTR, and a full queue makes it restart (read in the firmware source). So never reset a silent Flipper a second time, also not by opening the port again. The port stays open as long as the Flipper is silent, also when the last tab closes, qFlipper opens or the Mac sleeps. Only unplugging ends the wait.
+
+Known limit: while locked with a PIN, the Flipper ignores new connections. If the Mac sleeps or the cable is replugged during that time, the Flipper stays silent after unlocking until it is plugged in again (read in the firmware source).
 
 **Leaving a session:** release held keys, stop the stream, then repeat step 3.
 
@@ -159,7 +162,7 @@ If no prompt appears, report "The Flipper isn't answering", keep the port open a
   - Up before 300 ms: `SHORT`, then `RELEASE`
   - Up later: `RELEASE`
 - Release held keys when the remote loses focus, the pointer leaves a button, the tab closes or the session ends. After an unexpected disconnect, send `RELEASE` for all six keys on reconnect.
-- Discard presses made while the screen is paused or disconnected.
+- Discard presses made while the screen is paused or disconnected. The screen is paused while an app starts, and while the Flipper keeps back the answer whether an app is open for more than 300 ms, because then an app is loading and keys would reach the next screen late.
 - Keyboard: arrow keys, Enter for OK, Escape or Backspace for Back.
 - Keep only the newest frame for each tab, so a slow tab skips frames and never blocks the Flipper. A new tab gets the latest frame at once.
 - The first tab to press a key owns it until release.
@@ -168,8 +171,8 @@ If no prompt appears, report "The Flipper isn't answering", keep the port open a
 
 1. Ignore the click if a launch is already running.
 2. If the Flipper is locked, ask the user to unlock it on the live screen first.
-3. Ask whether an app is open. If not, go to step 7. If the chosen app takes the USB port, ask the user first, because this ends the connection.
-4. Switch to the console, read the app's name with `loader info`, and return to the live screen before showing anything. If it is the chosen app, focus the remote and stop.
+3. Ask whether an app is open. If not, go to step 7. If the chosen app takes the USB port, ask the user first, because this ends the connection. After the yes, start again at step 2, without asking that question again.
+4. Switch to the console, read the app's name with `loader info`, and return to the live screen before showing anything. If it is the chosen app, focus the remote and stop. If another app in the list has a name that fits as well, nobody can tell which one is open: ask as in step 5.
 5. Show which app is open, warn about unsaved work, and offer "Close it and continue" or "Cancel". Cancel has the initial focus, so a stray Enter does nothing.
 6. After confirmation, run `loader info` again:
    - Same app: run `loader close`, then check for up to 5 seconds that it closed.
@@ -197,7 +200,9 @@ Only accept paths from the list the program produced. Cancel any open confirmati
 | Name, firmware | `device_info` | On connect |
 | Battery level and charging | Protocol property `pwrinfo` (`charge.level`, `charge.state`) | Every 30 s |
 | SD card space | Protocol storage info for `/ext` | On connect and every 60 s. Without a card, every 5 s |
-| App open or not, keypad locked or not | Protocol lock status and desktop status | Every 2 s. Also the connection check, paused during a launch |
+| App open or not, keypad locked or not | Protocol lock status and desktop status | Every 2 s. Also the connection check, paused during a launch. The keypad comes first, because the Flipper keeps the other answer back while an app loads, for up to 15 s. The open app's name is forgotten after a key from the page and after an answer that came late, because another app may be open by then |
+
+Known limits: an app switch made with the Flipper's own buttons between two checks, without a slow answer, leaves the old name until the next key from the page or the next launch. Keys pressed in the first 300 ms of a slow answer still reach the next screen late.
 
 ### Messages the User Sees
 
@@ -216,12 +221,14 @@ Only accept paths from the list the program produced. Cancel any open confirmati
 | App list failed | "The app list couldn't be read. Refresh the list." |
 | Flipper locked | "The Flipper is locked. Press Back three times quickly on the live screen, then open {App} again." |
 | App will not close | "{App} can't be closed from here. Press Back on the live screen until it closes." |
-| App will not start | "{App} couldn't start. It may not match your firmware. Update it, then try again." If an app was just closed, the message says that too |
+| App will not start | "{App} couldn't start. It may not match your firmware. Update it, then try again." |
 | App file gone | "{App} is no longer on the SD card. Choose another app." |
 | Another app keeps opening | "The Flipper is busy and can't open {App} now. Wait a moment, then try again." |
-| Connection lost during a launch | "The connection was lost before {App} opened. Open it again when the Flipper is back." |
+| Connection lost during a launch | "The connection was lost while opening {App}. If {App} isn't open when the Flipper is back, open it again." |
 | Answer not understood | "The Flipper gave an answer the manager doesn't understand. Close the open app on the live screen, then try again." |
 | Manager stopped | "The manager has stopped. Start it again on your Mac." |
+
+If an app was closed for a launch that then ends with a message, the message adds "{App} was closed.", because work may have been lost there.
 
 Each message has a "Technical details" section. Leave the Flipper's hardware ID and Bluetooth address out of it and out of logs.
 
@@ -230,6 +237,7 @@ Each message has a "Technical details" section. Leave the Flipper's hardware ID 
 - Listen on `127.0.0.1:47800` only.
 - Reject any request whose Host is not `127.0.0.1:47800` or `localhost:47800`. The WebSocket library trusts any Origin that matches the Host, so this check is needed to stop DNS rebinding.
 - Require a matching Origin on the WebSocket, and reject a missing one.
+- Reject any request that the browser marks as coming from another website (`Sec-Fetch-Site` other than `none` or `same-origin`). Such a website could open the manager in a window and let a double click land in it.
 - Do not allow the page to be framed, and allow only its own scripts (Content-Security-Policy).
 - Change device state only through the WebSocket, never through a plain web request.
 - Show names from the Flipper as text, never as HTML.
@@ -303,7 +311,7 @@ Other programs run by the same Mac user are out of scope, because they can alrea
 - [ ] R3: unplugging, restarting or a PIN lock shows the right message, and the page reconnects by itself
 - [ ] R4: a busy port names the program when macOS reveals it, and connects once it is free
 - [ ] R5: two tabs show the same state, and their actions do not conflict
-- [ ] R6: requests with a foreign Host or Origin, or no Origin on the WebSocket, are refused
+- [ ] R6: requests with a foreign Host or Origin, or no Origin on the WebSocket, or from another website, are refused
 - [ ] R7, R8, R9: live screen, six buttons, long presses and clear keyboard focus all work
 - [ ] R10: every `.fap` file under `/ext/apps/<category>/` is listed with the right label
 - [ ] R11, R12, R13: no app is ever closed without a confirmation naming that same app, or saying its name is unknown

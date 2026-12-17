@@ -340,6 +340,11 @@ canvas {
 
 #retry {
   margin-top: 18px;
+
+  /* The firmware is being checked again. */
+  &[aria-busy="true"] {
+    opacity: 0.5;
+  }
 }
 
 #caption {

@@ -82,6 +82,11 @@ test('shows progress in the row that is being launched and ignores further click
   expect(manager.received()).toEqual([{ type: 'launch', path: '/ext/apps/GPIO/gpio.fap' }])
 })
 
+test('goes on to the start once the open app has closed', () => {
+  manager.state({ apps: [usb], appOpen: false, launch: { path: usb.path, name: 'Remote', step: 'closing' } })
+  expect(list()).toEqual([['USB', 'Remote Starting Remote']])
+})
+
 test('leaves the hint in its place while the row shows progress, so that the rows below stay where they are', () => {
   manager.state({ apps: [gpio], launch: { path: gpio.path, name: 'GPIO', step: 'starting' } })
   const texts = [...row('GPIO', 'GPIO').children].map(({ textContent }) => textContent)
@@ -109,6 +114,17 @@ test('keeps the keyboard on a row while other apps come and go', () => {
     ['Games', 'Snake Game'],
     ['USB', 'Bad USB Needs the USB connection. Use it on the Flipper with the manager stopped', 'Remote'],
   ])
+})
+
+test.each([
+  ['the next row', [bluetooth, usb], () => row('USB', 'Remote')],
+  ['the row before, if there is no next one', [bluetooth], () => row('Bluetooth', 'Remote')],
+  ['Refresh, if no row is left', [], () => button('Refresh')],
+])('when the row with the keyboard disappears, moves it to %s, so that nobody loses the place', (_, apps, next) => {
+  manager.state({ apps: [bluetooth, gpio, usb] })
+  row('GPIO', 'GPIO').focus()
+  manager.state({ apps })
+  expect(document.activeElement).toBe(next())
 })
 
 test('launches once when a row is clicked twice before the manager answers', () => {
@@ -211,6 +227,7 @@ test.each([
   ['empty', ''],
   ['only spaces', '   '],
   ['invisible', '\u200b\u202e\u0007'],
+  ['only fillers', '\u3164\u2800 \u115f\u1160\uffa0\ufe0f'],
 ])('gives a name that is %s something to read', (_, name) => {
   manager.state({ apps: [app('Games/.fap', name, name)], device: { name, firmware: '1.5.1' }, appOpen: true, appName: name })
   expect(list()).toEqual([['Other', 'Unnamed app']])
