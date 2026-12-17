@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"hash/crc32"
 	"image"
+	"image/color"
 	"image/png"
 	"strings"
 	"testing"
@@ -18,6 +19,22 @@ func picture(t *testing.T, text string) string {
 	copy(img.Pix, text)
 	var b bytes.Buffer
 	if err := (&png.Encoder{CompressionLevel: png.NoCompression}).Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+// withUnusedColours returns a black picture whose palette has more colours,
+// which no pixel uses and which are the bytes of text.
+func withUnusedColours(t *testing.T, text string) string {
+	t.Helper()
+	palette := color.Palette{color.Black}
+	for ; len(text) > 0; text = text[min(3, len(text)):] {
+		rgb := []byte(text + "  ")
+		palette = append(palette, color.RGBA{rgb[0], rgb[1], rgb[2], 0xff})
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewPaletted(image.Rect(0, 0, 4, 4), palette)); err != nil {
 		t.Fatal(err)
 	}
 	return b.String()
@@ -46,6 +63,8 @@ func TestEveryCheckAcceptsPlainPicturesOnlyInDocsImages(t *testing.T) {
 		{"a plain picture whose bytes spell a private word", map[string]string{"docs/images/screen.png": plain}, ""},
 		{"a picture with a comment", map[string]string{"docs/images/screen.png": withComment(plain, "Comment\x00made up")},
 			"docs/images/screen.png: a picture with a chunk of type tEXt, which can hide private data."},
+		{"a picture with a private word in colours that no pixel uses", map[string]string{"docs/images/screen.png": withUnusedColours(t, " Testville ")},
+			"docs/images/screen.png: a picture with colours in its palette that no pixel uses, which can hide private data."},
 		{"a picture in another folder", map[string]string{"web/screen.png": plain}, "web/screen.png" + refusedBinary},
 		// Git lists each content once, with the first path that it finds.
 		{"a copy of a plain picture in another folder", map[string]string{"docs/images/screen.png": plain, "web/screen.png": plain},

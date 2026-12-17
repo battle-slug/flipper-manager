@@ -7,6 +7,7 @@ import (
 	"hash/crc32"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"math/rand/v2"
 	"slices"
@@ -113,6 +114,47 @@ func compressed(text string) []byte {
 	return b.Bytes()
 }
 
+// paletted returns a picture with a palette, one pixel high, whose pixels are
+// the entries of the palette at these places.
+func paletted(t testing.TB, palette color.Palette, pixels ...uint8) []byte {
+	t.Helper()
+	img := image.NewPaletted(image.Rect(0, 0, len(pixels), 1), palette)
+	copy(img.Pix, pixels)
+	return encode(t, img, png.DefaultCompression)
+}
+
+// greys returns a palette of 256 grey colours, and the places of all of them.
+func greys() (color.Palette, []uint8) {
+	var palette color.Palette
+	var places []uint8
+	for i := range 256 {
+		palette = append(palette, color.Gray{uint8(i)})
+		places = append(places, uint8(i))
+	}
+	return palette, places
+}
+
+// withPixel returns a picture of 4 by 3 pixels whose last pixel has a colour.
+// The others are fully transparent and black.
+func withPixel(t testing.TB, img draw.Image, c color.Color) []byte {
+	t.Helper()
+	img.Set(3, 2, c)
+	return encode(t, img, png.DefaultCompression)
+}
+
+// asTheGuideSays re-encodes a picture as docs/development.md says: it reads
+// it, draws it into an image.RGBA and writes that.
+func asTheGuideSays(t testing.TB, picture []byte) []byte {
+	t.Helper()
+	img, err := png.Decode(bytes.NewReader(picture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rgba := image.NewRGBA(img.Bounds())
+	draw.Draw(rgba, rgba.Bounds(), img, img.Bounds().Min, draw.Src)
+	return encode(t, rgba, png.DefaultCompression)
+}
+
 // noise returns a picture larger than 512 KB, because noise does not compress.
 func noise(t *testing.T) []byte {
 	t.Helper()
@@ -127,14 +169,22 @@ func noise(t *testing.T) []byte {
 func TestFileAcceptsPlainPictures(t *testing.T) {
 	s := NewScanner([]Term{{What: "your login name", Text: "jd"}})
 	picture := newPicture(t)
+	all, places := greys()
 	for _, c := range []struct {
 		name    string
 		picture []byte
 	}{
 		{"as Go writes it", picture},
-		{"with all chunks that a plain picture may have", before(picture, "PLTE",
-			chunk("sRGB", []byte{0}), chunk("gAMA", []byte{0, 0, 0xb1, 0x8f}), chunk("pHYs", []byte{0, 0, 0x0b, 0x13, 0, 0, 0x0b, 0x13, 1}))},
+		{"in the colours of sRGB, as pngquant --strip writes it", before(picture, "PLTE", chunk("sRGB", []byte{0}), chunk("gAMA", []byte{0, 0, 0xb1, 0x8f}))},
+		{"in the colours of sRGB, for a picture of absolute colours", before(picture, "PLTE", chunk("sRGB", []byte{3}))},
+		{"with 256 colours, each of them used", paletted(t, all, places...)},
 		{"without a palette", encode(t, image.NewRGBA(image.Rect(0, 0, 2, 2)), png.DefaultCompression)},
+		{"with black fully transparent pixels and a nearly transparent one", withPixel(t, image.NewNRGBA(image.Rect(0, 0, 4, 3)), color.NRGBA{0, 'o', 'r', 1})},
+		{"the same in 16 bits", withPixel(t, image.NewNRGBA64(image.Rect(0, 0, 4, 3)), color.NRGBA64{0, 'o', 'r', 1})},
+		{"the same in 16 bits, with only the high byte of the alpha", withPixel(t, image.NewNRGBA64(image.Rect(0, 0, 4, 3)), color.NRGBA64{0, 'o', 'r', 0x100})},
+		{"with a nearly transparent colour in its palette", paletted(t, color.Palette{color.Black, color.NRGBA{'Z', 'o', 'r', 1}}, 0, 1)},
+		{"re-encoded as the guide says", asTheGuideSays(t, before(paletted(t, color.Palette{color.Black, color.NRGBA{'Z', 'o', 'r', 0}, color.White}, 0, 1),
+			"IDAT", chunk("tEXt", []byte("Comment\x00made up"))))},
 		{"with its pixels in two chunks", rework(picture, func(kind string, data []byte) []byte {
 			if kind == "IDAT" {
 				return append(chunk(kind, data[:5]), chunk(kind, data[5:])...)
@@ -161,7 +211,12 @@ func TestFileRefusesPicturesThatAreNotPlain(t *testing.T) {
 		hidden   = ", which can hide private data. Re-encode it as a plain PNG"
 		damaged  = ". Re-encode it as a plain PNG"
 		smaller  = ". Make it smaller"
+		unseen   = ", which can hide private data. Re-encode it from an image.RGBA"
 	)
+	grey := encode(t, image.NewGray(image.Rect(0, 0, 4, 3)), png.DefaultCompression)
+	opaque := image.NewRGBA(image.Rect(0, 0, 4, 3))
+	draw.Draw(opaque, opaque.Bounds(), image.NewUniform(color.Black), image.Point{}, draw.Src)
+	trueColour := encode(t, opaque, png.DefaultCompression)
 	for _, c := range []struct {
 		name    string
 		picture []byte
@@ -180,8 +235,33 @@ func TestFileRefusesPicturesThatAreNotPlain(t *testing.T) {
 		{"a second end", append(slices.Clone(picture), chunk("IEND", nil)...), "with data after its end" + hidden},
 		{"data after its pixels in the same chunk", replaced(picture, "IDAT", func(data []byte) []byte { return append(data, "made up"...) }), "with data after its pixels" + hidden},
 		{"data after its pixels in a chunk of its own", before(picture, "IEND", chunk("IDAT", []byte{1})), "with data after its pixels" + hidden},
-		{"a chunk of the wrong size", before(picture, "PLTE", chunk("pHYs", []byte("made up 10"))), "with a chunk of type pHYs of the wrong size" + hidden},
+		// image/png skips these three without reading their values.
+		{"an unknown colour space", before(picture, "PLTE", chunk("sRGB", []byte{4})), "with a chunk of type sRGB of an unusual value" + hidden},
+		{"a high gamma", before(picture, "PLTE", chunk("gAMA", []byte("Zorp"))), "with a chunk of type gAMA of an unusual value" + hidden},
+		{"a low gamma", before(picture, "PLTE", chunk("gAMA", []byte("\x00\x00Zo"))), "with a chunk of type gAMA of an unusual value" + hidden},
+		{"a gamma that is cut short", before(picture, "PLTE", chunk("gAMA", []byte("Zo"))), "with a chunk of type gAMA of the wrong size" + hidden},
+		{"the size of its pixels", before(picture, "PLTE", chunk("pHYs", []byte("Zorpville"))), "with a chunk of type pHYs" + metadata},
+		{"data in its end", rework(picture, func(kind string, data []byte) []byte {
+			if kind == "IEND" {
+				return chunk(kind, []byte("made up"))
+			}
+			return chunk(kind, data)
+		}), "with a chunk of type IEND of the wrong size" + hidden},
+		{"a header that is cut short", replaced(picture, "IHDR", func(data []byte) []byte { return data[:4] }), "with a chunk of type IHDR of the wrong size" + hidden},
 		{"a chunk that comes twice", before(picture, "PLTE", chunk("sRGB", []byte{0}), chunk("sRGB", []byte{0})), "with two chunks of type sRGB" + hidden},
+		// The bytes of colours that no pixel shows are in the file as they are.
+		{"a last colour in its palette that no pixel uses", paletted(t, color.Palette{color.Black, color.White, color.RGBA{'Z', 'o', 'r', 0xff}}, 0, 1), "with colours in its palette that no pixel uses" + unseen},
+		{"a first colour in its palette that no pixel uses", paletted(t, color.Palette{color.RGBA{'Z', 'o', 'r', 0xff}, color.Black, color.White}, 1, 2), "with colours in its palette that no pixel uses" + unseen},
+		{"transparency for more colours than its palette has", replaced(picture, "tRNS", func(data []byte) []byte { return append(data, "Zorp"...) }), "with colours in its palette that no pixel uses" + unseen},
+		{"a palette in true colour, which image/png skips", before(trueColour, "IDAT", chunk("PLTE", []byte("Zorpville"))), "that uses no palette, with a chunk of type PLTE" + hidden},
+		{"a palette in true colour with alpha", before(encode(t, image.NewRGBA(image.Rect(0, 0, 4, 3)), png.DefaultCompression), "IDAT", chunk("PLTE", []byte("Zorpville"))), "that uses no palette, with a chunk of type PLTE" + hidden},
+		{"a transparent colour in grey", before(grey, "IDAT", chunk("tRNS", []byte("Zo"))), "that uses no palette, with a chunk of type tRNS" + hidden},
+		{"a transparent colour in true colour", before(trueColour, "IDAT", chunk("tRNS", []byte("Zorpvi"))), "that uses no palette, with a chunk of type tRNS" + hidden},
+		// Nobody sees the colour of a pixel that is fully transparent.
+		{"the colour of a transparent palette entry", paletted(t, color.Palette{color.Black, color.NRGBA{'Z', 'o', 'r', 0}}, 0, 1), "whose fully transparent pixels have a colour" + unseen},
+		// Only the last byte of these colours is set.
+		{"the colour of a transparent pixel", withPixel(t, image.NewNRGBA(image.Rect(0, 0, 4, 3)), color.NRGBA{0, 0, 'r', 0}), "whose fully transparent pixels have a colour" + unseen},
+		{"the colour of a transparent pixel of 16 bits", withPixel(t, image.NewNRGBA64(image.Rect(0, 0, 4, 3)), color.NRGBA64{0, 0, 'r', 0}), "whose fully transparent pixels have a colour" + unseen},
 		{"a wrong checksum", changed(picture, 32, picture[32]^1), "with a wrong checksum" + damaged},
 		{"a chunk longer than the file", changed(picture, len(picture)-12, 1), "that is cut off" + damaged},
 		{"no end", picture[:len(picture)-12], "that is cut off" + damaged},
