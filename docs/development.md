@@ -60,16 +60,26 @@ A test that needs an example which must be refused puts it together from parts, 
 
 ## Pictures
 
-Pictures for the README go in `docs/images`, named `<name>.png`. The checks can't see what a picture shows, so look at every picture before you commit it. They make sure that it holds nothing else. Before a commit, before a push and in the history check, they accept a picture only if
+Pictures for the README go in `docs/images`, named `<name>.png`. Before a commit, before a push and in the history check, the checks accept a picture only if
 
 - it is a PNG file of at most 512 KB and 32 million pixels
-- it has only the chunks IHDR, PLTE, tRNS, sRGB, gAMA, pHYs, IDAT and IEND, with IHDR first and right checksums
+- it has only the chunks IHDR, PLTE, tRNS, sRGB, gAMA, IDAT and IEND, with IHDR first and right checksums
+- PLTE and tRNS come only with a palette, and sRGB and gAMA only with the values for sRGB colours
 - nothing comes after IEND, or after the compressed pixels in IDAT
 - Go's `image/png` can read it
+- its pixels use every colour of its palette, and the fully transparent ones are black
 
 They don't read a picture as text, because compressed pixels can spell any word by chance. Other binary files are refused, also a picture in another folder or named `.PNG`.
 
-Screenshot tools add chunks with the time, the software or the colour profile of your screen. A refusal names such a chunk. Re-encode the picture with Go's `image/png`: read it with `png.Decode` and write it with `png.Encode`. `exiftool -all=` and `sips` leave or add chunks that are refused.
+Screenshot tools add chunks with the time, the software or the colour profile of your screen. A refusal names such a chunk. `pngquant --strip` removes them, but gives fully transparent pixels a colour, which is refused. Re-encoding with Go makes them black: read it with `png.Decode`, draw it into an `image.RGBA` with `draw.Draw`, and write that with `png.Encode`. `exiftool -all=` and `sips` leave or add chunks that are refused.
+
+The checks can't see
+
+- what a picture shows, so look at every picture at full size before you commit it
+- text in colours that nobody reads as text, such as a strip of grey whose shades are letters, or in colours that are nearly transparent
+- data in the way the pixels are stored: in the filters and the compression, in the sizes of the IDAT chunks, and in the bits after the last pixel of a row with 1, 2 or 4 bits per pixel
+
+So they catch mistakes, but not a picture that was made to hide something. Commit only pictures whose making you know, such as screens of the made-up Flipper.
 
 ## Rules
 
