@@ -1,0 +1,101 @@
+package fakeflipper
+
+import (
+	"slices"
+	"strings"
+
+	"flippermanager/internal/flipperpb"
+)
+
+// checkCard reports why nothing at a path can be used, or OK.
+func (f *Flipper) checkCard(path string) flipperpb.CommandStatus {
+	switch {
+	case path != "/ext" && !strings.HasPrefix(path, "/ext/"):
+		return flipperpb.CommandStatus_ERROR_STORAGE_INVALID_NAME
+	case f.noCard:
+		return flipperpb.CommandStatus_ERROR_STORAGE_NOT_READY
+	}
+	return flipperpb.CommandStatus_OK
+}
+
+// space returns the size of the SD card.
+func (f *Flipper) space(path string) []*flipperpb.Main {
+	if err := f.checkCard(path); err != 0 {
+		return status(err)
+	}
+	return []*flipperpb.Main{{Content: &flipperpb.Main_StorageInfoResponse{
+		StorageInfoResponse: &flipperpb.InfoResponse{TotalSpace: 16e9, FreeSpace: 12e9},
+	}}}
+}
+
+// shippedApps are the apps that come with firmware 1.5.1.
+var shippedApps = []App{
+	{Path: "/ext/apps/Sub-GHz/subghz.fap", Name: "Sub-GHz"},
+	{Path: "/ext/apps/RFID/lfrfid.fap", Name: "125 kHz RFID"},
+	{Path: "/ext/apps/NFC/nfc.fap", Name: "NFC"},
+	{Path: "/ext/apps/Infrared/infrared.fap", Name: "Infrared"},
+	{Path: "/ext/apps/GPIO/gpio.fap", Name: "GPIO"},
+	{Path: "/ext/apps/iButton/ibutton.fap", Name: "iButton"},
+	{Path: "/ext/apps/USB/bad_usb.fap", Name: "Bad USB", TakesFreeUSB: true},
+	{Path: "/ext/apps/USB/u2f.fap", Name: "U2F", TakesFreeUSB: true},
+	{Path: "/ext/apps/USB/hid_usb.fap", Name: "Remote", TakesUSB: true},
+	{Path: "/ext/apps/Bluetooth/hid_ble.fap", Name: "Remote"},
+	{Path: "/ext/apps/Games/snake_game.fap", Name: "Snake Game", Manual: true},
+}
+
+// scripts come with the apps. They are no apps themselves.
+var scripts = []string{
+	"uart_echo.js", "load.js", "console.js", "gpio.js", "interactive.js", "uart_echo_8e1.js",
+	"array_buf_test.js", "badusb_demo.js", "math.js", "bad_uart.js", "storage.js", "notify.js",
+	"event_loop.js", "delay.js", "path.js", "load_api.js", "stringutils.js", "gui.js",
+}
+
+// neverListed reports whether the Flipper leaves out names with this character.
+func neverListed(r rune) bool {
+	return r < ' ' || r > '~' || strings.ContainsRune(`\<>*|":?`, r)
+}
+
+// list returns what is in a folder, at most 8 entries per message.
+func (f *Flipper) list(folder string) (replies []*flipperpb.Main) {
+	if err := f.checkCard(folder); err != 0 {
+		return status(err)
+	}
+	var paths []string
+	for _, app := range f.apps {
+		paths = append(paths, app.Path)
+	}
+	if len(f.apps) > 0 {
+		for _, script := range scripts {
+			paths = append(paths, "/ext/apps/Scripts/"+script)
+		}
+	}
+	exists := folder == "/ext"
+	var files []*flipperpb.File
+	for _, path := range paths {
+		rest, inside := strings.CutPrefix(path, folder+"/")
+		if !inside {
+			continue
+		}
+		exists = true
+		file := &flipperpb.File{Name: rest, Size: 4096}
+		if name, _, deeper := strings.Cut(rest, "/"); deeper {
+			file = &flipperpb.File{Name: name, Type: flipperpb.File_DIR}
+		}
+		known := slices.ContainsFunc(files, func(f *flipperpb.File) bool { return f.Name == file.Name })
+		if !known && !strings.ContainsFunc(file.Name, neverListed) {
+			files = append(files, file)
+		}
+	}
+	if !exists {
+		return status(flipperpb.CommandStatus_ERROR_STORAGE_NOT_EXIST)
+	}
+	for {
+		n := min(len(files), 8)
+		replies = append(replies, &flipperpb.Main{Content: &flipperpb.Main_StorageListResponse{
+			StorageListResponse: &flipperpb.ListResponse{File: files[:n]},
+		}})
+		if files = files[n:]; len(files) == 0 {
+			return replies
+		}
+	}
+}

@@ -1,0 +1,178 @@
+package session
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+
+	"flippermanager/internal/flipperpb"
+)
+
+// Errors that a caller can act on.
+var (
+	// ErrNoAnswer means the Flipper did not answer in time.
+	ErrNoAnswer = errors.New("session: the Flipper does not answer")
+	// ErrNoCard means the Flipper has no SD card that it can read.
+	ErrNoCard = errors.New("session: the Flipper has no SD card that it can read")
+	// ErrNotFound means there is nothing at the path on the Flipper.
+	ErrNotFound = errors.New("session: nothing found at this path on the Flipper")
+	// ErrAppOpen means another app is open.
+	ErrAppOpen = errors.New("session: another app is open")
+	// ErrAppCantStart means the Flipper could not load the app.
+	ErrAppCantStart = errors.New("session: the app cannot start")
+)
+
+// Battery is the charge of the battery.
+type Battery struct {
+	Level int    // percent
+	State string // charging, charged or discharging
+}
+
+// Storage is the space on the SD card, in bytes.
+type Storage struct{ Total, Free uint64 }
+
+// Entry is a file or folder on the SD card.
+type Entry struct {
+	Name string
+	Dir  bool
+}
+
+// StartScreen makes the Flipper send a frame whenever its screen changes. The
+// first one may come before StartScreen returns.
+func (s *Session) StartScreen(ctx context.Context) error {
+	_, err := s.ask(ctx, "start the screen stream", &flipperpb.Main{Content: &flipperpb.Main_GuiStartScreenStreamRequest{GuiStartScreenStreamRequest: &flipperpb.StartScreenStreamRequest{}}})
+	return err
+}
+
+// StopScreen ends what StartScreen started.
+func (s *Session) StopScreen(ctx context.Context) error {
+	_, err := s.ask(ctx, "stop the screen stream", &flipperpb.Main{Content: &flipperpb.Main_GuiStopScreenStreamRequest{GuiStopScreenStreamRequest: &flipperpb.StopScreenStreamRequest{}}})
+	return err
+}
+
+// SendKey sends a key event and returns once it is written. If the Flipper
+// refuses the event, the session ends.
+func (s *Session) SendKey(key flipperpb.InputKey, event flipperpb.InputType) error {
+	request := &flipperpb.Main{Content: &flipperpb.Main_GuiSendInputEventRequest{GuiSendInputEventRequest: &flipperpb.SendInputEventRequest{Key: key, Type: event}}}
+	return s.send(s.life, request, func(reply *flipperpb.Main) error {
+		// After a refused event nobody knows which keys the Flipper takes for
+		// pressed.
+		return checkStatus("send a key", reply)
+	})
+}
+
+// AppOpen reports whether an app is open.
+func (s *Session) AppOpen(ctx context.Context) (bool, error) {
+	const name = "check for an open app"
+	reply, err := s.ask(ctx, name, &flipperpb.Main{Content: &flipperpb.Main_AppLockStatusRequest{AppLockStatusRequest: &flipperpb.LockStatusRequest{}}})
+	if err != nil {
+		return false, err
+	}
+	answer := reply[0].GetAppLockStatusResponse()
+	if answer == nil {
+		return false, wrongContent(name)
+	}
+	return answer.GetLocked(), nil
+}
+
+// Locked reports whether the Flipper is locked.
+func (s *Session) Locked(ctx context.Context) (bool, error) {
+	_, err := s.ask(ctx, "check the lock", &flipperpb.Main{Content: &flipperpb.Main_DesktopIsLockedRequest{DesktopIsLockedRequest: &flipperpb.IsLockedRequest{}}})
+	if statusOf(err) == flipperpb.CommandStatus_ERROR {
+		return false, nil // this is how the Flipper says that it is not locked
+	}
+	return err == nil, err
+}
+
+// StartApp starts the app in a file on the SD card. Loading can take seconds, so
+// only ctx limits the wait. Meanwhile the Flipper answers no other request.
+func (s *Session) StartApp(ctx context.Context, path string) error {
+	_, err := s.exchange(ctx, "start an app", &flipperpb.Main{Content: &flipperpb.Main_AppStartRequest{AppStartRequest: &flipperpb.StartRequest{Name: path}}})
+	switch statusOf(err) {
+	case flipperpb.CommandStatus_ERROR_APP_SYSTEM_LOCKED:
+		return ErrAppOpen
+	case flipperpb.CommandStatus_ERROR_APP_CANT_START:
+		return ErrAppCantStart
+	case flipperpb.CommandStatus_ERROR_INVALID_PARAMETERS:
+		return ErrNotFound
+	}
+	return err
+}
+
+// Battery returns how full the battery is.
+func (s *Session) Battery(ctx context.Context) (Battery, error) {
+	const name = "read the battery"
+	reply, err := s.ask(ctx, name, &flipperpb.Main{Content: &flipperpb.Main_PropertyGetRequest{PropertyGetRequest: &flipperpb.GetRequest{Key: "pwrinfo"}}})
+	if err != nil {
+		return Battery{}, err
+	}
+	values := make(map[string]string)
+	for _, part := range reply {
+		property := part.GetPropertyGetResponse() // the last part has none, which reads as an empty key
+		values[property.GetKey()] = property.GetValue()
+	}
+	level, err := strconv.ParseUint(values["charge.level"], 10, 64)
+	if err != nil || level > 100 {
+		return Battery{}, wrongContent(name)
+	}
+	switch state := values["charge.state"]; state {
+	case "charging", "charged", "discharging":
+		return Battery{Level: int(level), State: state}, nil
+	}
+	return Battery{}, wrongContent(name)
+}
+
+// Storage returns the space on the SD card.
+func (s *Session) Storage(ctx context.Context) (Storage, error) {
+	const name = "read the space on the SD card"
+	reply, err := s.ask(ctx, name, &flipperpb.Main{Content: &flipperpb.Main_StorageInfoRequest{StorageInfoRequest: &flipperpb.InfoRequest{Path: "/ext"}}})
+	if err != nil {
+		return Storage{}, storageError(err)
+	}
+	answer := reply[0].GetStorageInfoResponse()
+	if answer == nil || answer.GetFreeSpace() > answer.GetTotalSpace() {
+		return Storage{}, wrongContent(name)
+	}
+	return Storage{Total: answer.GetTotalSpace(), Free: answer.GetFreeSpace()}, nil
+}
+
+// List returns what is in a folder. The Flipper leaves out names with characters
+// outside ASCII. If the SD card is pulled out meanwhile, the list may be too short,
+// because the Flipper takes that for the end of the folder.
+func (s *Session) List(ctx context.Context, dir string) ([]Entry, error) {
+	const name = "list a folder"
+	reply, err := s.ask(ctx, name, &flipperpb.Main{Content: &flipperpb.Main_StorageListRequest{StorageListRequest: &flipperpb.ListRequest{Path: dir}}})
+	if err != nil {
+		return nil, storageError(err)
+	}
+	var entries []Entry
+	for _, part := range reply {
+		answer := part.GetStorageListResponse()
+		if answer == nil {
+			return nil, wrongContent(name)
+		}
+		for _, file := range answer.GetFile() {
+			entries = append(entries, Entry{Name: file.GetName(), Dir: file.GetType() == flipperpb.File_DIR})
+		}
+	}
+	return entries, nil
+}
+
+func wrongContent(request string) error {
+	return fmt.Errorf("session: %s: the Flipper's answer makes no sense", request)
+}
+
+// storageError gives the statuses that a caller can act on their own errors.
+func storageError(err error) error {
+	switch statusOf(err) {
+	case flipperpb.CommandStatus_ERROR_STORAGE_NOT_READY,
+		// The Flipper needs about a second to notice that the card was pulled
+		// out. Until then, reading from it fails like this.
+		flipperpb.CommandStatus_ERROR_STORAGE_INTERNAL:
+		return ErrNoCard
+	case flipperpb.CommandStatus_ERROR_STORAGE_NOT_EXIST:
+		return ErrNotFound
+	}
+	return err
+}
