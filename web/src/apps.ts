@@ -35,6 +35,7 @@ export function createApps(launch: (path: string) => void, refreshList: () => vo
     const open = state.appOpen ? named(state.appName, 'An app') : 'No app'
     const wait = ready ? 'Reading your apps' : 'Your apps appear here once the Flipper is connected.'
     refresh.toggleAttribute('hidden', !ready)
+    mark(refresh, 'aria-busy', state.appsLoading)
     setText(openApp, ready ? `${open} is open` : '')
     setText(noApps, state.apps.length === 0 && !state.appsProblem ? wait : '')
     showProblem(state.appsProblem)

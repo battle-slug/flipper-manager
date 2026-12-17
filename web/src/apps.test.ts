@@ -15,7 +15,7 @@ const app = (path: string, name: string, category: string, more: Partial<App> = 
 
 const bluetooth = app('Bluetooth/hid_ble.fap', 'Remote', 'Bluetooth')
 
-const gpio = app('GPIO/gpio.fap', 'GPIO', 'GPIO', { hint: 'Its USB-UART bridge disconnects the manager' })
+const gpio = app('GPIO/gpio.fap', 'GPIO', 'GPIO', { hint: 'Its USB-UART bridge only works with the manager stopped' })
 const badUSB = app('USB/bad_usb.fap', 'Bad USB', 'USB', {
   unavailable: 'Needs the USB connection. Use it on the Flipper with the manager stopped',
 })
@@ -33,7 +33,7 @@ test('lists the apps by category, with what there is to know about each', () => 
   expect(list()).toEqual([
     ['USB', 'Bad USB Needs the USB connection. Use it on the Flipper with the manager stopped', 'Remote'],
     ['Bluetooth', 'Remote'],
-    ['GPIO', 'GPIO Its USB-UART bridge disconnects the manager'],
+    ['GPIO', 'GPIO Its USB-UART bridge only works with the manager stopped'],
   ])
 })
 
@@ -69,7 +69,7 @@ test('shows progress in the row that is being launched and ignores further click
   manager.state({ apps, appOpen: true, appName: 'Sub-GHz', launch: { path: usb.path, name: 'Remote', step: 'closing' } })
   expect(list()).toEqual([
     ['Bluetooth', 'Remote'],
-    ['GPIO', 'GPIO Its USB-UART bridge disconnects the manager'],
+    ['GPIO', 'GPIO Its USB-UART bridge only works with the manager stopped'],
     ['USB', 'Remote Closing Sub-GHz'],
   ])
   row('USB', 'Remote').click()
@@ -85,7 +85,7 @@ test('shows progress in the row that is being launched and ignores further click
 test('leaves the hint in its place while the row shows progress, so that the rows below stay where they are', () => {
   manager.state({ apps: [gpio], launch: { path: gpio.path, name: 'GPIO', step: 'starting' } })
   const texts = [...row('GPIO', 'GPIO').children].map(({ textContent }) => textContent)
-  expect(texts).toEqual(['GPIO', 'Its USB-UART bridge disconnects the manager', 'Starting GPIO'])
+  expect(texts).toEqual(['GPIO', 'Its USB-UART bridge only works with the manager stopped', 'Starting GPIO'])
 })
 
 test('changes nothing in the page when the same state comes again', () => {
@@ -153,6 +153,13 @@ test('reads the list again on request', () => {
   manager.state({ apps: [gpio] })
   button('Refresh').click()
   expect(manager.received()).toEqual([{ type: 'refresh_apps' }])
+})
+
+test('shows on the button that the list is being read', () => {
+  manager.state({ apps: [gpio], appsLoading: true })
+  expect(button('Refresh').getAttribute('aria-busy')).toBe('true')
+  manager.state({ apps: [gpio] })
+  expect(button('Refresh').getAttribute('aria-busy')).toBe('false')
 })
 
 test('gives the reason and the next step when there is no list', () => {

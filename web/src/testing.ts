@@ -13,6 +13,7 @@ const ready: State = {
   storage: { total: 31_900_000_000, free: 29_700_000_000 },
   apps: [],
   appsProblem: null,
+  appsLoading: false,
   appOpen: false,
   appName: '',
   locked: false,

@@ -33,6 +33,7 @@ const nothing: State = {
   storage: null,
   apps: [],
   appsProblem: null,
+  appsLoading: false,
   appOpen: false,
   appName: '',
   locked: false,

@@ -13,7 +13,7 @@ The page and the manager talk over one WebSocket at `/ws`. Text messages are JSO
 | `{"type":"focus_remote"}` | The app this tab asked for is open now, or already was. Put the keyboard on the live screen |
 | `{"type":"stopping"}` | The manager is shutting down on purpose |
 
-The state is `device.State` in `internal/device/state.go`. Show apps in the order of its list. If the Flipper isn't ready and there is no `problem`, the manager is still looking for it or connecting to it.
+The state is `device.State` in `internal/device/state.go`. Show apps in the order of its list. If the Flipper isn't ready and there is no `problem`, the manager is still looking for it or connecting to it. While `appsLoading` is true, the list is being read. After that, an empty list always comes with `appsProblem`.
 
 A picture is 1,025 bytes: the orientation, then the 1,024 bytes of the Flipper's 128x64 panel. Pixel (x, y) of the panel is bit `y % 8` of byte `(y / 8) * 128 + x`. A set bit is dark. Apps can draw upright, so turn the picture before showing it:
 
@@ -34,6 +34,8 @@ A picture is 1,025 bytes: the orientation, then the 1,024 bytes of the Flipper's
 | `{"type":"answer","id":"...","accept":true\|false}` | The answer to `confirm` |
 | `{"type":"retry"}` | Check again after a firmware update |
 | `{"type":"refresh_apps"}` | Read the app list again |
+
+At least one message follows every `launch`. The manager ignores a `launch` only if it doesn't fit the newest state, and then that state is still on its way to the page.
 
 The manager closes the connection after anything else.
 

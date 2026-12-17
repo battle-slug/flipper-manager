@@ -30,6 +30,8 @@ export interface State {
   storage: { total: number; free: number } | null
   apps: App[]
   appsProblem: Message | null
+  /** The list is out of date or not known yet, and is being read. */
+  appsLoading: boolean
   appOpen: boolean
   /** Empty when the manager does not know which app is open. */
   appName: string

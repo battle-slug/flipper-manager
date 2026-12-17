@@ -102,6 +102,11 @@ dialog button {
   border-color: transparent;
   background: none;
   color: var(--soft);
+
+  /* The list is being read, usually for less time than it takes to read a word. */
+  &[aria-busy="true"] {
+    opacity: 0.5;
+  }
 }
 
 details {
