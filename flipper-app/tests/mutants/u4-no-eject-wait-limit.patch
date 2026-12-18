@@ -1,0 +1,11 @@
+U4: no eject wait limit.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -314,7 +314,6 @@
+             lend->ending = true;
+         }
+         // An eject's CSW that hasn't gone out after 2 s: as if it had.
+-        if(lend->ejected && (uint32_t)(event->now - lend->ejected_at) >= LEND_CSW_MS) lend->ending = true;
+         if(lend->wait == LendWaitTick) lend->wait = LendWaitNone;
+         break;
+     case LendEventCard:

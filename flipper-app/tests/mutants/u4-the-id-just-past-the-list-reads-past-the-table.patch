@@ -1,0 +1,12 @@
+U4: the id just past the list reads past the table.
+--- a/core/texts.c
++++ b/core/texts.c
+@@ -38,7 +38,7 @@
+ 
+ const char* texts_get(TextId id) {
+     // An enum may be signed: as unsigned, a negative id is past the end too.
+-    if((unsigned)id >= (unsigned)TextCount) return "";
++    if((unsigned)id > (unsigned)TextCount) return "";
+     return texts[id];
+ }
+ 

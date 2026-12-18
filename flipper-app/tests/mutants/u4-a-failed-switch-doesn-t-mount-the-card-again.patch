@@ -1,0 +1,12 @@
+U4: a failed switch doesn't mount the card again.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -263,7 +263,7 @@
+         lend->switch_failed = !event->ok;
+         act(out, LendActionUsbUnlock);
+         act(out, LendActionUsbRestore);
+-        mount(lend, out);
++        stop(lend, TextSwitchFailed);
+     }
+ }
+ 

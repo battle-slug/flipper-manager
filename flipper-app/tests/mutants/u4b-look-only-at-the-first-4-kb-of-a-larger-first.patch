@@ -1,0 +1,11 @@
+U4b: look only at the first 4 KB of a larger first cluster.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -247,7 +247,6 @@
+         }
+     }
+     fat->scanned += fat->part;
+-    if(fat->scanned < fat->cluster) return read_root(fat);
+     return choose(fat);
+ }
+ 

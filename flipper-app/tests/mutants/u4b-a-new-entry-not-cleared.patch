@@ -1,0 +1,11 @@
+U4b: a new entry not cleared.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -224,7 +224,6 @@
+         // The end's own slot only while an entry follows it in the first
+         // cluster, so that the cluster still holds the end.
+         if(entry[0] == 0x00 && !fat->after_end) return done(fat, Fat32LeftAlone, Fat32ReasonNoRoom);
+-        memset(entry, 0, 32);
+         entry[11] = 0x08;
+     }
+     memcpy(entry, FAT32_NAME, FAT32_LABEL_SIZE);

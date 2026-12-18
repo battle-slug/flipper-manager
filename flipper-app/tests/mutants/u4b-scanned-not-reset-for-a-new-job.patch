@@ -1,0 +1,11 @@
+U4b: scanned not reset for a new job.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -140,7 +140,6 @@
+     if(fat->job == JobClean) return read_block(fat, StepFat, fat->fat);
+     fat->after_long = fat->end = fat->broken = fat->after_end = fat->free_slot = false;
+     fat->labels = 0;
+-    fat->scanned = 0;
+     return read_root(fat);
+ }
+ 

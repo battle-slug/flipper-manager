@@ -1,0 +1,12 @@
+U4: an access isn't noted as recent.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -394,7 +394,7 @@
+     case LendEventAccess:
+         // The Mac holds only a card that it is offered (Back rule).
+         if(!lend->offered) break;
+-        lend->held = lend->accessed = true;
++        lend->held = true;
+         lend->accessed_at = event->now;
+         break;
+     case LendEventPrevent:

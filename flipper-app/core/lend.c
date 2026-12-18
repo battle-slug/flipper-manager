@@ -50,32 +50,44 @@ static void unmount_first(Lend* lend, uint32_t now, LendActions* out) {
     unmount(lend, out);
 }
 
-// name_note says why the name was left alone (D8), or nothing.
-static TextId name_note(LendName name) {
-    switch(name) {
-    case LendNameNotFat32:
-        return TextNameNotFat32;
-    case LendNameLayout:
-        return TextNameLayout;
-    case LendNameNoRoom:
-        return TextNameNoRoom;
-    case LendNameTwoLabels:
-        return TextNameTwoLabels;
-    case LendNameFailed:
-        return TextNameFailed;
-    case LendNameNamed:
-    case LendNameAlready:
-        break;
-    }
-    return TextNone;
-}
-
 // take_usb is step 3: save USB's mode, unlock it and switch to our device.
 static void take_usb(Lend* lend, LendActions* out) {
     lend->state = LendStateSwitch;
     act(out, LendActionUsbSave);
     act(out, LendActionUsbUnlock);
     act(out, LendActionUsbSwitch);
+}
+
+// card_io asks for the FAT32 module's read or write, and says whether it
+// asked for one: once the module is done, it asks for none.
+static bool card_io(Lend* lend, Fat32Action action, LendActions* out) {
+    if(action.op == Fat32Done) return false;
+    out->card = action;
+    ask_card(lend, out, action.op == Fat32Read ? LendActionRead : LendActionWrite);
+    return true;
+}
+
+// name_note maps the name step's result onto the lent screen (D8): nothing
+// once the card is named, or already was; why the module left the name alone;
+// that a read failed before the write, so the card is as it was; or that the
+// write or its read-back failed, so the label's block may have changed.
+static TextId name_note(const Fat32* fat) {
+    if(fat->naming == Fat32Failed) {
+        return fat->reason == Fat32ReasonReadError ? TextNameFailed : TextNameWriteFailed;
+    }
+    if(fat->naming != Fat32LeftAlone) return TextNone; // named, or named already
+    if(fat->reason == Fat32ReasonNoVolume) return TextNameNoVolume;
+    if(fat->reason == Fat32ReasonTwoLabels) return TextNameTwoLabels;
+    // The root directory's first cluster holds no end, or no free slot.
+    return TextNameNoRoom;
+}
+
+// name_io carries the name step on (D8): the module's next read or write, and
+// once it is done, the note for the screen, then USB.
+static void name_io(Lend* lend, Fat32Action action, LendActions* out) {
+    if(card_io(lend, action, out)) return;
+    lend->note = name_note(&lend->fat);
+    take_usb(lend, out);
 }
 
 // offer gives the card to the Mac, unless the lend is ending, the Mac ejected
@@ -102,6 +114,19 @@ static void withdraw(Lend* lend, LendActions* out) {
     act(out, LendActionWithdraw);
 }
 
+// mount asks for the card's mount (step 7).
+static void mount(Lend* lend, LendActions* out) {
+    lend->state = LendStateMount;
+    ask_card(lend, out, LendActionMount);
+}
+
+// bit_io carries the clean-shutdown read on (D4): the module's next read, and
+// once it is done, the mount.
+static void bit_io(Lend* lend, Fat32Action action, LendActions* out) {
+    if(card_io(lend, action, out)) return;
+    mount(lend, out);
+}
+
 // give_back ends a lend (step 6): the medium goes, USB goes back, then the
 // clean-shutdown bit is read before the mount (D4).
 // A card that left while lent isn't the app's to mount: the Flipper mounts
@@ -114,7 +139,7 @@ static void give_back(Lend* lend, LendActions* out) {
         stop(lend, TextDistrust);
     } else {
         lend->state = LendStateBit;
-        ask_card(lend, out, LendActionReadBit);
+        bit_io(lend, fat32_clean(&lend->fat, lend->blocks, lend->buffer), out);
     }
 }
 
@@ -137,10 +162,15 @@ static void asking(Lend* lend, const LendEvent* event, LendActions* out) {
     }
 }
 
+// The hand-over, steps 1 to 3. Back there gives the card back once the answer
+// that is outstanding is in (Back rule): `ending` is set, and each state then
+// gives back what was taken, without asking the card for more.
 static void checking(Lend* lend, const LendEvent* event, LendActions* out) {
     if(event->type != LendEventChecked) return;
     if(!event->present || lend->moved) {
         stop(lend, TextNoCard);
+    } else if(lend->ending) {
+        stop_app(lend, out); // nothing was taken yet
     } else if(lend->read_only) {
         unmount_first(lend, event->now, out);
     } else {
@@ -154,6 +184,8 @@ static void making_files(Lend* lend, const LendEvent* event, LendActions* out) {
     if(event->type != LendEventFilesMade) return;
     if(lend->moved) {
         stop(lend, TextNoCard);
+    } else if(lend->ending) {
+        stop_app(lend, out);
     } else {
         unmount_first(lend, event->now, out);
     }
@@ -163,6 +195,13 @@ static void unmounting(Lend* lend, const LendEvent* event, LendActions* out) {
     if(event->type != LendEventUnmount) return;
     if(lend->moved) {
         stop(lend, TextNoCard);
+    } else if(lend->ending) {
+        // A card that the Flipper let go is mounted again.
+        if(event->unmount == LendUnmountDone) {
+            mount(lend, out);
+        } else {
+            stop_app(lend, out);
+        }
     } else if(event->unmount == LendUnmountDenied) {
         // A file is open on the card, perhaps only for a moment.
         if((uint32_t)(event->now - lend->since) < LEND_UNMOUNT_MS) {
@@ -172,12 +211,16 @@ static void unmounting(Lend* lend, const LendEvent* event, LendActions* out) {
         }
     } else if(event->unmount == LendUnmountNotReady) {
         stop(lend, TextNotReady);
-    } else if(lend->read_only) {
-        take_usb(lend, out);
     } else {
-        // D8: the name, now that neither the Flipper nor the Mac has the card.
-        lend->state = LendStateName;
-        ask_card(lend, out, LendActionName);
+        lend->blocks = event->blocks;
+        if(lend->read_only) {
+            take_usb(lend, out);
+        } else {
+            // D8: the name, now that neither the Flipper nor the Mac has the
+            // card. The module also refuses a read-only lend, as a second guard.
+            lend->state = LendStateName;
+            name_io(lend, fat32_name(&lend->fat, lend->blocks, lend->buffer, lend->read_only), out);
+        }
     }
 }
 
@@ -192,12 +235,13 @@ static void retrying(Lend* lend, const LendEvent* event, LendActions* out) {
 }
 
 static void naming(Lend* lend, const LendEvent* event, LendActions* out) {
-    if(event->type != LendEventName) return;
+    if(event->type != LendEventBlocks) return;
     if(lend->moved) {
         stop(lend, TextNoCard);
+    } else if(lend->ending) {
+        mount(lend, out); // the module's next read or write is never asked
     } else {
-        lend->note = name_note(event->name);
-        take_usb(lend, out);
+        name_io(lend, fat32_step(&lend->fat, event->ok), out);
     }
 }
 
@@ -208,18 +252,18 @@ static void switching(Lend* lend, const LendEvent* event, LendActions* out) {
         act(out, LendActionUsbUnlock);
         act(out, LendActionUsbRestore);
         stop(lend, TextNoCard);
-    } else if(event->ok) {
+    } else if(event->ok && !lend->ending) {
         // Step 4.
         lend->state = LendStateLent;
         lend->checked = event->now;
         lock_and_offer(lend, out);
     } else {
-        // The Mac never had the card: USB goes back, then the mount.
-        lend->switch_failed = true;
-        lend->state = LendStateMount;
+        // The Mac never had the card, because the switch failed or Back came
+        // first: USB goes back, then the mount. A failed switch still shows.
+        lend->switch_failed = !event->ok;
         act(out, LendActionUsbUnlock);
         act(out, LendActionUsbRestore);
-        ask_card(lend, out, LendActionMount);
+        mount(lend, out);
     }
 }
 
@@ -259,12 +303,18 @@ static void lent_next(Lend* lend, uint32_t now, LendActions* out) {
 static void lent(Lend* lend, const LendEvent* event, LendActions* out) {
     switch(event->type) {
     case LendEventTick:
-        // Back held since a press that warned, or OK held after an unplug,
-        // gives the card back unchecked.
-        if(held_for(lend->back_hold, lend->back_at, event->now) ||
+        // A held button gives the card back unchecked: Back (D4), except
+        // after an unplug, where only OK does, as the unplugged text says
+        // (Back rule, step 5). OK's hold lasts only while unplugged (below).
+        if(held_for(lend->back_down && !lend->unplugged && !lend->other, lend->back_at, event->now) ||
            held_for(lend->ok_hold, lend->ok_at, event->now)) {
-            lend->held_end = lend->ending = true;
+            // After an eject the Mac is done with the card: the hold only
+            // ends the wait for the eject's CSW.
+            if(!lend->ejected) lend->held_end = true;
+            lend->ending = true;
         }
+        // An eject's CSW that hasn't gone out after 2 s: as if it had.
+        if(lend->ejected && (uint32_t)(event->now - lend->ejected_at) >= LEND_CSW_MS) lend->ending = true;
         if(lend->wait == LendWaitTick) lend->wait = LendWaitNone;
         break;
     case LendEventCard:
@@ -291,6 +341,8 @@ static void lent(Lend* lend, const LendEvent* event, LendActions* out) {
         // 2 s of step 2 start once it has, after the last of these.
         if(event->unmount == LendUnmountNotReady) lend->since = event->now;
         if(event->unmount == LendUnmountDone) {
+            // It may be another card.
+            lend->blocks = event->blocks;
             lend->card_back = false;
             offer(lend, out);
         } else if((uint32_t)(event->now - lend->since) < LEND_UNMOUNT_MS) {
@@ -349,6 +401,8 @@ static void lent(Lend* lend, const LendEvent* event, LendActions* out) {
         if(event->prevent && lend->offered) lend->held = true;
         break;
     case LendEventEject:
+        // The 2 s for its CSW count from the first eject.
+        if(!lend->ejected) lend->ejected_at = event->now;
         lend->ejected = true;
         lend->held = lend->warned = false;
         break;
@@ -367,37 +421,33 @@ static void lent(Lend* lend, const LendEvent* event, LendActions* out) {
         if(lend->card_out) {
             lend->ending = true;
         } else if(lend->other || lend->unplugged) {
-            // After an unplug, only a held OK gives the card back (Back rule).
+            // After an unplug, only a held OK gives the card back, as the
+            // screen says (Back rule).
         } else if(lend->held) {
-            // The warning asks for a held Back: it counts from now.
-            lend->warned = lend->back_hold = true;
-            lend->back_at = event->now;
+            // The warning asks for Back to be held.
+            lend->warned = true;
         } else {
             lend->ending = true;
         }
         break;
     case LendEventRelease:
-        if(event->button == LendButtonBack) lend->back_hold = false;
         if(event->button == LendButtonOk) lend->ok_hold = false;
         break;
     default:
         break;
     }
-    // A hold lasts only while the reason for its warning does: the Mac's
-    // hold for Back, the unplug for OK. A press without it starts none.
-    if(!lend->held) lend->back_hold = false;
+    // OK's hold lasts only while the unplugged text asks for it. A press
+    // without that text starts none.
     if(!lend->unplugged && !lend->other) lend->ok_hold = false;
     lent_next(lend, event->now, out);
 }
 
 static void reading_bit(Lend* lend, const LendEvent* event, LendActions* out) {
-    if(event->type != LendEventBit) return;
+    if(event->type != LendEventBlocks) return;
     if(lend->moved) {
         stop(lend, TextDistrust);
     } else {
-        lend->bit = event->bit;
-        lend->state = LendStateMount;
-        ask_card(lend, out, LendActionMount);
+        bit_io(lend, fat32_step(&lend->fat, event->ok), out);
     }
 }
 
@@ -411,7 +461,7 @@ static void mounting(Lend* lend, const LendEvent* event, LendActions* out) {
         stop(lend, TextMountFailed);
     } else if(lend->switch_failed) {
         stop(lend, TextSwitchFailed);
-    } else if(lend->bit == LendBitClear || (lend->bit == LendBitNoFat32 && lend->held_end)) {
+    } else if(lend->fat.shutdown == Fat32Clear || (lend->fat.shutdown == Fat32NoVolume && lend->held_end)) {
         stop(lend, TextUnchecked);
     } else {
         stop_app(lend, out);
@@ -423,7 +473,7 @@ static void stopped(Lend* lend, const LendEvent* event, LendActions* out) {
         stop_app(lend, out);
     } else if(pressed(event, LendButtonOk) && lend->stopped == TextMountFailed) {
         // Lend again, as before, so the Mac can check the card.
-        *lend = (Lend){.read_only = lend->read_only, .unplugged = lend->unplugged};
+        *lend = (Lend){.read_only = lend->read_only, .unplugged = lend->unplugged, .buffer = lend->buffer};
         check(lend, out);
     }
 }
@@ -451,30 +501,6 @@ static Step* const steps[] = {
     [LendStateExit] = exited,
 };
 
-LendActions lend_start(Lend* lend, LendHow how) {
-    LendActions out = {0};
-    *lend = (Lend){.read_only = how == LendHowReadOnly};
-    if(how == LendHowAsk) {
-        lend->state = LendStateAsk;
-    } else {
-        check(lend, &out);
-    }
-    return out;
-}
-
-LendActions lend_step(Lend* lend, const LendEvent* event) {
-    LendActions out = {0};
-    lend->now = event->now;
-    if(event->type == LendEventCard && !event->present) lend->moved = true;
-    if(event->type == LendEventCable) {
-        // Known in every state, so that nothing is offered while it is out.
-        lend->unplugged = !event->plugged;
-        lend->asleep = false;
-    }
-    steps[lend->state](lend, event, &out);
-    return out;
-}
-
 // The screen of each state that shows one text and nothing more.
 static const TextId state_texts[] = {
     [LendStateCheck] = TextHanding,
@@ -487,6 +513,44 @@ static const TextId state_texts[] = {
     [LendStateMount] = TextGivingBack,
     [LendStateExit] = TextNone,
 };
+
+// handing says whether the card is on its way to the Mac, as the screen says.
+static bool handing(const Lend* lend) {
+    return state_texts[lend->state] == TextHanding;
+}
+
+LendActions lend_start(Lend* lend, LendHow how, uint8_t buffer[FAT32_BUFFER_SIZE]) {
+    LendActions out = {0};
+    *lend = (Lend){.read_only = how == LendHowReadOnly, .buffer = buffer};
+    if(how == LendHowAsk) {
+        lend->state = LendStateAsk;
+    } else {
+        check(lend, &out);
+    }
+    return out;
+}
+
+LendActions lend_step(Lend* lend, const LendEvent* event) {
+    LendActions out = {0};
+    lend->now = event->now;
+    if(event->type == LendEventCard && !event->present) lend->moved = true;
+    // Back's hold counts from its press, in every state (D4).
+    if(pressed(event, LendButtonBack)) {
+        lend->back_down = true;
+        lend->back_at = event->now;
+        // On its way to the Mac, the card goes back once the outstanding
+        // answer is in (Back rule).
+        if(handing(lend)) lend->ending = true;
+    }
+    if(event->type == LendEventRelease && event->button == LendButtonBack) lend->back_down = false;
+    if(event->type == LendEventCable) {
+        // Known in every state, so that nothing is offered while it is out.
+        lend->unplugged = !event->plugged;
+        lend->asleep = false;
+    }
+    steps[lend->state](lend, event, &out);
+    return out;
+}
 
 // lent_screen: the most pressing news first.
 static TextsScreen lent_screen(const Lend* lend) {
@@ -522,6 +586,8 @@ TextsScreen lend_screen(const Lend* lend) {
         screen.text = lend->stopped;
     } else if(lend->state == LendStateLent) {
         screen = lent_screen(lend);
+    } else if(lend->ending && handing(lend)) {
+        screen.text = TextGivingBack; // Back stopped the hand-over
     }
     return screen;
 }

@@ -1,0 +1,12 @@
+U4: the name step gets a capacity too large.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -219,7 +219,7 @@
+             // D8: the name, now that neither the Flipper nor the Mac has the
+             // card. The module also refuses a read-only lend, as a second guard.
+             lend->state = LendStateName;
+-            name_io(lend, fat32_name(&lend->fat, lend->blocks, lend->buffer, lend->read_only), out);
++            name_io(lend, fat32_name(&lend->fat, UINT32_MAX, lend->buffer, lend->read_only), out);
+         }
+     }
+ }

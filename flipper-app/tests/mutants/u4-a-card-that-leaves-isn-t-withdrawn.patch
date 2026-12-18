@@ -1,0 +1,11 @@
+U4: a card that leaves isn't withdrawn.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -323,7 +323,6 @@
+             // nothing: nothing is offered or held while the card is out.
+             lend->card_out = true;
+             lend->card_back = lend->held = lend->warned = false;
+-            withdraw(lend, out);
+         } else if(lend->card_out) {
+             lend->card_out = false;
+             lend->card_back = true;

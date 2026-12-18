@@ -1,0 +1,12 @@
+U4: Back press noted only while lent.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -535,7 +535,7 @@
+     lend->now = event->now;
+     if(event->type == LendEventCard && !event->present) lend->moved = true;
+     // Back's hold counts from its press, in every state (D4).
+-    if(pressed(event, LendButtonBack)) {
++    if(pressed(event, LendButtonBack) && lend->state == LendStateLent) {
+         lend->back_down = true;
+         lend->back_at = event->now;
+         // On its way to the Mac, the card goes back once the outstanding

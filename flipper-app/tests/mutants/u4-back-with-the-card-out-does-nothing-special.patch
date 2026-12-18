@@ -1,0 +1,12 @@
+U4: Back with the card out does nothing special.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -418,7 +418,7 @@
+         }
+         // After an eject, the eject's CSW gives the card back (step 6).
+         if(event->button != LendButtonBack || lend->ejected) break;
+-        if(lend->card_out) {
++        if(false) {
+             lend->ending = true;
+         } else if(lend->other || lend->unplugged) {
+             // After an unplug, only a held OK gives the card back, as the

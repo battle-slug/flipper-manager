@@ -1,0 +1,11 @@
+U4b: no check that the FATs fit in the volume.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -114,7 +114,6 @@
+     if(reserved == 0 || fats == 0 || fat_size == 0) return false;
+     // The sectors in front of the data region, as fatgen103 counts them.
+     uint64_t front = reserved + (uint64_t)fats * fat_size + ((uint32_t)root_entries * 32 + 511) / 512;
+-    if(front >= total) return false;
+     uint32_t clusters = (uint32_t)((total - front) / cluster);
+     // The type comes from the count of clusters and nothing else.
+     if(clusters < 65525) return false;

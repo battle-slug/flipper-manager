@@ -1,0 +1,11 @@
+U4b: accept an active FAT that doesn't exist.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -124,7 +124,6 @@
+     uint32_t root = get_le32(sector + 44); // BPB_RootClus
+     if(root < 2 || root > (uint64_t)clusters + 1) return false;
+     uint16_t flags = get_le16(sector + 40); // BPB_ExtFlags: bit 7 set, only FAT bits 0-3 is active
+-    if((flags & 0x80) && (flags & 0x0f) >= fats) return false;
+     if(total > limit) return false;
+     // Each block below lies before start + total, and so within the card:
+     // none of the sums can pass 32 bits.

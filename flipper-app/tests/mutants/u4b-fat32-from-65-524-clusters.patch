@@ -1,0 +1,12 @@
+U4b: FAT32 from 65,524 clusters.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -117,7 +117,7 @@
+     if(front >= total) return false;
+     uint32_t clusters = (uint32_t)((total - front) / cluster);
+     // The type comes from the count of clusters and nothing else.
+-    if(clusters < 65525) return false;
++    if(clusters < 65524) return false;
+     // On FAT32 these must be 0, and the version 0:0.
+     if(total16 != 0 || fat_size16 != 0 || root_entries != 0) return false;
+     if(get_le16(sector + 42) != 0) return false; // BPB_FSVer

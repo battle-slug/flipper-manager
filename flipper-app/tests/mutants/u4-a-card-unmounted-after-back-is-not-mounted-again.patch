@@ -1,0 +1,12 @@
+U4: a card unmounted after Back is not mounted again.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -197,7 +197,7 @@
+         stop(lend, TextNoCard);
+     } else if(lend->ending) {
+         // A card that the Flipper let go is mounted again.
+-        if(event->unmount == LendUnmountDone) {
++        if(0) {
+             mount(lend, out);
+         } else {
+             stop_app(lend, out);

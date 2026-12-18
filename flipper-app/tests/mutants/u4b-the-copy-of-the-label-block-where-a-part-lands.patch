@@ -1,0 +1,12 @@
+U4b: the copy of the label block where a part lands.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -181,7 +181,7 @@
+     fat->kept = number - fat->root;
+     if(!fits(fat)) {
+         memcpy(block_at(fat, KEEP), block, FAT32_BLOCK_SIZE);
+-        fat->kept = KEEP;
++        fat->kept = 0;
+     }
+ }
+ 

@@ -1,0 +1,12 @@
+U4: no volume shown as no room.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -76,7 +76,7 @@
+         return fat->reason == Fat32ReasonReadError ? TextNameFailed : TextNameWriteFailed;
+     }
+     if(fat->naming != Fat32LeftAlone) return TextNone; // named, or named already
+-    if(fat->reason == Fat32ReasonNoVolume) return TextNameNoVolume;
++    if(fat->reason == Fat32ReasonNoVolume) return TextNameNoRoom;
+     if(fat->reason == Fat32ReasonTwoLabels) return TextNameTwoLabels;
+     // The root directory's first cluster holds no end, or no free slot.
+     return TextNameNoRoom;

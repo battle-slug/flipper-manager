@@ -1,0 +1,12 @@
+U4b: the read-back compares only the entry.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -278,7 +278,7 @@
+         // FAT entry 1 is the second of the sector's 4-byte entries.
+         return bit(fat, (get_le32(fat->buffer + 4) & 0x08000000) ? Fat32Clean : Fat32Clear);
+     default:
+-        if(memcmp(block_at(fat, back(fat)), block_at(fat, fat->kept), FAT32_BLOCK_SIZE) != 0) {
++        if(memcmp(block_at(fat, back(fat)) + fat->offset, block_at(fat, fat->kept) + fat->offset, 32) != 0) {
+             return done(fat, Fat32Failed, Fat32ReasonMismatch);
+         }
+         return done(fat, Fat32Named, Fat32ReasonNone);

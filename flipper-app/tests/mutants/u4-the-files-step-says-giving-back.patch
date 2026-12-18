@@ -1,0 +1,12 @@
+U4: the files step says Giving back.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -504,7 +504,7 @@
+ // The screen of each state that shows one text and nothing more.
+ static const TextId state_texts[] = {
+     [LendStateCheck] = TextHanding,
+-    [LendStateFiles] = TextHanding,
++    [LendStateFiles] = TextGivingBack,
+     [LendStateUnmount] = TextHanding,
+     [LendStateRetry] = TextHanding,
+     [LendStateName] = TextHanding,

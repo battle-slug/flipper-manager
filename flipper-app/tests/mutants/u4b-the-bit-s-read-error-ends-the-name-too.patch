@@ -1,0 +1,12 @@
+U4b: the bit's read error ends the name too.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -262,7 +262,7 @@
+ Fat32Action fat32_step(Fat32* fat, bool ok) {
+     if(fat->step == StepNone) return stop(fat);
+     if(!ok) {
+-        if(fat->job == JobClean) return bit(fat, Fat32Clear); // a read error counts as clear
++        bit(fat, Fat32Clear); // a read error counts as clear
+         return done(fat, Fat32Failed, failure(fat->step));
+     }
+     switch(fat->step) {

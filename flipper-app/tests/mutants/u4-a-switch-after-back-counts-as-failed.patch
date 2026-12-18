@@ -1,0 +1,12 @@
+U4: a switch after Back counts as failed.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -260,7 +260,7 @@
+     } else {
+         // The Mac never had the card, because the switch failed or Back came
+         // first: USB goes back, then the mount. A failed switch still shows.
+-        lend->switch_failed = !event->ok;
++        lend->switch_failed = true;
+         act(out, LendActionUsbUnlock);
+         act(out, LendActionUsbRestore);
+         mount(lend, out);

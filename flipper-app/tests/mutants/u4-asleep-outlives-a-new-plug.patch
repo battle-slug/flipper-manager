@@ -1,0 +1,11 @@
+U4: asleep outlives a new plug.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -546,7 +546,6 @@
+     if(event->type == LendEventCable) {
+         // Known in every state, so that nothing is offered while it is out.
+         lend->unplugged = !event->plugged;
+-        lend->asleep = false;
+     }
+     steps[lend->state](lend, event, &out);
+     return out;

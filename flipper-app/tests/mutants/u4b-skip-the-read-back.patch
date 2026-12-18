@@ -1,0 +1,12 @@
+U4b: skip the read-back.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -273,7 +273,7 @@
+     case StepRoot:
+         return root(fat);
+     case StepWrite:
+-        return read_into(fat, StepReadBack, fat->slot, block_at(fat, back(fat)));
++        return done(fat, Fat32Named, Fat32ReasonNone);
+     case StepFat:
+         // FAT entry 1 is the second of the sector's 4-byte entries.
+         return bit(fat, (get_le32(fat->buffer + 4) & 0x08000000) ? Fat32Clean : Fat32Clear);

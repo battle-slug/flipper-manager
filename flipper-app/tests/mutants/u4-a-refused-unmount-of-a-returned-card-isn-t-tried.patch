@@ -1,0 +1,11 @@
+U4: a refused unmount of a returned card isn't tried again.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -315,7 +315,6 @@
+         }
+         // An eject's CSW that hasn't gone out after 2 s: as if it had.
+         if(lend->ejected && (uint32_t)(event->now - lend->ejected_at) >= LEND_CSW_MS) lend->ending = true;
+-        if(lend->wait == LendWaitTick) lend->wait = LendWaitNone;
+         break;
+     case LendEventCard:
+         if(!event->present) {

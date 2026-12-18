@@ -1,0 +1,12 @@
+U4: the card is offered with the cable out.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -93,7 +93,7 @@
+ // offer gives the card to the Mac, unless the lend is ending, the Mac ejected
+ // it, the cable is out, USB isn't ours, or the card isn't the app's to give.
+ static void offer(Lend* lend, LendActions* out) {
+-    if(lend->offered || lend->ending || lend->ejected || lend->unplugged || lend->other ||
++    if(lend->offered || lend->ending || lend->ejected || lend->other ||
+        lend->card_out || lend->card_back) {
+         return;
+     }

@@ -1,0 +1,12 @@
+U4b: ignore the active FAT.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -128,7 +128,7 @@
+     if(total > limit) return false;
+     // Each block below lies before start + total, and so within the card:
+     // none of the sums can pass 32 bits.
+-    fat->fat = start + reserved + ((flags & 0x80) ? (flags & 0x0f) : 0) * fat_size;
++    fat->fat = start + reserved + 0 * fat_size;
+     fat->cluster = cluster;
+     fat->root = start + (uint32_t)front + (root - 2) * cluster;
+     return true;

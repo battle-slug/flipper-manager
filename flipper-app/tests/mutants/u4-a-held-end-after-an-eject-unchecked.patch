@@ -1,0 +1,12 @@
+U4: a held end after an eject unchecked.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -310,7 +310,7 @@
+            held_for(lend->ok_hold, lend->ok_at, event->now)) {
+             // After an eject the Mac is done with the card: the hold only
+             // ends the wait for the eject's CSW.
+-            if(!lend->ejected) lend->held_end = true;
++            lend->held_end = true;
+             lend->ending = true;
+         }
+         // An eject's CSW that hasn't gone out after 2 s: as if it had.

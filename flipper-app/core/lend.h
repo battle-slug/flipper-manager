@@ -16,6 +16,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "fat32.h"
 #include "texts.h"
 
 // A denied unmount is tried again at each tick for up to 2 s (D4, step 2).
@@ -24,10 +25,15 @@
 // While lent, USB is checked every second (D4, step 4).
 #define LEND_CHECK_MS 1000
 
-// A button held this long gives the card back unchecked, but only after the
-// warning that asks for it: Back pressed while the Mac holds the card, or OK
-// pressed after a pull, and held while that lasts (Back rule, events table).
+// A button held this long, from its press, gives the card back unchecked while
+// lent: Back (D4, "Holding Back stops anyway"), except while the unplugged text
+// shows, where only OK does, pressed while that text shows (Back rule, step 5,
+// events table).
 #define LEND_HOLD_MS 2000
+
+// After an eject, the lend ends once the eject's CSW has gone out, or this
+// long after the eject if it never does (step 6).
+#define LEND_CSW_MS 2000
 
 // A read or write this recent adds "The Mac is using the card right now." to
 // the Back warning. Set here and checked on the Flipper in U6 (Back rule).
@@ -46,7 +52,10 @@ typedef enum {
     // they are missing. Answer: LendEventFilesMade
     LendActionMakeFiles,
     LendActionUnmount, // Answer: LendEventUnmount
-    LendActionName, // check the card's name and write it (D8). Answer: LendEventName
+    // The FAT32 module's block read or write, as .card says (D8, D4). Answer:
+    // LendEventBlocks
+    LendActionRead,
+    LendActionWrite,
     LendActionUsbSave, // remember USB's mode
     LendActionUsbUnlock,
     LendActionUsbSwitch, // to our device. Answer: LendEventSwitch
@@ -55,17 +64,19 @@ typedef enum {
     LendActionOffer, // the Mac may use the card: report a new medium
     LendActionWithdraw, // stop all card access at once and report the medium gone
     LendActionUsbRestore, // switch USB back to the saved mode
-    LendActionReadBit, // the clean-shutdown bit (D4). Answer: LendEventBit
     LendActionMount, // Answer: LendEventMount
     LendActionExit,
 } LendAction;
 
-// The most actions one step gives: the give-back's withdraw, unlock, restore
-// and bit.
+// The most actions one step gives: the give-back's withdraw, unlock, restore,
+// and the first read for the clean-shutdown bit.
 #define LEND_ACTIONS_MAX 4
 
 typedef struct {
     size_t count;
+    // With LendActionRead or LendActionWrite: which blocks, and where they go
+    // or come from.
+    Fat32Action card;
     // Last, so that a write past the end leaves the struct.
     LendAction action[LEND_ACTIONS_MAX];
 } LendActions;
@@ -82,27 +93,6 @@ typedef enum {
     LendUsbOther, // another interface took over
 } LendUsb;
 
-// What the name step found (D8). The card is lent whatever it says.
-typedef enum {
-    LendNameNamed,
-    LendNameAlready, // nothing written
-    // Left alone, with the reason the screen shows:
-    LendNameNotFat32, // the volume is FAT12, FAT16 or exFAT, or there is none
-    // A layout the app doesn't use: a partition table other than one FAT32
-    // partition, or a boot sector that fails U4b's checks.
-    LendNameLayout,
-    LendNameNoRoom, // no slot for the label in the root directory's first cluster
-    LendNameTwoLabels,
-    LendNameFailed, // a read or a write failed, or the read-back differed
-} LendName;
-
-// The clean-shutdown bit (D4). A read error counts as clear.
-typedef enum {
-    LendBitClean,
-    LendBitClear,
-    LendBitNoFat32, // no bit to read
-} LendBit;
-
 typedef enum {
     LendButtonOk,
     LendButtonBack,
@@ -114,11 +104,10 @@ typedef enum {
     // The answers to actions.
     LendEventChecked, // .present
     LendEventFilesMade, // made, or not: either way the lend goes on
-    LendEventUnmount, // .unmount
-    LendEventName, // .name
+    LendEventUnmount, // .unmount, and .blocks
+    LendEventBlocks, // .ok: the read or write went through
     LendEventSwitch, // .ok
     LendEventUsbCheck, // .usb
-    LendEventBit, // .bit
     LendEventMount, // .ok
     // What happens.
     LendEventCard, // .present: the card left the Flipper or came back
@@ -143,10 +132,13 @@ typedef struct {
         bool ok;
         bool plugged;
         bool prevent;
-        LendUnmount unmount;
+        struct {
+            LendUnmount unmount;
+            // With LendUnmountDone: the card's capacity, in blocks of 512
+            // bytes.
+            uint32_t blocks;
+        };
         LendUsb usb;
-        LendName name;
-        LendBit bit;
         LendButton button;
     };
 } LendEvent;
@@ -157,10 +149,10 @@ typedef enum {
     LendStateFiles, // asked for the empty files
     LendStateUnmount, // asked for the unmount
     LendStateRetry, // the unmount was denied: the next tick tries again
-    LendStateName, // asked for the name (D8)
+    LendStateName, // the name step: the module's reads and write (D8)
     LendStateSwitch, // saved, unlocked and asked for the switch
     LendStateLent, // the Mac may use the card
-    LendStateBit, // USB is back; asked for the clean-shutdown bit
+    LendStateBit, // USB is back; the module reads the clean-shutdown bit (D4)
     LendStateMount, // USB is back; asked for the mount
     LendStateStopped, // shows .stopped until Back
     LendStateExit,
@@ -178,24 +170,31 @@ typedef enum {
 typedef struct {
     LendState state;
     bool read_only;
+    uint8_t* buffer; // the caller's block buffer, FAT32_BUFFER_SIZE bytes
+    uint32_t blocks; // the card's capacity, from its last unmount
+    Fat32 fat; // the name step (D8), and the clean-shutdown bit after the lend (D4)
     TextId stopped;
     TextId note; // why the name was left alone, under the lent text
     uint32_t since; // when the unmount was first asked, or the card came back
     bool switch_failed; // the Mac never had the card
-    bool ejected; // the Mac ejected the card
-    LendBit bit; // the clean-shutdown bit after the lend
+    bool ejected; // the Mac ejected the card...
+    uint32_t ejected_at; // ...first at this time
     // The Mac holds the card from its first read or write, or a PREVENT
     // lock, while it is offered, until an eject or an unplug (Back rule).
     bool held;
     bool accessed; // the Mac read or wrote the card...
     uint32_t accessed_at; // ...last at this time
     bool warned; // the Back warning shows, until the hold ends or the Mac sleeps
-    // A held button counts only from a press that its warning asked for, and
-    // only while the reason for that warning lasts.
-    bool back_hold; // Back is down since a press that warned...
+    // Back held for 2 s ends the lend (D4), counted from its press, whatever
+    // that press did, but not while unplugged. OK's hold counts only while
+    // unplugged.
+    bool back_down; // Back is down since a press...
     uint32_t back_at; // ...at this time
     bool held_end; // a held button ended the lend: nothing checked the card
-    bool ending; // the lend ends once no answer is outstanding
+    // The lend ends once no answer is outstanding. Back sets it while the card
+    // is on its way to the Mac: each step of the hand-over then gives back
+    // what it took, and the card is never offered (Back rule).
+    bool ending;
     LendWait wait;
     uint32_t checked; // when USB was last checked
     bool offered; // the Mac may use the card
@@ -212,8 +211,9 @@ typedef struct {
     uint32_t now; // the clock at the latest event
 } Lend;
 
-// lend_start starts the machine. Its first actions come back.
-LendActions lend_start(Lend* lend, LendHow how);
+// lend_start starts the machine. Its first actions come back. buffer is the
+// caller's block buffer, which the FAT32 module reads into and writes from.
+LendActions lend_start(Lend* lend, LendHow how, uint8_t buffer[FAT32_BUFFER_SIZE]);
 
 // lend_step takes one event and gives the actions it calls for, in order.
 LendActions lend_step(Lend* lend, const LendEvent* event);

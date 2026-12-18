@@ -1,0 +1,12 @@
+U4: a recent access within 3 s instead of 5 s.
+--- a/core/lend.h
++++ b/core/lend.h
+@@ -37,7 +37,7 @@
+ 
+ // A read or write this recent adds "The Mac is using the card right now." to
+ // the Back warning. Set here and checked on the Flipper in U6 (Back rule).
+-#define LEND_RECENT_MS 5000
++#define LEND_RECENT_MS 3000
+ 
+ // How the app was started (plan, Start).
+ typedef enum {

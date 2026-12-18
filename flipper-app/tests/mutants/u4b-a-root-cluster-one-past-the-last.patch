@@ -1,0 +1,12 @@
+U4b: a root cluster one past the last.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -122,7 +122,7 @@
+     if(total16 != 0 || fat_size16 != 0 || root_entries != 0) return false;
+     if(get_le16(sector + 42) != 0) return false; // BPB_FSVer
+     uint32_t root = get_le32(sector + 44); // BPB_RootClus
+-    if(root < 2 || root > (uint64_t)clusters + 1) return false;
++    if(root < 2 || root > (uint64_t)clusters + 2) return false;
+     uint16_t flags = get_le16(sector + 40); // BPB_ExtFlags: bit 7 set, only FAT bits 0-3 is active
+     if((flags & 0x80) && (flags & 0x0f) >= fats) return false;
+     if(total > limit) return false;

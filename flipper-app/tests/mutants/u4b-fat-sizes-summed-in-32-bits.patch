@@ -1,0 +1,12 @@
+U4b: FAT sizes summed in 32 bits.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -113,7 +113,7 @@
+     uint32_t total = total16 ? total16 : get_le32(sector + 32); // or BPB_TotSec32
+     if(reserved == 0 || fats == 0 || fat_size == 0) return false;
+     // The sectors in front of the data region, as fatgen103 counts them.
+-    uint64_t front = reserved + (uint64_t)fats * fat_size + ((uint32_t)root_entries * 32 + 511) / 512;
++    uint64_t front = reserved + (uint32_t)fats * fat_size + ((uint32_t)root_entries * 32 + 511) / 512;
+     if(front >= total) return false;
+     uint32_t clusters = (uint32_t)((total - front) / cluster);
+     // The type comes from the count of clusters and nothing else.

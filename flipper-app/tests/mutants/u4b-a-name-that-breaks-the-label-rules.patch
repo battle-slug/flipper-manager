@@ -1,0 +1,12 @@
+U4b: a name that breaks the label rules.
+--- a/core/fat32.h
++++ b/core/fat32.h
+@@ -19,7 +19,7 @@
+ #define FAT32_LABEL_SIZE 11
+ // The name that Finder shows (D8), the one that the module writes. Another
+ // choice must keep FAT's rules for a label, which a test checks.
+-#define FAT32_NAME "Flipper_SD "
++#define FAT32_NAME "Flipper.SD "
+ 
+ // What the module asks the caller to do next.
+ typedef enum {

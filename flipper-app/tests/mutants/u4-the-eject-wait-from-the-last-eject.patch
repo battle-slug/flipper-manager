@@ -1,0 +1,12 @@
+U4: the eject wait from the last eject.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -402,7 +402,7 @@
+         break;
+     case LendEventEject:
+         // The 2 s for its CSW count from the first eject.
+-        if(!lend->ejected) lend->ejected_at = event->now;
++        lend->ejected_at = event->now;
+         lend->ejected = true;
+         lend->held = lend->warned = false;
+         break;

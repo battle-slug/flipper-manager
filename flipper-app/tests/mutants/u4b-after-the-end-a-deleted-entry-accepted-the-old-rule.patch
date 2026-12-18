@@ -1,0 +1,12 @@
+U4b: after the end, a deleted entry accepted (the old rule).
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -191,7 +191,7 @@
+     const uint8_t* entry = block + offset;
+     if(fat->end) {
+         // After the end every entry starts with 0, deleted ones included.
+-        if(entry[0] != 0x00) fat->broken = true;
++        if(entry[0] != 0x00 && entry[0] != 0xe5) fat->broken = true;
+         fat->after_end = true;
+         return;
+     }

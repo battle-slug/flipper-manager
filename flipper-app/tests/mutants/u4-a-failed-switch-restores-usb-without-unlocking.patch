@@ -1,0 +1,11 @@
+U4: a failed switch restores USB without unlocking.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -261,7 +261,6 @@
+         // The Mac never had the card, because the switch failed or Back came
+         // first: USB goes back, then the mount. A failed switch still shows.
+         lend->switch_failed = !event->ok;
+-        act(out, LendActionUsbUnlock);
+         act(out, LendActionUsbRestore);
+         mount(lend, out);
+     }

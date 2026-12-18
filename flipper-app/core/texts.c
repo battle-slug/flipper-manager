@@ -29,11 +29,11 @@ static const char* const texts[TextCount] = {
     [TextMountFailed] =
         "The Flipper couldn't read the card. Press OK to lend it to the Mac, which checks it.",
     [TextSwitchFailed] = "USB didn't switch to the card reader. The card is back on the Flipper.",
-    [TextNameNotFat32] = "Name unchanged: the card isn't FAT32.",
-    [TextNameLayout] = "Name unchanged: the app can't use the card's layout.",
+    [TextNameNoVolume] = "Name unchanged: no FAT32 volume found.",
     [TextNameNoRoom] = "Name unchanged: no room in the card's top folder.",
     [TextNameTwoLabels] = "Name unchanged: the card has two names.",
-    [TextNameFailed] = "Name unchanged: reading or writing the card failed.",
+    [TextNameFailed] = "Name unchanged: reading the card failed.",
+    [TextNameWriteFailed] = "Writing the name failed. Check the card on a Mac before you trust it.",
 };
 
 const char* texts_get(TextId id) {

@@ -1,0 +1,12 @@
+U4b: accept 0 reserved sectors.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -111,7 +111,7 @@
+     uint16_t fat_size16 = get_le16(sector + 22); // BPB_FATSz16
+     uint32_t fat_size = fat_size16 ? fat_size16 : get_le32(sector + 36); // or BPB_FATSz32
+     uint32_t total = total16 ? total16 : get_le32(sector + 32); // or BPB_TotSec32
+-    if(reserved == 0 || fats == 0 || fat_size == 0) return false;
++    if(fats == 0 || fat_size == 0) return false;
+     // The sectors in front of the data region, as fatgen103 counts them.
+     uint64_t front = reserved + (uint64_t)fats * fat_size + ((uint32_t)root_entries * 32 + 511) / 512;
+     if(front >= total) return false;

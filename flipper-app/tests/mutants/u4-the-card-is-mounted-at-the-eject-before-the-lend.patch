@@ -1,0 +1,12 @@
+U4: the card is mounted at the eject, before the lend ends.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -407,7 +407,7 @@
+         lend->held = lend->warned = false;
+         break;
+     case LendEventEjectSent:
+-        if(lend->ejected) lend->ending = true;
++        if(lend->ejected) act(out, LendActionMount);
+         break;
+     case LendEventPress:
+         if(event->button == LendButtonOk) {

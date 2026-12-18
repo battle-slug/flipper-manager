@@ -1,0 +1,12 @@
+U4: a read-only lend makes the opt-out files.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -171,7 +171,7 @@
+         stop(lend, TextNoCard);
+     } else if(lend->ending) {
+         stop_app(lend, out); // nothing was taken yet
+-    } else if(lend->read_only) {
++    } else if(lend->read_only && false) {
+         unmount_first(lend, event->now, out);
+     } else {
+         // Step 2: the files go first, while the Flipper has the card.

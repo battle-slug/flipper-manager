@@ -1,0 +1,12 @@
+U4b: write on a read-only lend.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -76,7 +76,7 @@
+ }
+ 
+ Fat32Action fat32_name(Fat32* fat, uint32_t card_blocks, uint8_t buffer[FAT32_BUFFER_SIZE], bool read_only) {
+-    if(read_only) return done(fat, Fat32LeftAlone, Fat32ReasonReadOnly);
++    (void)read_only;
+     fat->job = JobName;
+     fat->card_blocks = card_blocks;
+     fat->buffer = buffer;

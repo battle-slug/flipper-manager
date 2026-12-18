@@ -1,0 +1,11 @@
+U4b: label count forgotten at each buffer refill.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -90,6 +90,7 @@
+     fat->part = fat->cluster - fat->scanned;
+     if(!fits(fat) && fat->part > KEEP) fat->part = KEEP;
+     fat->step = StepRoot;
++    fat->labels = 0;
+     return (Fat32Action){.op = Fat32Read, .block = fat->root + fat->scanned, .count = fat->part, .data = fat->buffer};
+ }
+ 

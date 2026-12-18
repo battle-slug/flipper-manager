@@ -1,0 +1,12 @@
+U4b: a 4 KiB cluster read in parts.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -63,7 +63,7 @@
+ // fits says whether the root directory's first cluster fits the buffer, to
+ // be read whole.
+ static bool fits(const Fat32* fat) {
+-    return fat->cluster <= FAT32_BUFFER_BLOCKS;
++    return fat->cluster < FAT32_BUFFER_BLOCKS;
+ }
+ 
+ static Fat32Action read_into(Fat32* fat, uint8_t step, uint32_t block, uint8_t* data) {

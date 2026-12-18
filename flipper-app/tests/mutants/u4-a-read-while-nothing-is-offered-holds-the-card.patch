@@ -1,0 +1,11 @@
+U4: a read while nothing is offered holds the card.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -393,7 +393,6 @@
+         break;
+     case LendEventAccess:
+         // The Mac holds only a card that it is offered (Back rule).
+-        if(!lend->offered) break;
+         lend->held = lend->accessed = true;
+         lend->accessed_at = event->now;
+         break;

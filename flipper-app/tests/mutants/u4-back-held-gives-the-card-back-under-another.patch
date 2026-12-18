@@ -1,0 +1,12 @@
+U4: Back held gives the card back under another interface.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -306,7 +306,7 @@
+         // A held button gives the card back unchecked: Back (D4), except
+         // after an unplug, where only OK does, as the unplugged text says
+         // (Back rule, step 5). OK's hold lasts only while unplugged (below).
+-        if(held_for(lend->back_down && !lend->unplugged && !lend->other, lend->back_at, event->now) ||
++        if(held_for(lend->back_down && !lend->unplugged, lend->back_at, event->now) ||
+            held_for(lend->ok_hold, lend->ok_at, event->now)) {
+             // After an eject the Mac is done with the card: the hold only
+             // ends the wait for the eject's CSW.

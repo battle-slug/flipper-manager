@@ -1,0 +1,11 @@
+U4: the OK hold ignores its release.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -431,7 +431,6 @@
+         }
+         break;
+     case LendEventRelease:
+-        if(event->button == LendButtonOk) lend->ok_hold = false;
+         break;
+     default:
+         break;

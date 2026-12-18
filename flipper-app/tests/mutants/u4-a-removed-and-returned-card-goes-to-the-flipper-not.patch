@@ -1,0 +1,11 @@
+U4: a removed and returned card goes to the Flipper, not to the Mac.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -327,6 +327,7 @@
+         } else if(lend->card_out) {
+             lend->card_out = false;
+             lend->card_back = true;
++            lend->ending = true;
+             lend->since = event->now;
+             // With the cable out, the Flipper keeps the card (events table).
+             if(lend->unplugged) lend->ending = true;

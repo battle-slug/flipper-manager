@@ -1,0 +1,12 @@
+U4: the name step says Giving back.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -507,7 +507,7 @@
+     [LendStateFiles] = TextHanding,
+     [LendStateUnmount] = TextHanding,
+     [LendStateRetry] = TextHanding,
+-    [LendStateName] = TextHanding,
++    [LendStateName] = TextGivingBack,
+     [LendStateSwitch] = TextHanding,
+     [LendStateBit] = TextGivingBack,
+     [LendStateMount] = TextGivingBack,

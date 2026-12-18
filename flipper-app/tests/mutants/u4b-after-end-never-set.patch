@@ -1,0 +1,11 @@
+U4b: after_end never set.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -192,7 +192,6 @@
+     if(fat->end) {
+         // After the end every entry starts with 0, deleted ones included.
+         if(entry[0] != 0x00) fat->broken = true;
+-        fat->after_end = true;
+         return;
+     }
+     bool is_free = entry[0] == 0x00 || entry[0] == 0xe5;

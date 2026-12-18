@@ -1,0 +1,11 @@
+U4: an unasked unmount answer taken.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -333,7 +333,6 @@
+         }
+         break;
+     case LendEventUnmount:
+-        if(lend->wait != LendWaitUnmount) break; // not asked for
+         lend->wait = LendWaitNone;
+         // A card that left again since makes the answer stale.
+         if(lend->moved) break;

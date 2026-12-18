@@ -1,0 +1,11 @@
+U4: the old session's unlock isn't undone.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -365,7 +365,6 @@
+         if(lend->ending) break; // USB goes back next
+         if(event->usb == LendUsbUnlocked) {
+             // The old session's unlock clears our lock too (fact 3).
+-            act(out, LendActionUsbLock);
+         } else if(event->usb == LendUsbOther) {
+             // For the Mac an unplug: switch back, so it sees the card again.
+             lend->other = lend->switch_due = true;

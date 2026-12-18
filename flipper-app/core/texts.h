@@ -32,12 +32,13 @@ typedef enum {
     TextUnchecked, // the clean-shutdown bit asks for the Mac's check
     TextMountFailed,
     TextSwitchFailed,
-    // Notes under TextLent: why the card's name was left alone (D8).
-    TextNameNotFat32,
-    TextNameLayout, // a FAT32 volume, perhaps, in a layout the app doesn't use
+    // Notes under TextLent, the last texts: why the card's name was left
+    // alone, or that naming it failed (D8).
+    TextNameNoVolume, // not FAT32, or in a layout that the app doesn't use
     TextNameNoRoom,
     TextNameTwoLabels,
-    TextNameFailed,
+    TextNameFailed, // a read failed before the write
+    TextNameWriteFailed, // the write failed, or its read-back: the card may have changed
     TextCount,
 } TextId;
 

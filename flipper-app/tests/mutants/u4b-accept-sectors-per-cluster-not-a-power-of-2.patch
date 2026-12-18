@@ -1,0 +1,12 @@
+U4b: accept sectors per cluster not a power of 2.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -103,7 +103,7 @@
+     if(sector[21] != 0xf0 && sector[21] < 0xf8) return false; // BPB_Media: 0xF0, or 0xF8 to 0xFF
+     if(get_le16(sector + 11) != FAT32_BLOCK_SIZE) return false; // BPB_BytsPerSec
+     uint8_t cluster = sector[13]; // BPB_SecPerClus: 1, 2, 4, ... 128
+-    if(cluster == 0 || (cluster & (cluster - 1)) != 0) return false;
++    if(cluster == 0) return false;
+     uint16_t reserved = get_le16(sector + 14); // BPB_RsvdSecCnt
+     uint8_t fats = sector[16]; // BPB_NumFATs
+     uint16_t root_entries = get_le16(sector + 17); // BPB_RootEntCnt

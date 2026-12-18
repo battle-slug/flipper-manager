@@ -1,0 +1,12 @@
+U4: Back after an eject gives USB back before its CSW.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -417,7 +417,7 @@
+             lend->ok_at = event->now;
+         }
+         // After an eject, the eject's CSW gives the card back (step 6).
+-        if(event->button != LendButtonBack || lend->ejected) break;
++        if(event->button != LendButtonBack) break;
+         if(lend->card_out) {
+             lend->ending = true;
+         } else if(lend->other || lend->unplugged) {

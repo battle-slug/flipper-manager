@@ -1,0 +1,12 @@
+U4: already named treated as left alone.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -75,7 +75,7 @@
+     if(fat->naming == Fat32Failed) {
+         return fat->reason == Fat32ReasonReadError ? TextNameFailed : TextNameWriteFailed;
+     }
+-    if(fat->naming != Fat32LeftAlone) return TextNone; // named, or named already
++    if(fat->naming == Fat32Named) return TextNone; // named, or named already
+     if(fat->reason == Fat32ReasonNoVolume) return TextNameNoVolume;
+     if(fat->reason == Fat32ReasonTwoLabels) return TextNameTwoLabels;
+     // The root directory's first cluster holds no end, or no free slot.

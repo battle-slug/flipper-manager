@@ -1,0 +1,11 @@
+U4b: a failed read-back is reported as a read error.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -255,7 +255,6 @@
+ // write on, the label's block may have changed.
+ static Fat32Reason failure(uint8_t step) {
+     if(step == StepWrite) return Fat32ReasonWriteError;
+-    if(step == StepReadBack) return Fat32ReasonReadBackError;
+     return Fat32ReasonReadError;
+ }
+ 

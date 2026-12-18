@@ -1,0 +1,11 @@
+U4: a takeover after an eject offers the card again.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -273,7 +273,6 @@
+ static void mac_lost(Lend* lend, LendActions* out) {
+     withdraw(lend, out);
+     lend->held = lend->warned = false;
+-    if(lend->ejected) lend->ending = true;
+ }
+ 
+ // lent_next asks for the next answer while lent, once none is outstanding:

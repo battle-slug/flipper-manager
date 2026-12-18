@@ -1,0 +1,11 @@
+U4b: the clean job names the card.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -137,7 +137,6 @@
+ // found starts on the volume: the clean-shutdown bit, or the scan of the
+ // root directory's first cluster.
+ static Fat32Action found(Fat32* fat) {
+-    if(fat->job == JobClean) return read_block(fat, StepFat, fat->fat);
+     fat->after_long = fat->end = fat->broken = fat->after_end = fat->free_slot = false;
+     fat->labels = 0;
+     fat->scanned = 0;

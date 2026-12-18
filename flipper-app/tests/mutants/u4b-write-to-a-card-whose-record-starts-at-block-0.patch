@@ -1,0 +1,12 @@
+U4b: write to a card whose record starts at block 0.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -159,7 +159,7 @@
+             fat->size = get_le32(record + 12); // SizeInLBA
+         }
+         // The partition must hold at least its first block, after block 0.
+-        if(used == 1 && fat->start > 0 && fat->size > 0 && (uint64_t)fat->start + fat->size <= fat->card_blocks) {
++        if(used == 1 && fat->size > 0 && (uint64_t)fat->start + fat->size <= fat->card_blocks) {
+             return read_block(fat, StepPartition, fat->start);
+         }
+     }

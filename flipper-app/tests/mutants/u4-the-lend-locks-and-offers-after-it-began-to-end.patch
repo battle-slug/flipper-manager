@@ -1,0 +1,12 @@
+U4: the lend locks and offers after it began to end.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -376,7 +376,7 @@
+         if(lend->wait != LendWaitSwitch) break; // not asked for
+         lend->wait = LendWaitNone;
+         // A failed switch is tried again after the next check.
+-        if(!event->ok || lend->ending) break;
++        if(!event->ok) break;
+         lend->other = false;
+         lock_and_offer(lend, out);
+         break;

@@ -1,0 +1,11 @@
+U4: "not ready" uses up a returned card's 2 s.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -339,7 +339,6 @@
+         if(lend->moved) break;
+         // "Not ready": the Flipper hasn't mounted the card yet (fact 5). The
+         // 2 s of step 2 start once it has, after the last of these.
+-        if(event->unmount == LendUnmountNotReady) lend->since = event->now;
+         if(event->unmount == LendUnmountDone) {
+             // It may be another card.
+             lend->blocks = event->blocks;

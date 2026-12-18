@@ -1,0 +1,12 @@
+U4: a single card error isn't shown.
+--- a/core/texts.c
++++ b/core/texts.c
+@@ -48,7 +48,7 @@
+     // snprintf is called as a function, not through the C library's checking
+     // macro: the sizes are given, and the macro's folded branches would count
+     // as untested.
+-    if(screen->errors > 0) {
++    if(screen->errors > 1) {
+         (snprintf)(errors, sizeof errors, "\nCard errors: %" PRIu32, screen->errors);
+     }
+     int length = (snprintf)(

@@ -1,0 +1,12 @@
+U4b: the read-back lands on the block written from.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -235,7 +235,7 @@
+ // back is the buffer's block that the label's block is read back into: the
+ // one after the block it was written from.
+ static uint32_t back(const Fat32* fat) {
+-    return (fat->kept + 1) % FAT32_BUFFER_BLOCKS;
++    return fat->kept;
+ }
+ 
+ // root scans the part of the root directory's first cluster in the buffer,

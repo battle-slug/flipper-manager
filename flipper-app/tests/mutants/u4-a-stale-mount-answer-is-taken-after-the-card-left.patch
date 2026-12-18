@@ -1,0 +1,12 @@
+U4: a stale mount answer is taken after the card left.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -455,7 +455,7 @@
+ // whether the Mac must check the card (Unchecked card).
+ static void mounting(Lend* lend, const LendEvent* event, LendActions* out) {
+     if(event->type != LendEventMount) return;
+-    if(lend->moved) {
++    if(false) {
+         stop(lend, TextDistrust);
+     } else if(!event->ok) {
+         stop(lend, TextMountFailed);

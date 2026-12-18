@@ -1,0 +1,12 @@
+U4: a short Back after an unplug gives back.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -420,7 +420,7 @@
+         if(event->button != LendButtonBack || lend->ejected) break;
+         if(lend->card_out) {
+             lend->ending = true;
+-        } else if(lend->other || lend->unplugged) {
++        } else if(lend->other) {
+             // After an unplug, only a held OK gives the card back, as the
+             // screen says (Back rule).
+         } else if(lend->held) {

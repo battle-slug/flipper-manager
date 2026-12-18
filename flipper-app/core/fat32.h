@@ -11,12 +11,14 @@
 #include <stdint.h>
 
 #define FAT32_BLOCK_SIZE 512
-// The caller's block buffer, which the module reads into.
+// The caller's block buffer, which the module reads into, and writes the
+// label's block from: it holds no block of its own.
 #define FAT32_BUFFER_BLOCKS 8
 #define FAT32_BUFFER_SIZE   (FAT32_BUFFER_BLOCKS * FAT32_BLOCK_SIZE)
 // A volume label is 11 bytes, padded with spaces.
 #define FAT32_LABEL_SIZE 11
-// The name that Finder shows (D8).
+// The name that Finder shows (D8), the one that the module writes. Another
+// choice must keep FAT's rules for a label, which a test checks.
 #define FAT32_NAME "Flipper_SD "
 
 // What the module asks the caller to do next.
@@ -45,13 +47,14 @@ typedef enum {
 typedef enum {
     Fat32ReasonNone, // named, or already named
     Fat32ReasonReadOnly, // the lend is read-only
-    Fat32ReasonBadName, // the name breaks FAT's rules for a label
     Fat32ReasonNoVolume, // no FAT32 volume found
     Fat32ReasonNoEnd, // the root directory's first cluster doesn't hold its end
     Fat32ReasonNoRoom, // no free slot in the root directory's first cluster
     Fat32ReasonTwoLabels, // the root directory's first cluster holds two labels
-    Fat32ReasonReadError, // a read failed
+    Fat32ReasonReadError, // a read before the write failed: nothing was written
+    // From here on the label's block was written, so it may have changed.
     Fat32ReasonWriteError, // the write failed
+    Fat32ReasonReadBackError, // the read-back of the written block failed
     Fat32ReasonMismatch, // the block read back differs from what was written
 } Fat32Reason;
 
@@ -73,7 +76,6 @@ typedef struct {
     uint8_t job; // naming, or reading the clean-shutdown bit
     uint8_t step; // what the last action was for
     uint8_t* buffer; // the caller's
-    char name[FAT32_LABEL_SIZE]; // the label to write
     uint32_t card_blocks; // the card's capacity
     uint32_t start; // the partition's first block, from the legacy MBR
     uint32_t size; // its blocks
@@ -91,19 +93,18 @@ typedef struct {
     uint32_t labels;
     uint32_t slot; // the block that holds the label, or else the free slot
     uint32_t offset; // the entry's offset in that block
-    uint8_t saved[FAT32_BLOCK_SIZE]; // that block, with the entry as written
+    // The buffer's block that holds that block: where the scan read it, or a
+    // copy in the buffer's last block when the first cluster is larger than
+    // the buffer, read in parts of the other blocks. The entry is written
+    // there, and the block read back into the next one.
+    uint32_t kept;
 } Fat32;
 
-// fat32_name starts the name step of a read-write lend and gives the first
-// action. card_blocks is the card's capacity, buffer the caller's block
-// buffer, and name the 11-byte label to write: FAT32_NAME. When read_only is
-// true it neither writes nor reads.
-Fat32Action fat32_name(
-    Fat32* fat,
-    uint32_t card_blocks,
-    uint8_t buffer[FAT32_BUFFER_SIZE],
-    const char name[FAT32_LABEL_SIZE],
-    bool read_only);
+// fat32_name starts the name step and gives the first action: it writes
+// FAT32_NAME. card_blocks is the card's capacity, and buffer the caller's
+// block buffer. Only a read-write lend asks for it (D8); when read_only is
+// true all the same, it neither reads nor writes, a second guard of that rule.
+Fat32Action fat32_name(Fat32* fat, uint32_t card_blocks, uint8_t buffer[FAT32_BUFFER_SIZE], bool read_only);
 
 // fat32_step takes whether the last read or write succeeded, and gives the
 // next action. Once a job has ended, it gives Fat32Done and changes nothing.
@@ -115,7 +116,3 @@ Fat32Action fat32_step(Fat32* fat, bool ok);
 // fat32_clean starts reading the clean-shutdown bit and gives the first
 // action. It never writes.
 Fat32Action fat32_clean(Fat32* fat, uint32_t card_blocks, uint8_t buffer[FAT32_BUFFER_SIZE]);
-
-// fat32_reason_text gives the reason as the screen shows it: one short line,
-// never the card's old label. A value that isn't a reason gives "".
-const char* fat32_reason_text(Fat32Reason reason);

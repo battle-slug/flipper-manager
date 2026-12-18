@@ -1,0 +1,11 @@
+U4: the card is mounted before the clean-shutdown bit is read.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -139,6 +139,7 @@
+         stop(lend, TextDistrust);
+     } else {
+         lend->state = LendStateBit;
++        act(out, LendActionMount);
+         bit_io(lend, fat32_clean(&lend->fat, lend->blocks, lend->buffer), out);
+     }
+ }
