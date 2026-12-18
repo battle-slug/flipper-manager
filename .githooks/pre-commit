@@ -1,3 +1,1 @@
-#!/bin/sh
-# Refuses private data, keys and untested code. See docs/development.md.
-exec go run ./cmd/gate pre-commit
+../internal/gate/hook.sh

@@ -3,7 +3,9 @@ package gate
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -11,29 +13,39 @@ import (
 type Run func(name string, args ...string) (string, error)
 
 // RunCommand runs a command on this Mac.
-func RunCommand(name string, args ...string) (string, error) { return command("", nil, name, args...) }
+func RunCommand(name string, args ...string) (string, error) {
+	return command("", nil, nil, name, args...)
+}
 
 // What to ask this Mac, and how to find the private part in its answer.
 var questions = []struct {
 	what     string
 	command  string
 	find     *regexp.Regexp
-	everyMac bool // no answer means that something is wrong
+	common   *regexp.Regexp // answers that many Macs give, if there are any
+	everyMac bool           // no answer means that something is wrong
 }{
-	{"your login name", "id -un", regexp.MustCompile(`(.+)`), true},
-	{"your full name", "id -F", regexp.MustCompile(`(.+)`), false},
-	{"this Mac's name", "scutil --get ComputerName", regexp.MustCompile(`(.+)`), true},
-	{"this Mac's name", "scutil --get LocalHostName", regexp.MustCompile(`(.+)`), true},
-	{"this Mac's serial number", "ioreg -rd1 -c IOPlatformExpertDevice", regexp.MustCompile(`"IOPlatformSerialNumber" = "([^"]+)"`), true},
-	{"this Mac's hardware ID", "ioreg -rd1 -c IOPlatformExpertDevice", regexp.MustCompile(`"IOPlatformUUID" = "([^"]+)"`), true},
-	{"a hardware address of this Mac", "ifconfig -a", regexp.MustCompile(`\bether (\S+)`), true},
+	{"your login name", "id -un", regexp.MustCompile(`(.+)`), nil, true},
+	{"your full name", "id -F", regexp.MustCompile(`(.+)`), nil, false},
+	{"this Mac's name", "scutil --get ComputerName", regexp.MustCompile(`(.+)`), productName, true},
+	{"this Mac's name", "scutil --get LocalHostName", regexp.MustCompile(`(.+)`), productName, true},
+	{"this Mac's serial number", "ioreg -rd1 -c IOPlatformExpertDevice", regexp.MustCompile(`"IOPlatformSerialNumber" = "([^"]+)"`), nil, true},
+	{"this Mac's hardware ID", "ioreg -rd1 -c IOPlatformExpertDevice", regexp.MustCompile(`"IOPlatformUUID" = "([^"]+)"`), nil, true},
+	{"a hardware address of this Mac", "ifconfig -a", regexp.MustCompile(`\bether (\S+)`), nil, true},
 	// Only addresses that can be reached from other computers. Version 4
 	// addresses are recognised by their form.
-	{"a network address of this Mac", "ifconfig -a", regexp.MustCompile(`\binet6 ((?:[23]|f[cd])\S+)`), false},
-	{"your Git signing key", gitSetting + "user.signingkey", regexp.MustCompile(`(.+)`), false},
+	{"a network address of this Mac", "ifconfig -a", regexp.MustCompile(`\binet6 ((?:[23]|f[cd])\S+)`), nil, false},
+	{"this Mac's time zone", "readlink /etc/localtime", regexp.MustCompile(`zoneinfo/(\w+/.+)`), nil, false},
+	{"this Mac's model or processor", "sysctl -n hw.model machdep.cpu.brand_string", regexp.MustCompile(`(.+)`), nil, true},
+	{"your Git signing key", gitSetting + "user.signingkey", regexp.MustCompile(`(.+)`), nil, false},
 	// Listing the folder does not open the port.
-	{"your Flipper's name", "ls /dev", regexp.MustCompile(`(?m)^cu\.usbmodemflip_(.+)\d$`), false},
+	{"your Flipper's name", "ls /dev", regexp.MustCompile(`(?m)^cu\.usbmodemflip_(.+)\d$`), nil, false},
+	{"a device of this Mac", "ls /dev", regexp.MustCompile(`(?m)^cu\.(.+)$`),
+		regexp.MustCompile(`^(?:Bluetooth-Incoming-Port|debug-console|wlan-debug|usbmodem(?:\d*|flip_.+))$`), false},
 }
+
+// productName is what Apple calls a Mac, perhaps with a number after it.
+var productName = regexp.MustCompile(`^(?i:Mac|MacBook|iMac|Pro|Air|mini|Studio|[^\pL])+$`)
 
 // The two spaces pass an empty default, so a missing setting is not an error.
 const gitSetting = "git config --global --default  --get "
@@ -52,7 +64,9 @@ func LocalTerms(run Run) ([]Term, error) {
 			return nil, fmt.Errorf("gate: %s did not give %s", q.command, q.what)
 		}
 		for _, a := range answers {
-			terms = append(terms, Term{q.what, a[1]})
+			if q.common == nil || !q.common.MatchString(a[1]) {
+				terms = append(terms, Term{q.what, a[1]})
+			}
 		}
 	}
 	name, err := ask(run, gitSetting+"user.name")
@@ -63,7 +77,18 @@ func LocalTerms(run Run) ([]Term, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(terms, gitTerms(strings.TrimSpace(name), strings.TrimSpace(email))...), nil
+	terms = append(terms, gitTerms(strings.TrimSpace(name), strings.TrimSpace(email))...)
+	return slices.DeleteFunc(terms, func(t Term) bool {
+		// One letter or a short number identifies nobody and is everywhere.
+		n := length(t.Text)
+		return n < 2 || n < 5 && !strings.ContainsFunc(t.Text, unicode.IsLetter)
+	}), nil
+}
+
+// length returns how many letters and digits a text has.
+func length(text string) int {
+	_, joined := split([]byte(text))
+	return utf8.RuneCountInString(joined)
 }
 
 func ask(run Run, command string) (string, error) {
@@ -93,13 +118,23 @@ func gitTerms(name, email string) []Term {
 	return terms
 }
 
-// OwnTerms reads the user's private list: one word or name per line.
-func OwnTerms(list string) []Term {
+// OwnTerms reads the user's private list: one word, name or number per line.
+func OwnTerms(list string) ([]Term, error) {
 	var terms []Term
+	number := 0
 	for line := range strings.Lines(list) {
-		if word := strings.TrimSpace(line); word != "" && !strings.HasPrefix(word, "#") {
-			terms = append(terms, Term{"a word from your private list", word})
+		number++
+		word := strings.TrimSpace(line)
+		if word == "" || strings.HasPrefix(word, "#") {
+			continue
 		}
+		if length(word) < 2 {
+			return nil, fmt.Errorf("gate: line %d of your private word list is too short. Write at least two letters or digits", number)
+		}
+		if strings.Contains(word, "#") { // the whole line would be one term, which never turns up
+			return nil, fmt.Errorf("gate: line %d of your private word list has a remark. Write it on a line of its own, after #", number)
+		}
+		terms = append(terms, Term{"a word from your private list", word})
 	}
-	return terms
+	return terms, nil
 }

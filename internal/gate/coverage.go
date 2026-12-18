@@ -18,7 +18,7 @@ const minCoverage = 98
 func lowCoverage(profile string) ([]string, error) {
 	// The same block appears once for every test program that contains it.
 	statements, ran := map[string]int{}, map[string]bool{}
-	for line := range strings.Lines(strings.TrimPrefix(profile, "mode: atomic\n")) {
+	for line := range strings.Lines(strings.ReplaceAll(profile, "mode: atomic\n", "")) {
 		fields := strings.Fields(line)
 		if len(fields) != 3 || !strings.Contains(fields[0], ":") {
 			return nil, fmt.Errorf("gate: cannot read coverage line %q", line)
