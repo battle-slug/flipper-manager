@@ -1,0 +1,12 @@
+U2: clear the stalls on the Bulk-Only Mass Storage Reset itself (BOT 3.1, 5.3.4).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -364,7 +364,7 @@
+     case BotEventReset:
+         // The Bulk-Only Mass Storage Reset readies the device for the next
+         // CBW (3.1), but stalls stay until their Clear Feature HALT.
+-        if(bot->stage == StageRecovery) {
++        if(false) {
+             bot->reset_seen = true;
+         } else if(bot->stage != StageUnconfigured) {
+             ask_cbw(bot, &out);

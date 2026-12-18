@@ -1,0 +1,11 @@
+U3: a removal by the lend doesn't stop the READ or WRITE under way.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -286,7 +286,6 @@
+ // table and U4).
+ static BotStep blocks(Scsi* scsi, uint8_t phase, BotStepKind kind) {
+     if(scsi->left == 0) return done(BotStatusPassed, scsi->processed);
+-    if(scsi->removed) return stop(scsi, NotPresent);
+     scsi->chunk = min32(scsi->left, scsi->buffer_size / BOT_BLOCK_SIZE);
+     scsi->phase = phase;
+     return (BotStep){

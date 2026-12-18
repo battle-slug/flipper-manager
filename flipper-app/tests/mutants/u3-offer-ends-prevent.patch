@@ -1,0 +1,11 @@
+U3: a card offered again ends the prevention of its removal (SPC-3: only ALLOW or a reset does).
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -481,6 +481,7 @@
+     }
+     scsi->attention = scsi->offered;
+     scsi->offered = scsi->present = true;
++    scsi->prevented = false;
+     scsi->blocks = blocks;
+     scsi->read_only = read_only;
+ }

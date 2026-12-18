@@ -1,0 +1,12 @@
+U3: the sense data's VALID bit is never set.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -216,7 +216,7 @@
+ 
+ static void put_sense(uint8_t* data, ScsiSense sense) {
+     memset(data, 0, SCSI_SENSE_SIZE);
+-    data[0] = (sense.valid ? 0x80 : 0) | 0x70; // VALID; current error, fixed format
++    data[0] = 0x70; // VALID; current error, fixed format
+     data[2] = sense.key;
+     put_be32(data + 3, sense.information);
+     data[7] = SCSI_SENSE_SIZE - 8; // ADDITIONAL SENSE LENGTH

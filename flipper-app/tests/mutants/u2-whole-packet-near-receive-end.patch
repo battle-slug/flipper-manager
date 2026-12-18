@@ -1,0 +1,12 @@
+U2: ask a whole packet near a Receive's end (BOT 6.7: the host's data only).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -184,7 +184,7 @@
+ 
+ // receive_packet asks for the next packet of a Receive.
+ static void receive_packet(Bot* bot, Out* out) {
+-    bot->asked = min32(PACKET, bot->step - bot->offset);
++    bot->asked = PACKET;
+     act(out, (BotAction){.kind = BotActionReceive, .data = bot->buffer + bot->offset, .size = bot->asked});
+ }
+ 

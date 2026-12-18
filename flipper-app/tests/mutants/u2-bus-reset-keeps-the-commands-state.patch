@@ -1,0 +1,11 @@
+U2: a bus reset doesn't reset the command layer (the prevention of removal ends).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -352,7 +352,6 @@
+         ask_cbw(bot, &out);
+         break;
+     case BotEventBusReset:
+-        bot->commands.reset(bot->commands.context);
+         bot->stage = StageUnconfigured;
+         break;
+     case BotEventReceived:

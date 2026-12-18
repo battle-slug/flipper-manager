@@ -1,0 +1,12 @@
+U1: skip the CBW's signature check (BOT 6.2.1).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -29,7 +29,7 @@
+ }
+ 
+ BotCbwCheck bot_cbw_parse(BotCbw* cbw, const uint8_t* bytes, size_t size) {
+-    if(size != BOT_CBW_SIZE || get_le32(bytes) != CBW_SIGNATURE) return BotCbwInvalid;
++    if(size != BOT_CBW_SIZE) return BotCbwInvalid;
+     *cbw = (BotCbw){.tag = get_le32(bytes + 4), .length = get_le32(bytes + 8)};
+     uint8_t flags = bytes[12], lun = bytes[13], cb_length = bytes[14];
+     if(cbw->length > 0) cbw->data = (flags & 0x80) ? BotDataIn : BotDataOut;

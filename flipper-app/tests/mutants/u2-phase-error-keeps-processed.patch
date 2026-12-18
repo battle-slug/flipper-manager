@@ -1,0 +1,11 @@
+U2: a phase error keeps the last command's processed bytes in its residue (BOT 6.7).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -281,7 +281,6 @@
+     if(phase_error(&bot->cbw, bot->plan)) {
+         commands->phase_error(commands->context, bot->cbw.cb, bot->cbw.cb_length);
+         bot->status = BotStatusPhaseError;
+-        bot->processed = 0;
+         finish(bot, out);
+         return;
+     }

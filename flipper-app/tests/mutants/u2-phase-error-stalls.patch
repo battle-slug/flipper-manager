@@ -1,0 +1,12 @@
+U2: a phase error stalls instead of sending its CSW (BOT 6.7: status 02h).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -282,7 +282,7 @@
+         commands->phase_error(commands->context, bot->cbw.cb, bot->cbw.cb_length);
+         bot->status = BotStatusPhaseError;
+         bot->processed = 0;
+-        finish(bot, out);
++        stall(bot, out);
+         return;
+     }
+     apply(bot, out, commands->start(commands->context, bot->cbw.cb, bot->cbw.cb_length));

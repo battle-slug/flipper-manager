@@ -1,0 +1,12 @@
+U3: a bus reset or a new configuration keeps the prevention of removal.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -452,7 +452,7 @@
+ // outside D1's list, as RemovalPrevented).
+ static void reset(void* context) {
+     Scsi* scsi = context;
+-    scsi->prevented = false;
++    (void)scsi;
+ }
+ 
+ void scsi_init(Scsi* scsi, uint8_t* buffer, uint32_t size) {

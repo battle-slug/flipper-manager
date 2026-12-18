@@ -1,0 +1,11 @@
+U2: an invalid CBW stalls only Bulk-In (BOT 6.6.1: both).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -99,7 +99,6 @@
+     bot->halt_in = bot->halt_out = true;
+     bot->reset_seen = false;
+     act(out, (BotAction){.kind = BotActionStallIn});
+-    act(out, (BotAction){.kind = BotActionStallOut});
+ }
+ 
+ // clear_halt follows a Clear Feature HALT on one endpoint. Before the reset,

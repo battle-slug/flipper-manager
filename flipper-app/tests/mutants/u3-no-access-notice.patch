@@ -1,0 +1,11 @@
+U3: no access notice for the lend.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -354,7 +354,6 @@
+         scsi->lba = decision.lba;
+         scsi->left = decision.count;
+         scsi->processed = 0;
+-        if(decision.count) scsi->notices |= ScsiNoticeAccess;
+         return op == OpRead10 ? blocks(scsi, PhaseRead, BotStepRead) :
+                                 blocks(scsi, PhaseReceive, BotStepReceive);
+     case OpRequestSense:

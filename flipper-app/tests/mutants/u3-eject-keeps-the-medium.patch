@@ -1,0 +1,11 @@
+U3: an eject leaves the medium for the host (SBC-3: NOT READY after it).
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -370,7 +370,6 @@
+         return done(BotStatusPassed, 0);
+     case OpStartStopUnit:
+         if(unload(cdb)) {
+-            scsi->present = false;
+             scsi->notices |= ScsiNoticeEject;
+         }
+         return done(BotStatusPassed, 0);

@@ -1,0 +1,12 @@
+U3: a command cut off by a reset is logged with the result its start decided.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -235,7 +235,7 @@
+     scsi->logging = NULL;
+     if(scsi->log_size == 0) return;
+     ScsiLogEntry* entry = &scsi->log[scsi->log_next];
+-    *entry = (ScsiLogEntry){.op = cdb[0], .flags = cdb[1], .status = SCSI_LOG_CUT};
++    *entry = (ScsiLogEntry){.op = cdb[0], .flags = cdb[1], .status = BotStatusPassed};
+     switch(cdb[0] >> 5) {
+     case 0: // 6-byte
+         entry->lba = get_be16(cdb + 2);

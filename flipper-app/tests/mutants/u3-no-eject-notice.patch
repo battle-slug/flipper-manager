@@ -1,0 +1,11 @@
+U3: an eject doesn't reach the lend.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -371,7 +371,6 @@
+     case OpStartStopUnit:
+         if(unload(cdb)) {
+             scsi->present = false;
+-            scsi->notices |= ScsiNoticeEject;
+         }
+         return done(BotStatusPassed, 0);
+     default: // TEST UNIT READY, SYNCHRONIZE CACHE (10), VERIFY (10)

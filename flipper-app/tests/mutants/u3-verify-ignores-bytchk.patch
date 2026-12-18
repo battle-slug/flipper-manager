@@ -1,0 +1,12 @@
+U3: VERIFY (10) ignores BYTCHK.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -162,7 +162,7 @@
+         // with the Mac's data that the app doesn't make (01b, 11b) or is
+         // reserved (10b).
+         if(!scsi->present) return refuse(NotPresent);
+-        return cdb[1] & 0x06 ? refuse(InvalidField) : (Decision){0};
++        return (Decision){0};
+     case OpInquiry:
+         // Standard data only: no vital product data (EVPD), no command
+         // support data (CMDDT, obsolete), no page code without EVPD.

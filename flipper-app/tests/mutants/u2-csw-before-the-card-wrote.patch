@@ -1,0 +1,16 @@
+U2: go on before the card wrote the blocks (durability, D4).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -238,8 +238,11 @@
+         bot->offset = 0;
+         receive_packet(bot, out);
+         break;
+-    case BotStepRead:
+     case BotStepWrite:
++        act(out, (BotAction){.kind = BotActionWrite, .data = bot->buffer, .id = bot->id, .lba = step.lba, .count = step.count});
++        apply(bot, out, bot->commands.next(bot->commands.context, BotCardOk));
++        break;
++    case BotStepRead:
+         bot->stage = StageCard;
+         act(out, (BotAction){
+             .kind = step.kind == BotStepRead ? BotActionRead : BotActionWrite,

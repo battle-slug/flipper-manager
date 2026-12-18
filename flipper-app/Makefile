@@ -54,15 +54,19 @@ CORE = $(wildcard core/*.c)
 TESTS = $(wildcard tests/*_test.c) tests/run.c
 # The card images that the FAT32 module's tests build.
 TESTS += tests/fat_image.c
+# The USB recorder, a test double of the glue and the host.
+TESTS += tests/usb_recorder.c
+# The memory card, a test double of the SD card with failing blocks and removal.
+TESTS += tests/mem_card.c
 
 # The app is built against the SDK of firmware 1.5.1 for the f7, API 88.2.
 UFBT = ufbt
 API = 88.2
 SDK = https://update.flipperzero.one/builds/firmware/1.5.1/flipper-z-f7-sdk-1.5.1.zip
 
-.PHONY: check test sanitizers coverage fap clean
+.PHONY: check test sanitizers coverage arm mutants fap clean
 
-check: test coverage
+check: test coverage arm mutants
 
 # Builds the harness's self-test, a runner without tests, and the tests, each
 # with both sanitizers, and runs them.
@@ -116,6 +120,42 @@ coverage:
 	@"$(LLVM_COV)" report -instr-profile=build/coverage/tests.profdata build/coverage/tests > build/coverage/report.txt
 	@"$(LLVM_COV)" show -instr-profile=build/coverage/tests.profdata build/coverage/tests -ignore-filename-regex='^tests/' -show-branches=count > build/coverage/core.txt
 	@awk -f tests/coverage.awk build/coverage/report.txt
+
+# The 32-bit check: the core compiled for the Flipper's Cortex-M4 with
+# Apple clang, syntax only, so that a change that breaks the 32-bit build
+# fails here, even without ufbt. A freestanding build has no string.h, so
+# tests/arm/ holds a stand-in. The check first proves that it refuses a
+# sample that only a 32-bit build sees narrowing.
+ARM = $(CC) --target=thumbv7em-none-eabi -ffreestanding -fsyntax-only $(CFLAGS) -Wconversion -Wsign-conversion -isystem tests/arm
+
+arm:
+	@! $(ARM) tests/arm_sample.c 2> /dev/null || { echo "arm: the 32-bit check passed tests/arm_sample.c, which narrows a 64-bit value to a 32-bit size_t"; exit 1; }
+	@$(ARM) $(CORE)
+
+# The mutation check: deliberate mistakes, one patch each in tests/mutants/,
+# planted one at a time by tests/mutant.sh in a copy of the core and the
+# tests under build/mutants/, built without sanitizers and run, four at a
+# time. A mistake counts as caught only if it builds and a test then fails.
+# One that survives fails the check, and so do a patch that no longer
+# applies and a mistake that stops the build: rewrite that patch. The check
+# first proves that it tells these apart, on the sample app and mistakes in
+# tests/mutant_samples/.
+MUTANTS = $(wildcard tests/mutants/*.patch)
+plant = OUT="$(1)" CC="$(CC)" CFLAGS="$(filter-out -g,$(CFLAGS))" CORE="$(2)" TESTS="$(3)" SECONDS_MAX=$(SECONDS_MAX) xargs -n 1 -P 4 sh
+
+mutants:
+	@mkdir -p build/mutants/samples
+	@cd tests/mutant_samples && printf '%s\n' *.patch | \
+		$(call plant,$(CURDIR)/build/mutants/samples,core/sample.c,tests/sample_test.c) ../mutant.sh | sort > $(CURDIR)/build/mutants/samples.txt
+	@diff -u tests/mutant_samples.out build/mutants/samples.txt
+	@[ -n "$(MUTANTS)" ] || { echo "mutants: tests/mutants/ has no patch"; exit 1; }
+	@printf '%s\n' $(MUTANTS) | $(call plant,build/mutants,$(CORE),$(TESTS)) tests/mutant.sh | sort > build/mutants/results.txt
+	@bad=0; for patch in $(MUTANTS); do name=$$(basename $$patch .patch); \
+		line=$$(grep "^$$name: " build/mutants/results.txt); \
+		[ "$$line" = "$$name: caught" ] || { echo "mutants: $${line:-$$name: no result}"; bad=$$((bad + 1)); }; \
+	done; \
+	[ $$bad = 0 ] || { echo "mutants: $$bad of $(words $(MUTANTS)) mistakes fail the check; build/mutants/NAME/ has the copy, its build and its run"; exit 1; }; \
+	echo "mutants: all $(words $(MUTANTS)) mistakes caught"
 
 # Builds the app into build/fap/dist. ufbt writes next to the app it builds, so
 # it builds a copy. It neither installs nor starts the app.

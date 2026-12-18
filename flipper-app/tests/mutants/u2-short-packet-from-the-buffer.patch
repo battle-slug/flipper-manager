@@ -1,0 +1,13 @@
+U2: a reply's short last packet comes from the block buffer, not zeros (BOT 6.7.2).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -174,9 +174,6 @@
+     uint8_t* data = bot->buffer + bot->offset;
+     bot->asked = PACKET;
+     if(left < PACKET) {
+-        memcpy(bot->packet, data, left);
+-        memset(bot->packet + left, 0, PACKET - left);
+-        data = bot->packet;
+         bot->asked = min32(PACKET, bot->cbw.length - bot->done);
+     }
+     act(out, (BotAction){.kind = BotActionSend, .data = data, .size = bot->asked});

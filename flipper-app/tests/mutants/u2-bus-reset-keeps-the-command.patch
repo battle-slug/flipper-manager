@@ -1,0 +1,11 @@
+U2: a bus reset leaves the command under way (USB 2.0 9.1.1, the Default state).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -353,7 +353,6 @@
+         break;
+     case BotEventBusReset:
+         bot->commands.reset(bot->commands.context);
+-        bot->stage = StageUnconfigured;
+         break;
+     case BotEventReceived:
+         received(bot, &out, event.size);

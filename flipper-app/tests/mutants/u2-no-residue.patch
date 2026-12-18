@@ -1,0 +1,12 @@
+U2: report no residue when the device moves less than the host asked for (BOT 6.7).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -125,7 +125,7 @@
+ // length minus the bytes processed (5.2).
+ static void send_csw(Bot* bot, Out* out) {
+     bot->stage = StageStatus;
+-    uint32_t residue = bot->cbw.length - bot->processed;
++    uint32_t residue = 0;
+     (void)bot_csw_build(bot->csw, bot->cbw.tag, residue, bot->status);
+     act(out, (BotAction){.kind = BotActionSend, .data = bot->csw, .size = BOT_CSW_SIZE});
+ }

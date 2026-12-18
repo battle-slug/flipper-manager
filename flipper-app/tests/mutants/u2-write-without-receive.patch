@@ -1,0 +1,12 @@
+U2: let a Write come without a Receive before it (BOT 6.6.2).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -203,7 +203,7 @@
+     case BotStepWrite:
+         // Right after a Receive, and exactly the blocks it brought: only the
+         // host's data for those blocks reaches the card.
+-        return bot->stage == StageReceive && (uint64_t)step.count * BOT_BLOCK_SIZE == bot->step;
++        return (uint64_t)step.count * BOT_BLOCK_SIZE == bot->step;
+     case BotStepDone:
+         return (step.status == BotStatusPassed || step.status == BotStatusFailed) &&
+                step.processed <= bot->moved;

@@ -1,0 +1,12 @@
+U2: Data-Out that looks like a CBW is read as one while dropped (BOT 6.2.1).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -322,7 +322,7 @@
+         internal_error(bot, out);
+         return;
+     }
+-    if(bot->stage == StageCommand) {
++    if(bot->stage == StageCommand || (bot->stage == StageDrop && size == BOT_CBW_SIZE && bot->packet[0] == 0x55 && bot->packet[3] == 0x43)) {
+         command(bot, out, size);
+         return;
+     }

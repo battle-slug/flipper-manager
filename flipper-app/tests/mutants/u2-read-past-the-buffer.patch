@@ -1,0 +1,12 @@
+U2: let a Read hold one block more than the buffer (BOT 6.6.2).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -199,7 +199,7 @@
+         return bot->plan.data == BotDataOut && step.size > 0 && step.size <= left &&
+                step.size <= bot->buffer_size && step.size % PACKET == 0;
+     case BotStepRead:
+-        return bot->plan.data == BotDataIn && step.count > 0 && step.count <= bot->buffer_size / BOT_BLOCK_SIZE;
++        return bot->plan.data == BotDataIn && step.count > 0 && step.count <= bot->buffer_size / BOT_BLOCK_SIZE + 1;
+     case BotStepWrite:
+         // Right after a Receive, and exactly the blocks it brought: only the
+         // host's data for those blocks reaches the card.

@@ -1,0 +1,12 @@
+U3: a card call larger than the buffer.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -287,7 +287,7 @@
+ static BotStep blocks(Scsi* scsi, uint8_t phase, BotStepKind kind) {
+     if(scsi->left == 0) return done(BotStatusPassed, scsi->processed);
+     if(scsi->removed) return stop(scsi, NotPresent);
+-    scsi->chunk = min32(scsi->left, scsi->buffer_size / BOT_BLOCK_SIZE);
++    scsi->chunk = min32(scsi->left, scsi->buffer_size / BOT_BLOCK_SIZE + 1);
+     scsi->phase = phase;
+     return (BotStep){
+         .kind = kind, .size = scsi->chunk * BOT_BLOCK_SIZE, .lba = scsi->lba, .count = scsi->chunk};

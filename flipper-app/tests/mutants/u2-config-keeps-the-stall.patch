@@ -1,0 +1,12 @@
+U2: a new configuration doesn't end the stall (USB 2.0 9.4.5).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -349,7 +349,7 @@
+     switch(event.kind) {
+     case BotEventConfigured:
+         bot->commands.reset(bot->commands.context);
+-        ask_cbw(bot, &out);
++        if(bot->stage != StageRecovery) ask_cbw(bot, &out);
+         break;
+     case BotEventBusReset:
+         bot->commands.reset(bot->commands.context);

@@ -1,0 +1,12 @@
+U2: let a card result from before a reset answer the next command.
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -371,7 +371,7 @@
+         }
+         break;
+     case BotEventCard:
+-        if(bot->stage == StageCard && event.id == bot->id) next(bot, &out, event.card);
++        if(bot->stage == StageCard) next(bot, &out, event.card);
+         break;
+     case BotEventInternalError:
+         internal_error(bot, &out);

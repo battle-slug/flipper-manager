@@ -1,0 +1,12 @@
+U2: cut a Send's last packet at its data instead of the host's length.
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -177,7 +177,7 @@
+         memcpy(bot->packet, data, left);
+         memset(bot->packet + left, 0, PACKET - left);
+         data = bot->packet;
+-        bot->asked = min32(PACKET, bot->cbw.length - bot->done);
++        bot->asked = left;
+     }
+     act(out, (BotAction){.kind = BotActionSend, .data = data, .size = bot->asked});
+ }

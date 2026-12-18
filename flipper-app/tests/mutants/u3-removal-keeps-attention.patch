@@ -1,0 +1,12 @@
+U3: a removal keeps a waiting unit attention.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -464,7 +464,7 @@
+ }
+ 
+ void scsi_remove(Scsi* scsi) {
+-    scsi->present = scsi->attention = false;
++    scsi->present = false;
+     scsi->removed = true;
+ }
+ 

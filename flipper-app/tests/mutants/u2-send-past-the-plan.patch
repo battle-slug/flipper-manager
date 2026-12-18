@@ -1,0 +1,12 @@
+U2: let a Send pass the plan by a packet (BOT 6.6.2).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -193,7 +193,7 @@
+     uint32_t left = bot->plan.length - bot->moved;
+     switch(step.kind) {
+     case BotStepSend:
+-        return bot->plan.data == BotDataIn && step.size > 0 && step.size <= left &&
++        return bot->plan.data == BotDataIn && step.size > 0 && step.size <= left + PACKET &&
+                step.size <= bot->buffer_size && (step.size % PACKET == 0 || step.size == left);
+     case BotStepReceive:
+         return bot->plan.data == BotDataOut && step.size > 0 && step.size <= left &&

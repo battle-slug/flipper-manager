@@ -1,0 +1,12 @@
+U3: the lend hears Allow for PREVENT and Prevent for ALLOW.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -366,7 +366,7 @@
+         // Bit 0 of the PREVENT field: 01b prevents, as does 11b, which SPC-3
+         // defined as preventing too; 00b and 10b allow.
+         scsi->prevented = cdb[4] & 0x01;
+-        scsi->notices |= scsi->prevented ? ScsiNoticePrevent : ScsiNoticeAllow;
++        scsi->notices |= scsi->prevented ? ScsiNoticeAllow : ScsiNoticePrevent;
+         return done(BotStatusPassed, 0);
+     case OpStartStopUnit:
+         if(unload(cdb)) {

@@ -1,0 +1,11 @@
+U3: a removal by the lend lets a WRITE write the blocks it received.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -390,7 +390,6 @@
+         moved(scsi);
+         return blocks(scsi, PhaseRead, BotStepRead);
+     case PhaseReceive:
+-        if(scsi->removed) return stop(scsi, NotPresent); // as in blocks()
+         scsi->phase = PhaseWrite;
+         return (BotStep){.kind = BotStepWrite, .lba = scsi->lba, .count = scsi->chunk};
+     case PhaseWrite:

@@ -1,0 +1,11 @@
+U3: any service action of 9Eh reads the capacity (Seagate 3.24).
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -178,7 +178,6 @@
+     case OpReadCapacity10:
+         return capacity(scsi, get_be32(cdb + 2), cdb[8] & 0x01, READ_CAPACITY_10_SIZE);
+     case OpServiceActionIn16:
+-        if((cdb[1] & 0x1f) != READ_CAPACITY_16) return refuse(InvalidField);
+         return capacity(
+             scsi,
+             get_be32(cdb + 2) || get_be32(cdb + 6),

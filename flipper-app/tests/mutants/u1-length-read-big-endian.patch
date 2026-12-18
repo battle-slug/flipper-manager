@@ -1,0 +1,12 @@
+U1: read dCBWDataTransferLength big-endian (BOT 6.2.1: little-endian).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -30,7 +30,7 @@
+ 
+ BotCbwCheck bot_cbw_parse(BotCbw* cbw, const uint8_t* bytes, size_t size) {
+     if(size != BOT_CBW_SIZE || get_le32(bytes) != CBW_SIGNATURE) return BotCbwInvalid;
+-    *cbw = (BotCbw){.tag = get_le32(bytes + 4), .length = get_le32(bytes + 8)};
++    *cbw = (BotCbw){.tag = get_le32(bytes + 4), .length = (uint32_t)bytes[8] << 24 | (uint32_t)bytes[9] << 16 | (uint32_t)bytes[10] << 8 | bytes[11]};
+     uint8_t flags = bytes[12], lun = bytes[13], cb_length = bytes[14];
+     if(cbw->length > 0) cbw->data = (flags & 0x80) ? BotDataIn : BotDataOut;
+     // Bits 5 to 0 of the flags and the high bits of the LUN and the CB length

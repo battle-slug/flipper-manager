@@ -1,0 +1,12 @@
+U3: the log counts past its size.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -252,7 +252,7 @@
+     }
+     scsi->logging = entry;
+     scsi->log_next = scsi->log_next + 1 == scsi->log_size ? 0 : scsi->log_next + 1;
+-    if(scsi->log_count < scsi->log_size) scsi->log_count++;
++    scsi->log_count++;
+ }
+ 
+ // What next() follows.

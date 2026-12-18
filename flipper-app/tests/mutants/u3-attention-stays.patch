@@ -1,0 +1,11 @@
+U3: a unit attention stays after it was reported (SPC-4).
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -322,7 +322,6 @@
+     uint8_t op = cdb[0];
+     if(op != OpRequestSense) scsi->sense = NoSense;
+     if(decision.refuse.key) {
+-        if(decision.refuse.key == KeyUnitAttention) scsi->attention = false;
+         scsi->sense = decision.refuse;
+         return done(BotStatusFailed, 0);
+     }

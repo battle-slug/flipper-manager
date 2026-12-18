@@ -1,0 +1,12 @@
+U3: a write's card error reported as a read error.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -395,7 +395,7 @@
+         return (BotStep){.kind = BotStepWrite, .lba = scsi->lba, .count = scsi->chunk};
+     case PhaseWrite:
+         // The CSW waits for this: durability, decision D4.
+-        if(card != BotCardOk) return failed(scsi, card, WRITE_ERROR);
++        if(card != BotCardOk) return failed(scsi, card, READ_ERROR);
+         moved(scsi);
+         return blocks(scsi, PhaseReceive, BotStepReceive);
+     default: // PhaseReply

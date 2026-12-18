@@ -1,0 +1,12 @@
+U2: bMaxPacketSize0 64 on the Flipper's 8-byte control endpoint (USB 2.0 9.6.1).
+--- a/core/descriptors.c
++++ b/core/descriptors.c
+@@ -12,7 +12,7 @@
+     0x00, // the class, subclass and protocol are the interface's
+     0x00,
+     0x00,
+-    8, // the control endpoint's size: firmware 1.5.1 sets up 8 bytes
++    64, // the control endpoint's size: firmware 1.5.1 sets up 8 bytes
+     LE16(DESCRIPTORS_VENDOR_ID),
+     LE16(DESCRIPTORS_PRODUCT_ID),
+     LE16(0x0010), // release 0.1.0, as the INQUIRY revision "0.1"

@@ -1,0 +1,10 @@
+A sample for the check itself: a patch whose lines aren't in the file.
+--- a/core/sample.c
++++ b/core/sample.c
+@@ -4,5 +4,5 @@
+ int sample(void);
+ 
+ int sample(void) {
+-    return 0;
++    return 0; // changed
+ }

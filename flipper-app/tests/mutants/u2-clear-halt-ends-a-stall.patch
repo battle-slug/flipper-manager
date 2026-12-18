@@ -1,0 +1,12 @@
+U2: end a stall with Clear HALT alone, without the reset recovery (BOT 5.3.4).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -106,7 +106,7 @@
+ // the endpoint stays halted. After it, the recovery ends once both are clear.
+ static void clear_halt(Bot* bot, Out* out, bool* halt, BotActionKind again) {
+     if(bot->stage != StageRecovery) return;
+-    if(!bot->reset_seen) {
++    if(false) {
+         act(out, (BotAction){.kind = again});
+         return;
+     }

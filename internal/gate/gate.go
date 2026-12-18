@@ -395,7 +395,7 @@ func without(prefix string) []string {
 
 // limits says how long a program may take, so that one that hangs does not block
 // a commit for ever.
-var limits = map[string]time.Duration{"go": 5 * time.Minute, "node": 5 * time.Minute, "others": time.Minute}
+var limits = map[string]time.Duration{"go": 5 * time.Minute, "node": 5 * time.Minute, "make": 5 * time.Minute, "others": time.Minute}
 
 // command runs a program in dir and returns what it printed. An error holds
 // only what the program said about the problem.

@@ -1,0 +1,10 @@
+A sample for the check itself: a mistake that stops the build.
+--- a/core/sample.c
++++ b/core/sample.c
+@@ -4,5 +4,6 @@
+ int sample(void);
+ 
+ int sample(void) {
++#error a mistake that stops the build
+     return 1;
+ }

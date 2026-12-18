@@ -1,0 +1,12 @@
+U3: an LBA equal to the size passes with length 0 (SBC-3).
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -108,7 +108,7 @@
+     if(cdb[1] & 0xe0) return refuse(InvalidField);
+     if(!scsi->present) return refuse(NotPresent);
+     uint32_t lba = get_be32(cdb + 2), count = get_be16(cdb + 7);
+-    if(lba >= scsi->blocks || (uint64_t)lba + count > scsi->blocks) return refuse(OutOfRange);
++    if(lba > scsi->blocks || (uint64_t)lba + count > scsi->blocks) return refuse(OutOfRange);
+     return (Decision){.plan = {data, count * BOT_BLOCK_SIZE}, .lba = lba, .count = count};
+ }
+ 

@@ -1,0 +1,12 @@
+U3: a phase error is logged as failed, not as a phase error.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -434,7 +434,7 @@
+     uint8_t cdb[BOT_CB_SIZE];
+     read_cdb(cdb, cb, cb_length);
+     log_command(scsi, cdb);
+-    if(scsi->logging) scsi->logging->status = BotStatusPhaseError;
++    if(scsi->logging) scsi->logging->status = BotStatusFailed;
+     scsi->logging = NULL;
+ }
+ 

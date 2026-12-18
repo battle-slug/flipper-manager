@@ -1,0 +1,12 @@
+U2: answer Get Max LUN with 1 (BOT 3.2).
+--- a/core/bot.h
++++ b/core/bot.h
+@@ -58,7 +58,7 @@
+ // bytes of a setup packet (USB 2.0 9.3).
+ #define BOT_SETUP_SIZE 8
+ // The answer to Get Max LUN: one logical unit, number 0 (3.2).
+-#define BOT_MAX_LUN 0
++#define BOT_MAX_LUN 1
+ 
+ typedef enum {
+     // Not a request of this class and interface, or a field that doesn't fit:

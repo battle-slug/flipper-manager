@@ -1,0 +1,12 @@
+U3: the sense's INFORMATION names the block after the failed one.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -305,7 +305,7 @@
+ // first block. The bytes moved before that call count as processed.
+ static BotStep failed(Scsi* scsi, BotCard card, uint8_t asc) {
+     if(card != BotCardRemoved) {
+-        return stop(scsi, (ScsiSense){.key = MEDIUM_ERROR, .asc = asc, .valid = true, .information = scsi->lba});
++        return stop(scsi, (ScsiSense){.key = MEDIUM_ERROR, .asc = asc, .valid = true, .information = scsi->lba + 1});
+     }
+     scsi->present = false;
+     scsi->notices |= ScsiNoticeGone;

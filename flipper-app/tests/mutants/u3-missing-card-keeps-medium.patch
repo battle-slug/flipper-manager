@@ -1,0 +1,11 @@
+U3: a card call that finds no card leaves the medium in place.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -307,7 +307,6 @@
+     if(card != BotCardRemoved) {
+         return stop(scsi, (ScsiSense){.key = MEDIUM_ERROR, .asc = asc, .valid = true, .information = scsi->lba});
+     }
+-    scsi->present = false;
+     scsi->notices |= ScsiNoticeGone;
+     return stop(scsi, NotPresent);
+ }

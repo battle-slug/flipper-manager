@@ -1,0 +1,11 @@
+U3: an internal error leaves the medium in place.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -442,7 +442,6 @@
+ // reports the medium gone.
+ static void fault(void* context) {
+     Scsi* scsi = context;
+-    scsi->present = false;
+     scsi->notices |= ScsiNoticeGone;
+ }
+ 

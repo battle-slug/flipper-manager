@@ -1,0 +1,12 @@
+U3: no unit attention when a card is offered again.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -479,7 +479,7 @@
+         scsi_remove(scsi);
+         return;
+     }
+-    scsi->attention = scsi->offered;
++    scsi->attention = false;
+     scsi->offered = scsi->present = true;
+     scsi->blocks = blocks;
+     scsi->read_only = read_only;

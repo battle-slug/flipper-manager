@@ -1,0 +1,12 @@
+U3: let MODE SENSE fail on a unit attention.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -130,7 +130,7 @@
+ // INQUIRY (Seagate 3.6.1), REQUEST SENSE, which reports it as its data
+ // (3.37), and MODE SENSE, which the plan never lets fail.
+ static bool quiet(uint8_t op) {
+-    return op == OpInquiry || op == OpRequestSense || op == OpModeSense6 || op == OpModeSense10;
++    return op == OpInquiry || op == OpRequestSense;
+ }
+ 
+ // read_cdb copies a command block, with zero bytes past its length as in the

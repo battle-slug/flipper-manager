@@ -1,0 +1,10 @@
+A sample for the check itself: a mistake that the tests pass with.
+--- a/core/sample.c
++++ b/core/sample.c
+@@ -1,5 +1,5 @@
+ // The app of the self-test of make mutants, which plants its sample
+-// mistakes here. Its test passes while sample() gives 1.
++// mistakes here, in a comment. Its test passes while sample() gives 1.
+ 
+ int sample(void);
+ 

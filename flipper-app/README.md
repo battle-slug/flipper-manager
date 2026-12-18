@@ -9,10 +9,12 @@ It is written from scratch for this project, from the USB and SCSI specification
 Foundation only. It doesn't lend the card yet.
 
 - `core/`: portable C11 that includes no Flipper header and is tested on the Mac. So far it reads and writes the wrappers of Bulk-Only Transport 1.0: the command block wrapper (CBW, sections 5.1 and 6.2) and the command status wrapper (CSW, 5.2).
+  - `bot.c`: also the transport of Bulk-Only Transport 1.0 (5.3 and 6): the thirteen cases of 6.7, stalls until the reset recovery (5.3.4, 6.6.1), the class requests Bulk-Only Mass Storage Reset and Get Max LUN (3.1, 3.2), data in packets of 64 bytes (USB 2.0 5.8.3), and a small interface to the command layer in `bot.h`. `descriptors.c`: the USB descriptors and strings (USB 2.0 9.6, BOT 4).
+  - `scsi.c`: the command layer (SPC-4, SBC-3): the plan's command table with fixed-format sense data, range checks, read-only mode, writes answered only once the card wrote them, the lock and the eject as notices for the lend, and a log of the last commands for debug builds.
   - `fat32.c`: finds the card's FAT32 volume, from block 0 or behind a legacy MBR with one partition, writes the name `Flipper_SD` into its root directory's label entry, and reads its clean-shutdown bit. It follows Microsoft's FAT32 specification 1.03 and UEFI 2.10 section 5.2.1. Its tests build their own card images (`tests/fat_image.c`); none comes from a real card.
   - `lend.c` and `texts.c`: the lending state machine (events in, actions out) and its screen texts, not used on the Flipper yet.
 - `flipper/`: the code that only runs on the Flipper. For now it shows the app's name and ends on Back.
-- `tests/`: our own small test harness (`check.h`, `run.c`) and the tests of the core.
+- `tests/`: our own small test harness (`check.h`, `run.c`), the tests of the core, the USB recorder (`usb_recorder.c`), a test double of the glue and the host, and the memory card (`mem_card.c`), a test double of the SD card with failing blocks and removal. `mac_session_test.c` runs whole sessions in the order of Apple's published driver.
 
 ## Test
 
@@ -22,7 +24,9 @@ You need the Xcode Command Line Tools: `xcode-select --install`. On macOS 26 wit
 |---|---|
 | `make -C flipper-app test` | Builds the core and its tests once, with `-std=c11 -Wall -Wextra -Werror -Wundef -Wdouble-promotion` and both AddressSanitizer and UndefinedBehaviorSanitizer, and runs them. First it checks that the harness reports failures and fails, and that a run without tests fails. It shows the first 20 failed checks and counts all. It stops a test program after 20 seconds, and fails unless the program ends with exit code 0 and its last line is the runner's count of passed tests. |
 | `make -C flipper-app coverage` | Builds and runs the tests again with coverage, and fails unless they run every line, function, region and branch of each file in `core/`. `build/coverage/core.txt` shows what they miss. It refuses folders in `core/`, which neither the tests nor the app would build. |
-| `make -C flipper-app check` | Both. The commit checks run this whenever the committed tree has a `flipper-app` folder. They refuse a commit whose `flipper-app` has no Makefile, or has a `GNUmakefile` or `makefile` in any case, which make may read instead. |
+| `make -C flipper-app arm` | Compiles the core for the Flipper's 32-bit Cortex-M4 (`--target=thumbv7em-none-eabi -ffreestanding`, syntax only, with `-Wconversion -Wsign-conversion`), so that a change that breaks the 32-bit build fails without ufbt. `tests/arm/string.h` stands in for the C library. It first checks that it refuses `tests/arm_sample.c`, which narrows a 64-bit value to a 32-bit `size_t`. |
+| `make -C flipper-app mutants` | Plants each deliberate mistake of `tests/mutants/`, one patch each, in a copy of the core and the tests under `build/mutants/`, builds it without sanitizers and runs the tests, four at a time. It fails unless every mistake builds and a test then fails: a mistake that survives, a patch that no longer applies and one that stops the build all fail it, and the patch is then rewritten. It first checks that it tells these apart on the sample app in `tests/mutant_samples/`. |
+| `make -C flipper-app check` | All four. The commit checks run this whenever the committed tree has a `flipper-app` folder. They refuse a commit whose `flipper-app` has no Makefile, or has a `GNUmakefile` or `makefile` in any case, which make may read instead. |
 | `make -C flipper-app clean` | Removes `build/`, where all output goes. |
 
 Write each test before its code, and watch it fail first. Code that no test can reach is removed, not left out of the coverage.

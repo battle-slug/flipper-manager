@@ -1,0 +1,11 @@
+U2: a plan of 0 bytes keeps its direction (BOT 6.7 cases 2, 3).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -275,7 +275,6 @@
+     }
+     BotCommands* commands = &bot->commands;
+     bot->plan = commands->plan(commands->context, bot->cbw.cb, bot->cbw.cb_length);
+-    if(bot->plan.length == 0) bot->plan.data = BotDataNone;
+     bot->done = bot->moved = 0;
+     bot->id++;
+     if(phase_error(&bot->cbw, bot->plan)) {

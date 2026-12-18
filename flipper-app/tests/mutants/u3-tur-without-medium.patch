@@ -1,0 +1,13 @@
+U3: TEST UNIT READY passes without a medium.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -87,7 +87,8 @@
+ 
+ // medium decides a command that needs the medium and nothing else.
+ static Decision medium(const Scsi* scsi) {
+-    return scsi->present ? (Decision){0} : refuse(NotPresent);
++    (void)scsi;
++    return (Decision){0};
+ }
+ 
+ // capacity decides READ CAPACITY (10) and (16) (SBC-3): the medium, then

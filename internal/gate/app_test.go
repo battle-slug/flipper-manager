@@ -194,14 +194,22 @@ func TestTheAppChecksSeeOnlyWhatMakeNeeds(t *testing.T) {
 	}
 }
 
-// make has the limit of the other programs, so that a test that hangs cannot
-// block a commit for ever.
+// make has a time limit, so that a test that hangs cannot block a commit for
+// ever.
 func TestTheAppChecksHaveATimeLimit(t *testing.T) {
-	shorten(t, "others", 100*time.Millisecond)
+	shorten(t, "make", 100*time.Millisecond)
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"flipper-app/Makefile": "check:\n\t@sleep 5\n"})
 	err := checkCode(dir, filepath.Join(t.TempDir(), "coverage"), "", []string{"Makefile"})
 	if want := "gate: make check: took longer than 100ms and was stopped"; err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("got error %v, want one that says %q", err, want)
+	}
+}
+
+// make check runs the app's tests, coverage and mutation checks in about 3
+// minutes at most, so it gets 5, as Go and the page do (plan U2).
+func TestTheAppChecksMayTakeFiveMinutes(t *testing.T) {
+	if got, want := limits["make"], 5*time.Minute; got != want {
+		t.Errorf("make may take %v, want %v", got, want)
 	}
 }

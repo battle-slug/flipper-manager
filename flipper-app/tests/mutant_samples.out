@@ -1,0 +1,4 @@
+breaks: it stops the build
+caught: caught
+stale: its patch no longer applies
+survives: survived, the tests pass with it
