@@ -1,0 +1,12 @@
+U4: the card check goes on after Back.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -169,7 +169,7 @@
+     if(event->type != LendEventChecked) return;
+     if(!event->present || lend->moved) {
+         stop(lend, TextNoCard);
+-    } else if(lend->ending) {
++    } else if(0) {
+         stop_app(lend, out); // nothing was taken yet
+     } else if(lend->read_only) {
+         unmount_first(lend, event->now, out);

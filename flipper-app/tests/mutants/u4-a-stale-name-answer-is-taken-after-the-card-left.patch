@@ -1,0 +1,12 @@
+U4: a stale name answer is taken after the card left.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -236,7 +236,7 @@
+ 
+ static void naming(Lend* lend, const LendEvent* event, LendActions* out) {
+     if(event->type != LendEventBlocks) return;
+-    if(lend->moved) {
++    if(0) {
+         stop(lend, TextNoCard);
+     } else if(lend->ending) {
+         mount(lend, out); // the module's next read or write is never asked

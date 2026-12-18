@@ -1,0 +1,11 @@
+U4: the OK hold outlives the unplug.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -438,7 +438,6 @@
+     }
+     // OK's hold lasts only while the unplugged text asks for it. A press
+     // without that text starts none.
+-    if(!lend->unplugged && !lend->other) lend->ok_hold = false;
+     lent_next(lend, event->now, out);
+ }
+ 

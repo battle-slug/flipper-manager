@@ -1,0 +1,11 @@
+U4: errors aren't counted.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -389,7 +389,6 @@
+         lend->asleep = false;
+         break;
+     case LendEventCardError:
+-        lend->errors++;
+         break;
+     case LendEventAccess:
+         // The Mac holds only a card that it is offered (Back rule).

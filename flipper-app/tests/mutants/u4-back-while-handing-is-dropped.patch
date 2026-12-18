@@ -1,0 +1,11 @@
+U4: Back while handing is dropped.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -540,7 +540,6 @@
+         lend->back_at = event->now;
+         // On its way to the Mac, the card goes back once the outstanding
+         // answer is in (Back rule).
+-        if(handing(lend)) lend->ending = true;
+     }
+     if(event->type == LendEventRelease && event->button == LendButtonBack) lend->back_down = false;
+     if(event->type == LendEventCable) {

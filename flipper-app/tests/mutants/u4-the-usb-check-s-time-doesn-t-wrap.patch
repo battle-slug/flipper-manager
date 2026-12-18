@@ -1,0 +1,12 @@
+U4: the USB check's time doesn't wrap.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -290,7 +290,7 @@
+         lend->wait = LendWaitSwitch;
+         act(out, LendActionUsbUnlock);
+         act(out, LendActionUsbSwitch);
+-    } else if((uint32_t)(now - lend->checked) >= LEND_CHECK_MS) {
++    } else if(now >= lend->checked + LEND_CHECK_MS) {
+         lend->wait = LendWaitCheck;
+         act(out, LendActionUsbCheck);
+     } else if(lend->card_back) {

@@ -1,0 +1,12 @@
+U4b: already named judged on 10 bytes.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -214,7 +214,7 @@
+ // pointer is made from them until one of them is known.
+ static Fat32Action choose(Fat32* fat) {
+     if(fat->labels > 1) return done(fat, Fat32LeftAlone, Fat32ReasonTwoLabels);
+-    if(fat->labels == 1 && memcmp(block_at(fat, fat->kept) + fat->offset, FAT32_NAME, FAT32_LABEL_SIZE) == 0) {
++    if(fat->labels == 1 && memcmp(block_at(fat, fat->kept) + fat->offset, FAT32_NAME, FAT32_LABEL_SIZE - 1) == 0) {
+         return done(fat, Fat32AlreadyNamed, Fat32ReasonNone);
+     }
+     if(!fat->end || fat->broken) return done(fat, Fat32LeftAlone, Fat32ReasonNoEnd);

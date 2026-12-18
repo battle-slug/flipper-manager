@@ -1,0 +1,14 @@
+U4: the bit and the mount say Handing.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -509,8 +509,8 @@
+     [LendStateRetry] = TextHanding,
+     [LendStateName] = TextHanding,
+     [LendStateSwitch] = TextHanding,
+-    [LendStateBit] = TextGivingBack,
+-    [LendStateMount] = TextGivingBack,
++    [LendStateBit] = TextHanding,
++    [LendStateMount] = TextHanding,
+     [LendStateExit] = TextNone,
+ };
+ 

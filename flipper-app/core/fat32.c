@@ -50,43 +50,45 @@ static Fat32Action no_volume(Fat32* fat) {
     return done(fat, Fat32LeftAlone, Fat32ReasonNoVolume);
 }
 
-static Fat32Action read_block(Fat32* fat, uint8_t step, uint32_t block) {
+// The buffer's last block, which keeps a copy of the block that holds the
+// entry while the parts of a first cluster larger than the buffer pass
+// through the other blocks.
+#define KEEP (FAT32_BUFFER_BLOCKS - 1)
+
+// block_at gives the buffer's block i.
+static uint8_t* block_at(const Fat32* fat, uint32_t i) {
+    return fat->buffer + i * FAT32_BLOCK_SIZE;
+}
+
+// fits says whether the root directory's first cluster fits the buffer, to
+// be read whole.
+static bool fits(const Fat32* fat) {
+    return fat->cluster <= FAT32_BUFFER_BLOCKS;
+}
+
+static Fat32Action read_into(Fat32* fat, uint8_t step, uint32_t block, uint8_t* data) {
     fat->step = step;
-    return (Fat32Action){.op = Fat32Read, .block = block, .count = 1, .data = fat->buffer};
+    return (Fat32Action){.op = Fat32Read, .block = block, .count = 1, .data = data};
 }
 
-// allowed checks a label against fatgen103's rules for DIR_Name, but keeps
-// lower case, as D8 does, and plain ASCII.
-static bool allowed(const char name[FAT32_LABEL_SIZE]) {
-    static const char refused[] = "\"*+,./:;<=>?[\\]|";
-    if(name[0] == ' ') return false;
-    for(int i = 0; i < FAT32_LABEL_SIZE; i++) {
-        uint8_t c = (uint8_t)name[i];
-        if(c < 0x20 || c > 0x7e || memchr(refused, c, sizeof refused - 1)) return false;
-    }
-    return true;
+static Fat32Action read_block(Fat32* fat, uint8_t step, uint32_t block) {
+    return read_into(fat, step, block, fat->buffer);
 }
 
-Fat32Action fat32_name(
-    Fat32* fat,
-    uint32_t card_blocks,
-    uint8_t buffer[FAT32_BUFFER_SIZE],
-    const char name[FAT32_LABEL_SIZE],
-    bool read_only) {
+Fat32Action fat32_name(Fat32* fat, uint32_t card_blocks, uint8_t buffer[FAT32_BUFFER_SIZE], bool read_only) {
     if(read_only) return done(fat, Fat32LeftAlone, Fat32ReasonReadOnly);
-    if(!allowed(name)) return done(fat, Fat32LeftAlone, Fat32ReasonBadName);
     fat->job = JobName;
     fat->card_blocks = card_blocks;
     fat->buffer = buffer;
-    memcpy(fat->name, name, FAT32_LABEL_SIZE);
     return read_block(fat, StepBoot, 0);
 }
 
-// read_root asks for the next part of the root directory's first cluster,
-// as much of it as the buffer holds.
+// read_root asks for the next part of the root directory's first cluster:
+// all of it if it fits the buffer, or else as much as the buffer holds
+// besides its last block.
 static Fat32Action read_root(Fat32* fat) {
     fat->part = fat->cluster - fat->scanned;
-    if(fat->part > FAT32_BUFFER_BLOCKS) fat->part = FAT32_BUFFER_BLOCKS;
+    if(!fits(fat) && fat->part > KEEP) fat->part = KEEP;
     fat->step = StepRoot;
     return (Fat32Action){.op = Fat32Read, .block = fat->root + fat->scanned, .count = fat->part, .data = fat->buffer};
 }
@@ -170,11 +172,17 @@ static Fat32Action partition(Fat32* fat) {
     return found(fat);
 }
 
-// keep saves the block that holds the entry the name may go in.
+// keep notes the block that holds the entry the name may go in: where the
+// scan read it, if the cluster fits the buffer, or else a copy in the
+// buffer's last block, which the next parts leave alone.
 static void keep(Fat32* fat, const uint8_t* block, uint32_t number, uint32_t offset) {
-    memcpy(fat->saved, block, FAT32_BLOCK_SIZE);
     fat->slot = number;
     fat->offset = offset;
+    fat->kept = number - fat->root;
+    if(!fits(fat)) {
+        memcpy(block_at(fat, KEEP), block, FAT32_BLOCK_SIZE);
+        fat->kept = KEEP;
+    }
 }
 
 // scan looks at the entry at offset in a block of the root directory's first
@@ -201,17 +209,17 @@ static void scan(Fat32* fat, const uint8_t* block, uint32_t number, uint32_t off
 }
 
 // choose writes the name into the label, or into a new label in the free
-// slot, if the first cluster allows it. keep() saved the label's block, or
-// else the free slot's. Without either, offset is stale, so no pointer is
-// made from it until one of them is known.
+// slot, if the first cluster allows it. keep() noted the label's block, or
+// else the free slot's. Without either, kept and offset are stale, so no
+// pointer is made from them until one of them is known.
 static Fat32Action choose(Fat32* fat) {
     if(fat->labels > 1) return done(fat, Fat32LeftAlone, Fat32ReasonTwoLabels);
-    if(fat->labels == 1 && memcmp(fat->saved + fat->offset, fat->name, FAT32_LABEL_SIZE) == 0) {
+    if(fat->labels == 1 && memcmp(block_at(fat, fat->kept) + fat->offset, FAT32_NAME, FAT32_LABEL_SIZE) == 0) {
         return done(fat, Fat32AlreadyNamed, Fat32ReasonNone);
     }
     if(!fat->end || fat->broken) return done(fat, Fat32LeftAlone, Fat32ReasonNoEnd);
     if(fat->labels == 0 && !fat->free_slot) return done(fat, Fat32LeftAlone, Fat32ReasonNoRoom);
-    uint8_t* entry = fat->saved + fat->offset;
+    uint8_t* entry = block_at(fat, fat->kept) + fat->offset;
     if(fat->labels == 0) {
         // The end's own slot only while an entry follows it in the first
         // cluster, so that the cluster still holds the end.
@@ -219,9 +227,15 @@ static Fat32Action choose(Fat32* fat) {
         memset(entry, 0, 32);
         entry[11] = 0x08;
     }
-    memcpy(entry, fat->name, FAT32_LABEL_SIZE);
+    memcpy(entry, FAT32_NAME, FAT32_LABEL_SIZE);
     fat->step = StepWrite;
-    return (Fat32Action){.op = Fat32Write, .block = fat->slot, .count = 1, .data = fat->saved};
+    return (Fat32Action){.op = Fat32Write, .block = fat->slot, .count = 1, .data = block_at(fat, fat->kept)};
+}
+
+// back is the buffer's block that the label's block is read back into: the
+// one after the block it was written from.
+static uint32_t back(const Fat32* fat) {
+    return (fat->kept + 1) % FAT32_BUFFER_BLOCKS;
 }
 
 // root scans the part of the root directory's first cluster in the buffer,
@@ -237,11 +251,19 @@ static Fat32Action root(Fat32* fat) {
     return choose(fat);
 }
 
+// failure says why a read or the write of the name step failed. From the
+// write on, the label's block may have changed.
+static Fat32Reason failure(uint8_t step) {
+    if(step == StepWrite) return Fat32ReasonWriteError;
+    if(step == StepReadBack) return Fat32ReasonReadBackError;
+    return Fat32ReasonReadError;
+}
+
 Fat32Action fat32_step(Fat32* fat, bool ok) {
     if(fat->step == StepNone) return stop(fat);
     if(!ok) {
         if(fat->job == JobClean) return bit(fat, Fat32Clear); // a read error counts as clear
-        return done(fat, Fat32Failed, fat->step == StepWrite ? Fat32ReasonWriteError : Fat32ReasonReadError);
+        return done(fat, Fat32Failed, failure(fat->step));
     }
     switch(fat->step) {
     case StepBoot:
@@ -251,12 +273,14 @@ Fat32Action fat32_step(Fat32* fat, bool ok) {
     case StepRoot:
         return root(fat);
     case StepWrite:
-        return read_block(fat, StepReadBack, fat->slot);
+        return read_into(fat, StepReadBack, fat->slot, block_at(fat, back(fat)));
     case StepFat:
         // FAT entry 1 is the second of the sector's 4-byte entries.
         return bit(fat, (get_le32(fat->buffer + 4) & 0x08000000) ? Fat32Clean : Fat32Clear);
     default:
-        if(memcmp(fat->buffer, fat->saved, FAT32_BLOCK_SIZE) != 0) return done(fat, Fat32Failed, Fat32ReasonMismatch);
+        if(memcmp(block_at(fat, back(fat)), block_at(fat, fat->kept), FAT32_BLOCK_SIZE) != 0) {
+            return done(fat, Fat32Failed, Fat32ReasonMismatch);
+        }
         return done(fat, Fat32Named, Fat32ReasonNone);
     }
 }
@@ -266,21 +290,4 @@ Fat32Action fat32_clean(Fat32* fat, uint32_t card_blocks, uint8_t buffer[FAT32_B
     fat->card_blocks = card_blocks;
     fat->buffer = buffer;
     return read_block(fat, StepBoot, 0);
-}
-
-const char* fat32_reason_text(Fat32Reason reason) {
-    static const char* const texts[] = {
-        [Fat32ReasonNone] = "",
-        [Fat32ReasonReadOnly] = "Lent read-only.",
-        [Fat32ReasonBadName] = "Name not allowed.",
-        [Fat32ReasonNoVolume] = "No FAT32 volume.",
-        [Fat32ReasonNoEnd] = "Root folder too long.",
-        [Fat32ReasonNoRoom] = "No room for the name.",
-        [Fat32ReasonTwoLabels] = "Card has two names.",
-        [Fat32ReasonReadError] = "Card read failed.",
-        [Fat32ReasonWriteError] = "Card write failed.",
-        [Fat32ReasonMismatch] = "Name read back wrong.",
-    };
-    if((unsigned)reason >= sizeof texts / sizeof texts[0]) return "";
-    return texts[reason];
 }

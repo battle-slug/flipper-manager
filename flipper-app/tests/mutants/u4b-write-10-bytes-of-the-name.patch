@@ -1,0 +1,12 @@
+U4b: write 10 bytes of the name.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -227,7 +227,7 @@
+         memset(entry, 0, 32);
+         entry[11] = 0x08;
+     }
+-    memcpy(entry, FAT32_NAME, FAT32_LABEL_SIZE);
++    memcpy(entry, FAT32_NAME, FAT32_LABEL_SIZE - 1);
+     fat->step = StepWrite;
+     return (Fat32Action){.op = Fat32Write, .block = fat->slot, .count = 1, .data = block_at(fat, fat->kept)};
+ }

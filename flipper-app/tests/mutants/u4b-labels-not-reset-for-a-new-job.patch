@@ -1,0 +1,11 @@
+U4b: labels not reset for a new job.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -139,7 +139,6 @@
+ static Fat32Action found(Fat32* fat) {
+     if(fat->job == JobClean) return read_block(fat, StepFat, fat->fat);
+     fat->after_long = fat->end = fat->broken = fat->after_end = fat->free_slot = false;
+-    fat->labels = 0;
+     fat->scanned = 0;
+     return read_root(fat);
+ }

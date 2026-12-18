@@ -1,0 +1,12 @@
+U4: the start screen chooses read-only first.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -521,7 +521,7 @@
+ 
+ LendActions lend_start(Lend* lend, LendHow how, uint8_t buffer[FAT32_BUFFER_SIZE]) {
+     LendActions out = {0};
+-    *lend = (Lend){.read_only = how == LendHowReadOnly, .buffer = buffer};
++    *lend = (Lend){.read_only = how != LendHowReadWrite, .buffer = buffer};
+     if(how == LendHowAsk) {
+         lend->state = LendStateAsk;
+     } else {

@@ -1,0 +1,12 @@
+U4b: take an entry that starts with 0x05 for a free slot.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -195,7 +195,7 @@
+         fat->after_end = true;
+         return;
+     }
+-    bool is_free = entry[0] == 0x00 || entry[0] == 0xe5;
++    bool is_free = entry[0] == 0x00 || entry[0] == 0xe5 || entry[0] == 0x05;
+     bool is_long = !is_free && (entry[11] & 0x3f) == 0x0f;
+     if(!is_free && !is_long && (entry[11] & 0x18) == 0x08) {
+         fat->labels++;

@@ -1,0 +1,12 @@
+U4: a PREVENT lock alone says the Mac is using the card.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -566,7 +566,7 @@
+     } else if(lend->warned) {
+         screen.text = TextWarn;
+         // The Mac read or wrote in the last few seconds.
+-        bool recent = lend->accessed && (uint32_t)(lend->now - lend->accessed_at) < LEND_RECENT_MS;
++        bool recent = (uint32_t)(lend->now - lend->accessed_at) < LEND_RECENT_MS;
+         screen.note = recent ? TextUsingNow : TextNone;
+     } else if(lend->asleep) {
+         screen.text = TextAsleep;

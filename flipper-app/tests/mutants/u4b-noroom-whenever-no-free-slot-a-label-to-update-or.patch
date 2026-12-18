@@ -1,0 +1,12 @@
+U4b: NoRoom whenever no free slot, a label to update or not.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -218,7 +218,7 @@
+         return done(fat, Fat32AlreadyNamed, Fat32ReasonNone);
+     }
+     if(!fat->end || fat->broken) return done(fat, Fat32LeftAlone, Fat32ReasonNoEnd);
+-    if(fat->labels == 0 && !fat->free_slot) return done(fat, Fat32LeftAlone, Fat32ReasonNoRoom);
++    if(!fat->free_slot) return done(fat, Fat32LeftAlone, Fat32ReasonNoRoom);
+     uint8_t* entry = block_at(fat, fat->kept) + fat->offset;
+     if(fat->labels == 0) {
+         // The end's own slot only while an entry follows it in the first

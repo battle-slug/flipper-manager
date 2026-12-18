@@ -186,12 +186,14 @@ TEST(image_card_reads_zeros_and_compares_by_content) {
     CHECK(!card_same(&card, &other));
 }
 
-// D8: a read-only lend writes nothing, the name included. The module doesn't
-// even read: the first action is already the end.
+// D8 and Track B's brief: in a read-only lend the module neither writes nor
+// reads, even if the caller asks it for the name: a second guard of the rule
+// that a read-only lend writes nothing, the lend's own being that it never
+// asks.
 TEST(name_read_only_lend_touches_nothing) {
     Fat32 fat;
     memset(&fat, 0xaa, sizeof fat);
-    Fat32Action action = fat32_name(&fat, 1000000, buffer, FAT32_NAME, true);
+    Fat32Action action = fat32_name(&fat, 1000000, buffer, true);
     CHECK_EQ(action.op, Fat32Done);
     CHECK_EQ(fat.naming, Fat32LeftAlone);
     CHECK_EQ(fat.reason, Fat32ReasonReadOnly);
@@ -258,6 +260,9 @@ static Seen run(Fat32* fat, Fat32Action action, const Faults* faults) {
             seen.writes++;
             seen.written = action.block;
             CHECK_EQ(action.count, 1);
+            // From the caller's buffer, as reads go into it: the module keeps
+            // no block of its own (plan, Buffers and memory).
+            if(!CHECK(inside(action.data, IMAGE_BLOCK_SIZE))) break;
             CHECK(action.block != 0); // never block 0, whatever it holds
             ok = !faults->fail_writes;
             if(ok && !faults->lose_writes) card_write(&card, action.block, action.data);
@@ -273,7 +278,7 @@ static Fat32 fat;
 // name runs the name step of a read-write lend on the card.
 static Seen name(const Faults* faults) {
     memset(&fat, 0xaa, sizeof fat);
-    return run(&fat, fat32_name(&fat, card.blocks, buffer, FAT32_NAME, false), faults);
+    return run(&fat, fat32_name(&fat, card.blocks, buffer, false), faults);
 }
 
 // clean runs the clean-shutdown read on the card.
@@ -353,7 +358,8 @@ TEST(name_new_label_in_an_empty_root) {
 
 // D8 and U4b: a write that fails, a read-back that fails, and a read-back
 // that differs. The name failed, nothing more is written, and the lend goes
-// on.
+// on. Each has its own reason, apart from a read before the write: from the
+// write on, the label's block may have changed.
 TEST(name_write_or_read_back_fails) {
     static const struct {
         const char* name;
@@ -370,7 +376,7 @@ TEST(name_write_or_read_back_fails) {
         {"the read-back fails",
          {.fail_read = NONE, .fail_reads_after_write = true, .flip_after_write = -1},
          true,
-         Fat32ReasonReadError,
+         Fat32ReasonReadBackError,
          1},
         {"the write is lost", {.fail_read = NONE, .lose_writes = true, .flip_after_write = -1}, false, Fat32ReasonMismatch, 1},
         {"a byte of the entry reads back wrong", {.fail_read = NONE, .flip_after_write = 5}, true, Fat32ReasonMismatch, 1},
@@ -635,8 +641,10 @@ static Volume large(void) {
 }
 
 // U4b: a first cluster larger than the buffer. The module reads all of it,
-// a buffer at a time, before it chooses, finds the end, a free slot or a
-// label in a later block, and writes only the block that holds the entry.
+// in parts of at most 7 blocks, before it chooses: the buffer's last block
+// keeps a copy of the block that holds the entry. It finds the end, a free
+// slot or a label in a later block, and writes only the block that holds the
+// entry, from the buffer.
 TEST(name_first_cluster_larger_than_the_buffer) {
     static const struct {
         const char* name;
@@ -654,9 +662,9 @@ TEST(name_first_cluster_larger_than_the_buffer) {
         // The end stays in the cluster when the label takes a deleted slot.
         {"a free slot, and the end as the cluster's last entry", 1023, {{500, 'x'}, {0, 0}}, 500},
         // D8 across a refill: a long name as the last entry of the first
-        // buffer (127, block 7), so the deleted slot that starts the next
-        // buffer (128, block 8) is skipped and the label goes to the end.
-        {"not right after a long name that ends a buffer", 127, {{127, 'L'}, {128, 'x'}}, 129},
+        // part (111, block 6), so the deleted slot that starts the next part
+        // (112, block 7) is skipped and the label goes to the end.
+        {"not right after a long name that ends a part", 111, {{111, 'L'}, {112, 'x'}}, 113},
     };
     for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
         test_row(rows[i].name);
@@ -674,7 +682,9 @@ TEST(name_first_cluster_larger_than_the_buffer) {
         }
         Seen seen = name(&no_faults);
         check_named(&seen, &volume, rows[i].at);
-        CHECK_EQ(seen.reads, 1 + 64 / FAT32_BUFFER_BLOCKS + 1);
+        // Block 0, the 64 blocks of the first cluster in 10 parts, and the
+        // read-back.
+        CHECK_EQ(seen.reads, 1 + 10 + 1);
     }
 }
 
@@ -691,10 +701,10 @@ TEST(name_first_cluster_larger_than_the_buffer_left_alone) {
         {"a full first cluster", 1024, 0, 0, Fat32ReasonNoEnd},
         {"the end as the cluster's last entry", 1023, 0, 0, Fat32ReasonNoRoom},
         // The end's rule holds across the buffer's refills: the end in block
-        // 20, in the third buffer, and entry 640 the first of block 40, which
-        // starts the sixth.
-        {"the end in block 20, a file in block 40", 330, 640, 'F', Fat32ReasonNoEnd},
-        {"the end in block 20, a deleted entry in block 40", 330, 640, 'x', Fat32ReasonNoEnd},
+        // 20, the last of the third part, and entry 672 the first of block
+        // 42, which starts the seventh.
+        {"the end in block 20, a file in block 42", 330, 672, 'F', Fat32ReasonNoEnd},
+        {"the end in block 20, a deleted entry in block 42", 330, 672, 'x', Fat32ReasonNoEnd},
     };
     for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
         test_row(rows[i].name);
@@ -1195,45 +1205,26 @@ TEST(clean_bit_of_the_partition) {
     CHECK_EQ(seen.writes, 0);
 }
 
-// The screen says why the name was left alone or failed (D8), without the
-// card's old label: one short line for each reason. The bound here is 21
-// characters; U5 sets the screen's own from its font.
-TEST(reason_texts) {
-    static const struct {
-        Fat32Reason reason;
-        const char* text;
-    } rows[] = {
-        {Fat32ReasonNone, ""},
-        {Fat32ReasonReadOnly, "Lent read-only."},
-        {Fat32ReasonNoVolume, "No FAT32 volume."},
-        {Fat32ReasonNoEnd, "Root folder too long."},
-        {Fat32ReasonNoRoom, "No room for the name."},
-        {Fat32ReasonTwoLabels, "Card has two names."},
-        {Fat32ReasonReadError, "Card read failed."},
-        {Fat32ReasonWriteError, "Card write failed."},
-        {Fat32ReasonMismatch, "Name read back wrong."},
-    };
-    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
-        test_row(rows[i].text);
-        const char* text = fat32_reason_text(rows[i].reason);
-        CHECK(strcmp(text, rows[i].text) == 0);
-        CHECK(strlen(text) <= 21);
+// label_allowed checks a label against fatgen103's rules for DIR_Name, "FAT
+// Directory Structure": DIR_Name[0] may not be 0x20, and no byte may be below
+// 0x20 or one of 0x22, 0x2A-0x2C, 0x2E, 0x2F, 0x3A-0x3F, 0x5B-0x5D and 0x7C.
+// The plan departs from it in one point: lower case is kept, because Finder
+// shows it and macOS's checker accepts it (D8). The name also keeps to plain
+// ASCII, so 0x7F and bytes from 0x80 are refused.
+static bool label_allowed(const char name[FAT32_LABEL_SIZE]) {
+    static const char refused[] = "\"*+,./:;<=>?[\\]|";
+    if(name[0] == ' ') return false;
+    for(int i = 0; i < FAT32_LABEL_SIZE; i++) {
+        uint8_t c = (uint8_t)name[i];
+        if(c < 0x20 || c > 0x7e || memchr(refused, c, sizeof refused - 1)) return false;
     }
-    test_row("not a reason");
-    CHECK(strcmp(fat32_reason_text((Fat32Reason)(Fat32ReasonMismatch + 1)), "") == 0);
-    CHECK(strcmp(fat32_reason_text((Fat32Reason)99), "") == 0);
+    return true;
 }
 
-// fatgen103, "FAT Directory Structure": DIR_Name[0] may not be 0x20, and no
-// byte may be below 0x20 or one of 0x22, 0x2A-0x2C, 0x2E, 0x2F, 0x3A-0x3F,
-// 0x5B-0x5D and 0x7C. The plan departs from it in one point: lower case is
-// kept, because Finder shows it and macOS's checker accepts it (D8). The
-// module also keeps to plain ASCII, so 0x7F and bytes from 0x80 are refused.
-// A name that breaks a rule is refused before anything is read, wherever the
-// byte sits: first, inside, or last of the 11.
-TEST(name_checked_against_fat_label_rules) {
+// The checker itself, on labels whose answer is known. A byte that breaks a
+// rule is refused wherever it sits: first, inside, or last of the 11.
+TEST(label_rules_follow_fatgen103) {
     static const char* const allowed[] = {
-        FAT32_NAME,
         "FLIPPER SD ",
         "ABCDEFGHIJK",
         "a          ",
@@ -1242,15 +1233,7 @@ TEST(name_checked_against_fat_label_rules) {
     };
     for(size_t i = 0; i < sizeof allowed / sizeof allowed[0]; i++) {
         test_row(allowed[i]);
-        Volume volume = plain();
-        begin();
-        uint8_t label[IMAGE_ENTRY_SIZE] = {0};
-        memcpy(label, allowed[i], 11);
-        label[11] = 0x08;
-        wants(&volume, 0, label);
-        memset(&fat, 0xaa, sizeof fat);
-        Seen seen = run(&fat, fat32_name(&fat, card.blocks, buffer, allowed[i], false), &no_faults);
-        check_named(&seen, &volume, 0);
+        CHECK(label_allowed(allowed[i]));
     }
     static const char refused[] = "\"*+,./:;<=>?[\\]|\x01\x05\x1f\x7f\x80\xe5\xff";
     static const int places[] = {0, 3, FAT32_LABEL_SIZE - 1};
@@ -1261,23 +1244,20 @@ TEST(name_checked_against_fat_label_rules) {
             char row[32];
             snprintf(row, sizeof row, "byte 0x%02x at %d", (uint8_t)refused[i], places[p]);
             test_row(row);
-            plain();
-            begin();
-            memset(&fat, 0xaa, sizeof fat);
-            Seen seen = run(&fat, fat32_name(&fat, card.blocks, buffer, label, false), &no_faults);
-            CHECK_EQ(fat.naming, Fat32LeftAlone);
-            CHECK_EQ(fat.reason, Fat32ReasonBadName);
-            CHECK_EQ(seen.reads, 0);
+            CHECK(!label_allowed(label));
         }
     }
     test_row("a space first");
-    plain();
-    begin();
-    memset(&fat, 0xaa, sizeof fat);
-    Seen seen = run(&fat, fat32_name(&fat, card.blocks, buffer, " FLIPPERSD ", false), &no_faults);
-    CHECK_EQ(fat.reason, Fat32ReasonBadName);
-    CHECK_EQ(seen.reads, 0);
-    CHECK(strcmp(fat32_reason_text(Fat32ReasonBadName), "Name not allowed.") == 0);
+    CHECK(!label_allowed(" FLIPPERSD "));
+}
+
+// D8: the module writes one name, a constant: "Flipper_SD", unless the owner
+// chooses another (owner question 11). It is 11 bytes, padded with spaces, and
+// keeps the label rules, so a choice that breaks them fails here, before any
+// card sees it.
+TEST(name_keeps_the_label_rules) {
+    CHECK_EQ(strlen(FAT32_NAME), FAT32_LABEL_SIZE);
+    CHECK(label_allowed(FAT32_NAME));
 }
 
 // The module takes a result only when it asked for one. After the end, or on
@@ -1303,7 +1283,7 @@ TEST(step_after_the_end_changes_nothing) {
 
     test_row("after a read-only lend");
     memset(&fat, 0xaa, sizeof fat);
-    fat32_name(&fat, card.blocks, buffer, FAT32_NAME, true);
+    fat32_name(&fat, card.blocks, buffer, true);
     CHECK_EQ(fat32_step(&fat, false).op, Fat32Done);
     CHECK_EQ(fat.naming, Fat32LeftAlone);
     CHECK_EQ(fat.reason, Fat32ReasonReadOnly);
@@ -1345,7 +1325,7 @@ TEST(each_job_sets_only_its_own_results) {
     plain();
     begin();
     clean(&no_faults);
-    run(&fat, fat32_name(&fat, card.blocks, buffer, FAT32_NAME, false), &fail_block_0);
+    run(&fat, fat32_name(&fat, card.blocks, buffer, false), &fail_block_0);
     CHECK_EQ(fat.naming, Fat32Failed);
     CHECK_EQ(fat.reason, Fat32ReasonReadError);
     CHECK_EQ(fat.shutdown, Fat32Clean);
@@ -1353,7 +1333,7 @@ TEST(each_job_sets_only_its_own_results) {
     test_row("no volume for the name after the bit");
     put(0, 510, 1, 0);
     begin();
-    run(&fat, fat32_name(&fat, card.blocks, buffer, FAT32_NAME, false), &no_faults);
+    run(&fat, fat32_name(&fat, card.blocks, buffer, false), &no_faults);
     CHECK_EQ(fat.naming, Fat32LeftAlone);
     CHECK_EQ(fat.reason, Fat32ReasonNoVolume);
     CHECK_EQ(fat.shutdown, Fat32Clean);
@@ -1362,7 +1342,7 @@ TEST(each_job_sets_only_its_own_results) {
 // name_again runs the name step on the card with the Fat32 as the last job
 // left it.
 static Seen name_again(void) {
-    return run(&fat, fat32_name(&fat, card.blocks, buffer, FAT32_NAME, false), &no_faults);
+    return run(&fat, fat32_name(&fat, card.blocks, buffer, false), &no_faults);
 }
 
 // The scan of the root directory starts afresh with each job, also on a

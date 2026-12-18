@@ -1,0 +1,12 @@
+U4b: use a free slot right after a long name.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -200,7 +200,7 @@
+     if(!is_free && !is_long && (entry[11] & 0x18) == 0x08) {
+         fat->labels++;
+         keep(fat, block, number, offset);
+-    } else if(is_free && !fat->after_long && !fat->free_slot) {
++    } else if(is_free && !fat->free_slot) {
+         fat->free_slot = true;
+         if(fat->labels == 0) keep(fat, block, number, offset);
+     }

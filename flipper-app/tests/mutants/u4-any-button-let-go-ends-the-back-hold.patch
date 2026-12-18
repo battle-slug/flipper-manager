@@ -1,0 +1,12 @@
+U4: any button let go ends the Back hold.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -542,7 +542,7 @@
+         // answer is in (Back rule).
+         if(handing(lend)) lend->ending = true;
+     }
+-    if(event->type == LendEventRelease && event->button == LendButtonBack) lend->back_down = false;
++    if(event->type == LendEventRelease) lend->back_down = false;
+     if(event->type == LendEventCable) {
+         // Known in every state, so that nothing is offered while it is out.
+         lend->unplugged = !event->plugged;

@@ -1,0 +1,12 @@
+U4: a card that leaves again keeps its return pending.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -322,7 +322,7 @@
+             // Stop all card access at once. Reported again, it changes
+             // nothing: nothing is offered or held while the card is out.
+             lend->card_out = true;
+-            lend->card_back = lend->held = lend->warned = false;
++            lend->held = lend->warned = false;
+             withdraw(lend, out);
+         } else if(lend->card_out) {
+             lend->card_out = false;

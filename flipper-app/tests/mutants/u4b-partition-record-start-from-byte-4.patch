@@ -1,0 +1,12 @@
+U4b: partition record start from byte 4.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -155,7 +155,7 @@
+             const uint8_t* record = block + 446 + 16 * i;
+             if(record[4] == 0) continue; // OSType 0: not in use
+             used++;
+-            fat->start = get_le32(record + 8); // StartingLBA
++            fat->start = get_le32(record + 4); // StartingLBA
+             fat->size = get_le32(record + 12); // SizeInLBA
+         }
+         // The partition must hold at least its first block, after block 0.

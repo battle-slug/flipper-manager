@@ -1,0 +1,12 @@
+U4b: a deleted long-name entry still blocks the next slot.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -196,7 +196,7 @@
+         return;
+     }
+     bool is_free = entry[0] == 0x00 || entry[0] == 0xe5;
+-    bool is_long = !is_free && (entry[11] & 0x3f) == 0x0f;
++    bool is_long = (entry[11] & 0x3f) == 0x0f;
+     if(!is_free && !is_long && (entry[11] & 0x18) == 0x08) {
+         fat->labels++;
+         keep(fat, block, number, offset);

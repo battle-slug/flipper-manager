@@ -1,0 +1,12 @@
+U4: the name step goes on after Back.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -238,7 +238,7 @@
+     if(event->type != LendEventBlocks) return;
+     if(lend->moved) {
+         stop(lend, TextNoCard);
+-    } else if(lend->ending) {
++    } else if(0) {
+         mount(lend, out); // the module's next read or write is never asked
+     } else {
+         name_io(lend, fat32_step(&lend->fat, event->ok), out);

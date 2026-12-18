@@ -1,0 +1,12 @@
+U4b: write the boot sector (block 0).
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -229,7 +229,7 @@
+     }
+     memcpy(entry, FAT32_NAME, FAT32_LABEL_SIZE);
+     fat->step = StepWrite;
+-    return (Fat32Action){.op = Fat32Write, .block = fat->slot, .count = 1, .data = block_at(fat, fat->kept)};
++    return (Fat32Action){.op = Fat32Write, .block = 0, .count = 1, .data = block_at(fat, fat->kept)};
+ }
+ 
+ // back is the buffer's block that the label's block is read back into: the

@@ -1,0 +1,12 @@
+U4b: a large cluster read a whole buffer at a time.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -88,7 +88,7 @@
+ // besides its last block.
+ static Fat32Action read_root(Fat32* fat) {
+     fat->part = fat->cluster - fat->scanned;
+-    if(!fits(fat) && fat->part > KEEP) fat->part = KEEP;
++    if(fat->part > FAT32_BUFFER_BLOCKS) fat->part = FAT32_BUFFER_BLOCKS;
+     fat->step = StepRoot;
+     return (Fat32Action){.op = Fat32Read, .block = fat->root + fat->scanned, .count = fat->part, .data = fat->buffer};
+ }

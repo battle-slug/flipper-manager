@@ -1,0 +1,12 @@
+U4: two labels shown as no room.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -77,7 +77,7 @@
+     }
+     if(fat->naming != Fat32LeftAlone) return TextNone; // named, or named already
+     if(fat->reason == Fat32ReasonNoVolume) return TextNameNoVolume;
+-    if(fat->reason == Fat32ReasonTwoLabels) return TextNameTwoLabels;
++    if(fat->reason == Fat32ReasonTwoLabels) return TextNameNoRoom;
+     // The root directory's first cluster holds no end, or no free slot.
+     return TextNameNoRoom;
+ }

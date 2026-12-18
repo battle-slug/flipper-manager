@@ -1,0 +1,11 @@
+U4b: ignore entries in use after the end.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -191,7 +191,6 @@
+     const uint8_t* entry = block + offset;
+     if(fat->end) {
+         // After the end every entry starts with 0, deleted ones included.
+-        if(entry[0] != 0x00) fat->broken = true;
+         fat->after_end = true;
+         return;
+     }

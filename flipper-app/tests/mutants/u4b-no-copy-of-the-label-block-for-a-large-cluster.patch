@@ -1,0 +1,12 @@
+U4b: no copy of the label block for a large cluster.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -180,7 +180,7 @@
+     fat->offset = offset;
+     fat->kept = number - fat->root;
+     if(!fits(fat)) {
+-        memcpy(block_at(fat, KEEP), block, FAT32_BLOCK_SIZE);
++        (void)block;
+         fat->kept = KEEP;
+     }
+ }

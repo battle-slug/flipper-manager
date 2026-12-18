@@ -1,0 +1,12 @@
+U4b: free_slot not reset for a new job.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -138,7 +138,7 @@
+ // root directory's first cluster.
+ static Fat32Action found(Fat32* fat) {
+     if(fat->job == JobClean) return read_block(fat, StepFat, fat->fat);
+-    fat->after_long = fat->end = fat->broken = fat->after_end = fat->free_slot = false;
++    fat->after_long = fat->end = fat->broken = fat->after_end = false;
+     fat->labels = 0;
+     fat->scanned = 0;
+     return read_root(fat);

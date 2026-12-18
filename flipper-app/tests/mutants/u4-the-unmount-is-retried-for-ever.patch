@@ -1,0 +1,12 @@
+U4: the unmount is retried for ever.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -204,7 +204,7 @@
+         }
+     } else if(event->unmount == LendUnmountDenied) {
+         // A file is open on the card, perhaps only for a moment.
+-        if((uint32_t)(event->now - lend->since) < LEND_UNMOUNT_MS) {
++        if(true) {
+             lend->state = LendStateRetry;
+         } else {
+             stop(lend, TextBusy);

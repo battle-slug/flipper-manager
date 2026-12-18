@@ -1,0 +1,12 @@
+U4: the files go on after Back.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -184,7 +184,7 @@
+     if(event->type != LendEventFilesMade) return;
+     if(lend->moved) {
+         stop(lend, TextNoCard);
+-    } else if(lend->ending) {
++    } else if(0) {
+         stop_app(lend, out);
+     } else {
+         unmount_first(lend, event->now, out);

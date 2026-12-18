@@ -1,0 +1,12 @@
+U4b: a new label made over the label to update.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -220,7 +220,7 @@
+     if(!fat->end || fat->broken) return done(fat, Fat32LeftAlone, Fat32ReasonNoEnd);
+     if(fat->labels == 0 && !fat->free_slot) return done(fat, Fat32LeftAlone, Fat32ReasonNoRoom);
+     uint8_t* entry = block_at(fat, fat->kept) + fat->offset;
+-    if(fat->labels == 0) {
++    if(true) {
+         // The end's own slot only while an entry follows it in the first
+         // cluster, so that the cluster still holds the end.
+         if(entry[0] == 0x00 && !fat->after_end) return done(fat, Fat32LeftAlone, Fat32ReasonNoRoom);

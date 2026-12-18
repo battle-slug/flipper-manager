@@ -1,0 +1,12 @@
+U4: a hold of 1 s instead of 2 s.
+--- a/core/lend.h
++++ b/core/lend.h
+@@ -29,7 +29,7 @@
+ // lent: Back (D4, "Holding Back stops anyway"), except while the unplugged text
+ // shows, where only OK does, pressed while that text shows (Back rule, step 5,
+ // events table).
+-#define LEND_HOLD_MS 2000
++#define LEND_HOLD_MS 1000
+ 
+ // After an eject, the lend ends once the eject's CSW has gone out, or this
+ // long after the eject if it never does (step 6).

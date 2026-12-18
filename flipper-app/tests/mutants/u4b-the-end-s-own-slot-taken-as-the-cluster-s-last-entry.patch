@@ -1,0 +1,11 @@
+U4b: the end's own slot taken as the cluster's last entry.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -223,7 +223,6 @@
+     if(fat->labels == 0) {
+         // The end's own slot only while an entry follows it in the first
+         // cluster, so that the cluster still holds the end.
+-        if(entry[0] == 0x00 && !fat->after_end) return done(fat, Fat32LeftAlone, Fat32ReasonNoRoom);
+         memset(entry, 0, 32);
+         entry[11] = 0x08;
+     }

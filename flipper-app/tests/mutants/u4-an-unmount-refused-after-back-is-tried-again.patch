@@ -1,0 +1,12 @@
+U4: an unmount refused after Back is tried again.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -195,7 +195,7 @@
+     if(event->type != LendEventUnmount) return;
+     if(lend->moved) {
+         stop(lend, TextNoCard);
+-    } else if(lend->ending) {
++    } else if(lend->ending && event->unmount == LendUnmountDone) {
+         // A card that the Flipper let go is mounted again.
+         if(event->unmount == LendUnmountDone) {
+             mount(lend, out);

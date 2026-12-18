@@ -1,0 +1,12 @@
+U4: a removal isn't noted for the answers outstanding.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -533,7 +533,7 @@
+ LendActions lend_step(Lend* lend, const LendEvent* event) {
+     LendActions out = {0};
+     lend->now = event->now;
+-    if(event->type == LendEventCard && !event->present) lend->moved = true;
++    if(false && event->type == LendEventCard && !event->present) lend->moved = true;
+     // Back's hold counts from its press, in every state (D4).
+     if(pressed(event, LendButtonBack)) {
+         lend->back_down = true;

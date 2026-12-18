@@ -1,0 +1,12 @@
+U4: a lend again loses the buffer.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -473,7 +473,7 @@
+         stop_app(lend, out);
+     } else if(pressed(event, LendButtonOk) && lend->stopped == TextMountFailed) {
+         // Lend again, as before, so the Mac can check the card.
+-        *lend = (Lend){.read_only = lend->read_only, .unplugged = lend->unplugged, .buffer = lend->buffer};
++        *lend = (Lend){.read_only = lend->read_only, .unplugged = lend->unplugged};
+         check(lend, out);
+     }
+ }

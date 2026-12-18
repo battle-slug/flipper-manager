@@ -1,0 +1,12 @@
+U4: a write goes out as a read.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -63,7 +63,7 @@
+ static bool card_io(Lend* lend, Fat32Action action, LendActions* out) {
+     if(action.op == Fat32Done) return false;
+     out->card = action;
+-    ask_card(lend, out, action.op == Fat32Read ? LendActionRead : LendActionWrite);
++    ask_card(lend, out, LendActionRead);
+     return true;
+ }
+ 

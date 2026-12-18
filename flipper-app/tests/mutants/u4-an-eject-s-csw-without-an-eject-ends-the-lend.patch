@@ -1,0 +1,12 @@
+U4: an eject's CSW without an eject ends the lend.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -407,7 +407,7 @@
+         lend->held = lend->warned = false;
+         break;
+     case LendEventEjectSent:
+-        if(lend->ejected) lend->ending = true;
++        lend->ending = true;
+         break;
+     case LendEventPress:
+         if(event->button == LendButtonOk) {

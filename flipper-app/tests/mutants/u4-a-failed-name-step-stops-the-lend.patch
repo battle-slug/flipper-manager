@@ -1,0 +1,14 @@
+U4: a failed name step stops the lend.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -87,6 +87,10 @@
+ static void name_io(Lend* lend, Fat32Action action, LendActions* out) {
+     if(card_io(lend, action, out)) return;
+     lend->note = name_note(&lend->fat);
++    if(lend->fat.naming == Fat32Failed) {
++        stop(lend, TextNoCard);
++        return;
++    }
+     take_usb(lend, out);
+ }
+ 

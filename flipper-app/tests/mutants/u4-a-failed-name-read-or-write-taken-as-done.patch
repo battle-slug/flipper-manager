@@ -1,0 +1,12 @@
+U4: a failed name read or write taken as done.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -241,7 +241,7 @@
+     } else if(lend->ending) {
+         mount(lend, out); // the module's next read or write is never asked
+     } else {
+-        name_io(lend, fat32_step(&lend->fat, event->ok), out);
++        name_io(lend, fat32_step(&lend->fat, true), out);
+     }
+ }
+ 

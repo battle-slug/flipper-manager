@@ -1,0 +1,12 @@
+U4: the screen says handing after Back.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -586,7 +586,7 @@
+         screen.text = lend->stopped;
+     } else if(lend->state == LendStateLent) {
+         screen = lent_screen(lend);
+-    } else if(lend->ending && handing(lend)) {
++    } else if(0) {
+         screen.text = TextGivingBack; // Back stopped the hand-over
+     }
+     return screen;

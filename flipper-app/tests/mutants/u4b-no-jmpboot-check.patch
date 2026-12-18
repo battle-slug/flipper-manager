@@ -1,0 +1,11 @@
+U4b: no jmpBoot check.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -99,7 +99,6 @@
+ static bool volume(Fat32* fat, const uint8_t* sector, uint32_t start, uint32_t limit) {
+     if(sector[510] != 0x55 || sector[511] != 0xaa) return false;
+     // jmpBoot has two allowed forms, EB ?? 90 and E9 ?? ??.
+-    if(!(sector[0] == 0xeb && sector[2] == 0x90) && sector[0] != 0xe9) return false;
+     if(sector[21] != 0xf0 && sector[21] < 0xf8) return false; // BPB_Media: 0xF0, or 0xF8 to 0xFF
+     if(get_le16(sector + 11) != FAT32_BLOCK_SIZE) return false; // BPB_BytsPerSec
+     uint8_t cluster = sector[13]; // BPB_SecPerClus: 1, 2, 4, ... 128

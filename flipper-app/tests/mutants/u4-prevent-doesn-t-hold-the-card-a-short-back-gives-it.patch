@@ -1,0 +1,12 @@
+U4: PREVENT doesn't hold the card: a short Back gives it back.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -398,7 +398,7 @@
+         lend->accessed_at = event->now;
+         break;
+     case LendEventPrevent:
+-        if(event->prevent && lend->offered) lend->held = true;
++        if(!event->prevent && lend->offered) lend->held = true;
+         break;
+     case LendEventEject:
+         // The 2 s for its CSW count from the first eject.

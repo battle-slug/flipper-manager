@@ -1,0 +1,11 @@
+U4b: update one of two labels.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -213,7 +213,6 @@
+ // else the free slot's. Without either, kept and offset are stale, so no
+ // pointer is made from them until one of them is known.
+ static Fat32Action choose(Fat32* fat) {
+-    if(fat->labels > 1) return done(fat, Fat32LeftAlone, Fat32ReasonTwoLabels);
+     if(fat->labels == 1 && memcmp(block_at(fat, fat->kept) + fat->offset, FAT32_NAME, FAT32_LABEL_SIZE) == 0) {
+         return done(fat, Fat32AlreadyNamed, Fat32ReasonNone);
+     }

@@ -1,0 +1,12 @@
+U4: the warning stays after an unplug.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -272,7 +272,7 @@
+ // even if the eject's CSW never went out.
+ static void mac_lost(Lend* lend, LendActions* out) {
+     withdraw(lend, out);
+-    lend->held = lend->warned = false;
++    lend->held = false;
+     if(lend->ejected) lend->ending = true;
+ }
+ 

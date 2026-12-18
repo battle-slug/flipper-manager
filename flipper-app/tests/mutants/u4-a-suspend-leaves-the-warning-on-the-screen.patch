@@ -1,0 +1,11 @@
+U4: a suspend leaves the warning on the screen.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -383,7 +383,6 @@
+     case LendEventSuspend:
+         // Newer news than a warning: the screen says the Mac sleeps.
+         lend->asleep = true;
+-        lend->warned = false;
+         break;
+     case LendEventResume:
+         lend->asleep = false;

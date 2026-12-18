@@ -1,0 +1,12 @@
+U4b: MBR signature: only byte 511 checked.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -149,7 +149,7 @@
+ static Fat32Action boot(Fat32* fat) {
+     const uint8_t* block = fat->buffer;
+     if(volume(fat, block, 0, fat->card_blocks)) return found(fat);
+-    if(block[510] == 0x55 && block[511] == 0xaa) {
++    if(block[511] == 0xaa) {
+         int used = 0;
+         for(int i = 0; i < 4; i++) {
+             const uint8_t* record = block + 446 + 16 * i;

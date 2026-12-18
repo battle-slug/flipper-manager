@@ -1,0 +1,12 @@
+U4b: no volume ends both jobs.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -46,7 +46,7 @@
+ 
+ // no_volume ends either job on a card without a FAT32 volume.
+ static Fat32Action no_volume(Fat32* fat) {
+-    if(fat->job == JobClean) return bit(fat, Fat32NoVolume);
++    bit(fat, Fat32NoVolume);
+     return done(fat, Fat32LeftAlone, Fat32ReasonNoVolume);
+ }
+ 

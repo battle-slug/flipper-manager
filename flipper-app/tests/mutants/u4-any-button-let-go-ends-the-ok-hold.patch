@@ -1,0 +1,12 @@
+U4: any button let go ends the OK hold.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -431,7 +431,7 @@
+         }
+         break;
+     case LendEventRelease:
+-        if(event->button == LendButtonOk) lend->ok_hold = false;
++        lend->ok_hold = false;
+         break;
+     default:
+         break;

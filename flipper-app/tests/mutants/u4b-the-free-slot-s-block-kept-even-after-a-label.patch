@@ -1,0 +1,12 @@
+U4b: the free slot's block kept even after a label.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -202,7 +202,7 @@
+         keep(fat, block, number, offset);
+     } else if(is_free && !fat->after_long && !fat->free_slot) {
+         fat->free_slot = true;
+-        if(fat->labels == 0) keep(fat, block, number, offset);
++        keep(fat, block, number, offset);
+     }
+     fat->end = entry[0] == 0x00;
+     fat->after_long = is_long;

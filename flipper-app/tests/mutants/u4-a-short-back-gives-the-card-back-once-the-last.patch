@@ -1,0 +1,12 @@
+U4: a short Back gives the card back once the last access is a few seconds old.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -423,7 +423,7 @@
+         } else if(lend->other || lend->unplugged) {
+             // After an unplug, only a held OK gives the card back, as the
+             // screen says (Back rule).
+-        } else if(lend->held) {
++        } else if(lend->held && (uint32_t)(event->now - lend->accessed_at) < LEND_RECENT_MS) {
+             // The warning asks for Back to be held.
+             lend->warned = true;
+         } else {

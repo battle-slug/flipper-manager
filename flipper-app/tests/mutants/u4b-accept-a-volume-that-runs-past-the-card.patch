@@ -1,0 +1,12 @@
+U4b: accept a volume that runs past the card.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -125,7 +125,7 @@
+     if(root < 2 || root > (uint64_t)clusters + 1) return false;
+     uint16_t flags = get_le16(sector + 40); // BPB_ExtFlags: bit 7 set, only FAT bits 0-3 is active
+     if((flags & 0x80) && (flags & 0x0f) >= fats) return false;
+-    if(total > limit) return false;
++    (void)limit;
+     // Each block below lies before start + total, and so within the card:
+     // none of the sums can pass 32 bits.
+     fat->fat = start + reserved + ((flags & 0x80) ? (flags & 0x0f) : 0) * fat_size;

@@ -1,0 +1,12 @@
+U4b: skip every other entry.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -242,7 +242,7 @@
+ // and chooses once it has seen all of it.
+ static Fat32Action root(Fat32* fat) {
+     for(uint32_t b = 0; b < fat->part; b++) {
+-        for(uint32_t offset = 0; offset < FAT32_BLOCK_SIZE; offset += 32) {
++        for(uint32_t offset = 0; offset < FAT32_BLOCK_SIZE; offset += 64) {
+             scan(fat, fat->buffer + b * FAT32_BLOCK_SIZE, fat->root + fat->scanned + b, offset);
+         }
+     }

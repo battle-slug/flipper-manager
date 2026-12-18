@@ -1,0 +1,12 @@
+U4: a read that failed says the card may have changed.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -73,7 +73,7 @@
+ // write or its read-back failed, so the label's block may have changed.
+ static TextId name_note(const Fat32* fat) {
+     if(fat->naming == Fat32Failed) {
+-        return fat->reason == Fat32ReasonReadError ? TextNameFailed : TextNameWriteFailed;
++        return TextNameWriteFailed;
+     }
+     if(fat->naming != Fat32LeftAlone) return TextNone; // named, or named already
+     if(fat->reason == Fat32ReasonNoVolume) return TextNameNoVolume;

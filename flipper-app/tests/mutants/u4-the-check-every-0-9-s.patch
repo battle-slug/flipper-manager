@@ -1,0 +1,12 @@
+U4: the check every 0.9 s.
+--- a/core/lend.h
++++ b/core/lend.h
+@@ -23,7 +23,7 @@
+ #define LEND_UNMOUNT_MS 2000
+ 
+ // While lent, USB is checked every second (D4, step 4).
+-#define LEND_CHECK_MS 1000
++#define LEND_CHECK_MS 900
+ 
+ // A button held this long, from its press, gives the card back unchecked while
+ // lent: Back (D4, "Holding Back stops anyway"), except while the unplugged text

@@ -1,0 +1,11 @@
+U4: an unasked USB check answer is taken.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -359,7 +359,6 @@
+         }
+         break;
+     case LendEventUsbCheck:
+-        if(lend->wait != LendWaitCheck) break; // not asked for
+         lend->wait = LendWaitNone;
+         lend->checked = event->now;
+         if(lend->ending) break; // USB goes back next

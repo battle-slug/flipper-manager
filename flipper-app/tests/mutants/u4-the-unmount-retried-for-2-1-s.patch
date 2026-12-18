@@ -1,0 +1,12 @@
+U4: the unmount retried for 2.1 s.
+--- a/core/lend.h
++++ b/core/lend.h
+@@ -20,7 +20,7 @@
+ #include "texts.h"
+ 
+ // A denied unmount is tried again at each tick for up to 2 s (D4, step 2).
+-#define LEND_UNMOUNT_MS 2000
++#define LEND_UNMOUNT_MS 2100
+ 
+ // While lent, USB is checked every second (D4, step 4).
+ #define LEND_CHECK_MS 1000

@@ -1,0 +1,12 @@
+U4b: the card as a partition's limit.
+--- a/core/fat32.c
++++ b/core/fat32.c
+@@ -168,7 +168,7 @@
+ 
+ // partition reads the first block of the partition.
+ static Fat32Action partition(Fat32* fat) {
+-    if(!volume(fat, fat->buffer, fat->start, fat->size)) return no_volume(fat);
++    if(!volume(fat, fat->buffer, fat->start, fat->card_blocks)) return no_volume(fat);
+     return found(fat);
+ }
+ 

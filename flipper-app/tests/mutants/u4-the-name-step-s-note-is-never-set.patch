@@ -1,0 +1,12 @@
+U4: the name step's note is never set.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -86,7 +86,7 @@
+ // once it is done, the note for the screen, then USB.
+ static void name_io(Lend* lend, Fat32Action action, LendActions* out) {
+     if(card_io(lend, action, out)) return;
+-    lend->note = name_note(&lend->fat);
++    (void)name_note(&lend->fat);
+     take_usb(lend, out);
+ }
+ 
