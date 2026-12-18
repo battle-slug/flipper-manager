@@ -48,6 +48,7 @@ To stop, press Control-C in the Terminal window or close it. The app that is ope
 | Another program is using the Flipper | Quit that program, such as a Terminal window with a serial connection, or a browser tab with another Flipper tool |
 | The Flipper isn't answering | Unlock it if it's locked, and press a button if it shows a message. If the page doesn't connect a few seconds later, unplug the Flipper and plug it back in |
 | The Flipper is locked | Press Back three times quickly on the live screen |
+| The Flipper doesn't have enough working memory | Restart the Flipper: on the Flipper itself, hold Left and Back for 5 seconds, or choose Settings → Power → Reboot → Reboot Flipper. Then open the app again. Large apps such as NFC need a lot of working memory at once, and after hours of use the Flipper may not have it |
 | Firmware is too old | Update it as described above |
 
 If the manager says that another program uses its port, start it with another number: `bin/flipper-manager --port 47801`.

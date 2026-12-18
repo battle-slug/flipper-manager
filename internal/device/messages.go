@@ -87,7 +87,7 @@ func msgNoApps() *Message {
 	return &Message{
 		Code: "no_apps",
 		Text: "The Flipper's apps are missing from the SD card.",
-		Next: "Run the firmware update again in qFlipper.",
+		Next: "Stop the manager, run the firmware update again in qFlipper, then start the manager again.",
 	}
 }
 
@@ -116,14 +116,48 @@ func msgCannotClose(openName string) *Message {
 	}
 }
 
+// msgStartFailed is for a start that the loader refused for a reason other than
+// memory: the file is broken or doesn't match the firmware.
 func msgStartFailed(app string, err error) *Message {
 	return &Message{
 		Code:   "start_failed",
 		Text:   fmt.Sprintf("%.100s couldn't start.", app),
-		Next:   "It may not match your firmware. Update it, then try again.",
+		Next:   "It may not match your firmware. Stop the manager, update the app, then start the manager again.",
 		Detail: detail(err),
 	}
 }
+
+// msgStartFailedNoReason is for a start that failed without a reason that the
+// manager knows: a session gives none, and the console's answer may be in other
+// words. Too little free memory is the likeliest one, and a restart frees it. An
+// app that doesn't match the firmware comes next.
+func msgStartFailedNoReason(app string, err error) *Message {
+	return &Message{
+		Code:   "start_failed",
+		Text:   fmt.Sprintf("%.100s couldn't start.", app),
+		Next:   "Restart the Flipper to free working memory: " + restart + ". If that fails, stop the manager, update the app or the firmware, then start the manager again.",
+		Detail: detail(err),
+	}
+}
+
+// msgNoMemory is for a start that the loader refused for lack of memory, or for an
+// app that the console opened but that left too little memory for the live
+// screen. After hours of use the Flipper has no block left that is large enough
+// for an app such as NFC. "Working" tells this memory from the SD card's free
+// space, which the page shows too.
+func msgNoMemory(app string, err error) *Message {
+	return &Message{
+		Code:   "no_memory",
+		Text:   fmt.Sprintf("The Flipper doesn't have enough working memory to open %.100s.", app),
+		Next:   "Restart the Flipper: " + restart + ". Then try again.",
+		Detail: detail(err),
+	}
+}
+
+// restart says how to restart the Flipper, as docs.flipper.net/basics/reboot does.
+// The page has buttons of the same names next to the message, but only the
+// Flipper's own buttons can restart it.
+const restart = "on the Flipper itself, hold Left and Back for 5 seconds"
 
 // closedFor adds to a message that ends a launch the note that an app was closed
 // for that launch.

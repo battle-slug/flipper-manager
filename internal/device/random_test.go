@@ -43,7 +43,7 @@ func TestRandomUse(t *testing.T) {
 		"not_found", "port_in_use", "qflipper", "check_failed", "not_answering", "old_firmware", "usb_taken",
 		"untested_firmware", "no_card", "no_apps", "apps_failed",
 		"checking", "closing", "starting", "focus_remote", "confirm", "confirm_closed",
-		"locked", "cannot_close", "start_failed", "app_missing", "launch_interrupted", "unexpected",
+		"locked", "cannot_close", "start_failed", "no_memory", "app_missing", "launch_interrupted", "unexpected",
 	} {
 		if n := seen.counts[what]; n < 3 && !t.Failed() {
 			t.Errorf("%s came up %d times in all runs, too few to prove anything", what, n)
@@ -350,6 +350,15 @@ func (w *world) breakSomething() string {
 		{"apps are slow", func() {
 			f.SetApps(cardApps(func(app *fakeflipper.App) { app.StartTakes, app.CloseTakes = seconds(20), seconds(8) }))
 		}, func() { f.SetApps(cardApps(nil)) }},
+		// Hours of use can leave too little memory for an app, above all for NFC.
+		// With a block 10 KB larger the console can still open some, and they may
+		// leave too little for the session: the rest is in smaller blocks, 16 KB in
+		// all. A restart frees it all.
+		{"memory runs low", func() {
+			block := 20<<10 + w.random.IntN(100<<10)
+			f.SetLargestBlock(block)
+			f.SetFreeHeap(block + 16<<10)
+		}, func() { f.SetFreeHeap(136 << 10); f.SetLargestBlock(132 << 10) }},
 	}
 	fault1 := pick(w.random, all...)
 	if slices.ContainsFunc(w.broken, func(f fault) bool { return f.name == fault1.name }) {
@@ -372,6 +381,10 @@ func (w *world) cureOne() string {
 func cardApps(change func(*fakeflipper.App)) (apps []fakeflipper.App) {
 	for _, app := range shippedApps() {
 		on := fakeflipper.App{Path: app.Path, Name: app.Name, Manual: app.Name == "Snake Game", TakesUSB: app.TakesUSB}
+		on.Memory = 30 << 10 // made up
+		if app.Path == nfcPath {
+			on.Memory = 106 << 10 // measured with firmware 1.5.1
+		}
 		if strings.HasPrefix(app.Name, "Remote") {
 			on.Name = "Remote"
 		}

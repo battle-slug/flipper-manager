@@ -56,9 +56,13 @@ Some Flipper apps need the USB connection for themselves:
 
 ### NFC
 
-NFC opens from the page, but it needs more of the Flipper's memory than any other app that comes with it: about 106 KB in one piece, more than half of all its memory. Right after a restart, the Flipper has about 134 KB free, and NFC opens in under a second. After hours of use, the free memory is split into smaller pieces, for example while a phone is connected over Bluetooth. Then NFC can't start from the page. Restart the Flipper: hold Left and Back for 5 seconds, or choose Settings, Power, Reboot on the Flipper. After that, NFC opens again.
+NFC opens from the page, but it needs more of the Flipper's working memory than any other app that comes with it: about 106 KB in one piece, more than half of all of it. Right after a restart, the Flipper has about 134 KB free, and NFC opens in under a second.
 
-While NFC is open and the manager is connected, about 23 KB of memory stays free. Reading cards with the manager connected hasn't been tested yet. On older firmware, NFC [ran out of memory while reading a card](https://github.com/flipperdevices/flipperzero-firmware/issues/4249) while a computer showed its screen. If the Flipper restarts while it reads a card, stop the manager and read the card on the Flipper.
+After hours of use, the free memory can be split into smaller pieces. Then NFC can't start, and the page says: "The Flipper doesn't have enough working memory to open NFC." To fix it, restart the Flipper. On the Flipper itself, either hold Left and Back for 5 seconds, or choose Settings → Power → Reboot → Reboot Flipper. After that, NFC opens again.
+
+The live screen needs memory too. NFC may open but leave less than 24 KB free, or no free piece of 4 KB. Then the manager closes NFC again and shows the same message, because the Flipper restarts when it runs out of memory. With NFC open and the manager connected, about 23 KB normally stays free.
+
+Reading cards with the manager connected hasn't been tested yet. On older firmware, NFC [ran out of memory while reading a card](https://github.com/flipperdevices/flipperzero-firmware/issues/4249) while a computer showed its screen. If the Flipper restarts while it reads a card, stop the manager and read the card on the Flipper.
 
 ## Privacy and security
 

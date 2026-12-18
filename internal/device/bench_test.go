@@ -125,6 +125,17 @@ func (b *bench) hangAt(isKind func(*flipperpb.Main) bool) {
 	})
 }
 
+// rewrite changes what the Flipper sends after this console command, before the
+// manager reads it. The change must keep the length.
+func (b *bench) rewrite(command string, change func(sent []byte)) {
+	b.mac.mu.Lock()
+	defer b.mac.mu.Unlock()
+	b.mac.rewriteAfter, b.mac.rewrite = command, change
+}
+
+// lowerCase makes the Flipper's words unknown to the manager.
+func lowerCase(sent []byte) { copy(sent, bytes.ToLower(sent)) }
+
 // atCall runs a test in which something happens just before a call on the port.
 func atCall(t *testing.T, n int, happens func(*fakeflipper.Flipper), test func(b *bench)) {
 	t.Helper()
@@ -164,9 +175,14 @@ type mac struct {
 	onCommand func(string)          // what happens just before the Flipper gets a console command
 	agreed    string                // the open app that a person agreed to close, or noAgreement
 	wanted    string                // the path of the app that a person wants to launch
+	wantName  string                // its name in the list
 	usbAgreed bool                  // a person agreed to lose the USB connection to it
 	unheard   bool                  // the port was reset, and the Flipper has sent nothing since
 	unchanged bool                  // the port was opened, and nothing has happened since
+	openedIt  bool                  // the console has typed loader open, and the session hasn't come back since
+
+	rewriteAfter string       // a console command
+	rewrite      func([]byte) // changes what the Flipper sends after it
 
 	repeatable bool // the same happens again with the same seed
 
@@ -321,7 +337,27 @@ func (m *mac) news(fromFlipper bool) {
 	}
 }
 
-// checkAgreement is called just before an app is closed.
+// checkClose is called just before an app is closed. A person must have agreed to
+// close it, unless it is the app that people want and the console has just tried
+// to open it: it may have left too little memory for the session.
+func (m *mac) checkClose() {
+	m.mu.Lock()
+	openedIt, wanted := m.openedIt, m.wantName
+	m.mu.Unlock()
+	if !openedIt || listed(m.flipper.OpenAppName()) != wanted {
+		m.checkAgreement()
+	}
+}
+
+// listed returns the name in the list for a name from "loader info".
+func listed(name string) string {
+	if name == "Remote" {
+		return "Remote (Bluetooth)"
+	}
+	return name
+}
+
+// checkAgreement checks that a person agreed to close the open app.
 func (m *mac) checkAgreement() {
 	name := m.flipper.OpenAppName()
 	if name == "" {
@@ -329,10 +365,7 @@ func (m *mac) checkAgreement() {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if name == "Remote" {
-		name = "Remote (Bluetooth)"
-	}
-	if agreed := m.agreed; agreed != fmt.Sprintf("%.100s", name) {
+	if agreed := m.agreed; agreed != fmt.Sprintf("%.100s", listed(name)) {
 		m.t.Errorf("the manager closes %q, but a person agreed to %q", name, agreed)
 	}
 	m.agreed = noAgreement // it counts only once
@@ -348,6 +381,7 @@ type port struct {
 	closing sync.Once
 
 	mu       sync.Mutex
+	command  string // the last one in the console, if nothing has come for the session since
 	greeting []byte // what a new console has sent, until its first prompt
 	greeted  bool
 	left     int  // how much of the last message the Flipper has not taken yet
@@ -376,6 +410,11 @@ func (p *port) Read(b []byte) (int, error) {
 		p.mac.news(true)
 		p.mu.Lock()
 		defer p.mu.Unlock()
+		p.mac.mu.Lock()
+		if p.mac.rewrite != nil && p.command == p.mac.rewriteAfter {
+			p.mac.rewrite(b[:n])
+		}
+		p.mac.mu.Unlock()
 		if !p.greeted {
 			p.greeting = append(p.greeting, b[:n]...)
 			p.greeted = bytes.HasSuffix(p.greeting, []byte(">: "))
@@ -426,14 +465,22 @@ func (p *port) look(message []byte) {
 	request := new(flipperpb.Main)
 	if err := protodelim.UnmarshalFrom(bytes.NewReader(message), request); err != nil {
 		command := strings.TrimSpace(string(message))
+		p.command = command
 		if onCommand != nil {
 			onCommand(command)
 		}
 		if command == "loader close" {
-			p.mac.checkAgreement()
+			p.mac.checkClose()
 		}
+		if path, ok := strings.CutPrefix(command, "loader open "); ok {
+			p.mac.checkLoaderOpen(path, wanted)
+		}
+		p.mac.mu.Lock()
+		p.mac.openedIt = p.mac.openedIt && command != "start_rpc_session" || strings.HasPrefix(command, "loader open ")
+		p.mac.mu.Unlock()
 		return
 	}
+	p.command = ""
 	if event := request.GetGuiSendInputEventRequest(); event != nil {
 		p.pressed = slices.DeleteFunc(p.pressed, func(key flipperpb.InputKey) bool { return key == event.Key })
 		if event.Type != flipperpb.InputType_RELEASE {
@@ -450,6 +497,17 @@ func (p *port) look(message []byte) {
 	}
 	if onRequest != nil {
 		onRequest(request)
+	}
+}
+
+// checkLoaderOpen checks that the console opens only the app that people want, and
+// never one that takes the USB connection, which would end the console.
+func (m *mac) checkLoaderOpen(path, wanted string) {
+	if path != `"`+wanted+`"` {
+		m.t.Errorf("the manager opens %s in the console, but people want %q", path, wanted)
+	}
+	if path == `"`+remoteUSBPath+`"` {
+		m.t.Error("the manager opens an app that takes the USB connection in the console")
 	}
 }
 
@@ -603,7 +661,7 @@ func (v *viewer) Launch(path string) {
 	if i >= 0 && state.Apps[i].Unavailable == "" && state.Launch == nil {
 		v.seen.begun++
 		v.b.mac.mu.Lock()
-		v.b.mac.wanted, v.b.mac.usbAgreed = path, false
+		v.b.mac.wanted, v.b.mac.wantName, v.b.mac.usbAgreed = path, state.Apps[i].Name, false
 		v.b.mac.mu.Unlock()
 	}
 	v.mu.Unlock()
@@ -682,10 +740,16 @@ func recorded(t *testing.T, name string) *session.Frame {
 // desktop.
 func (v *viewer) mustBeReady() {
 	v.t.Helper()
+	v.mustBeLive()
+	v.mustSee(recorded(v.t, "desktop.bin"))
+}
+
+// mustBeLive checks that the manager is connected and shows the Flipper's screen.
+func (v *viewer) mustBeLive() {
+	v.t.Helper()
 	if got := v.look().state; got.Phase != device.Ready || got.Screen != device.ScreenLive || got.Problem != nil {
 		v.t.Errorf("the tab shows\n\t%s\nwant it ready and live", stateText(got))
 	}
-	v.mustSee(recorded(v.t, "desktop.bin"))
 }
 
 func (v *viewer) mustShowScreen(want device.Screen) {

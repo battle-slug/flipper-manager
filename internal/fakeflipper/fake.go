@@ -32,7 +32,20 @@ type App struct {
 	// TakesUSB makes the port disappear while the app is open. TakesFreeUSB does
 	// so only if no session runs when the app opens.
 	TakesUSB, TakesFreeUSB bool
+	// Memory is the size of the block of free memory that the app needs to load.
+	Memory int
 }
+
+const (
+	// freshHeap is all free memory that firmware 1.5.1 has after a restart, while
+	// no session runs, and freshBlock is the largest block of it.
+	freshHeap  = 136 << 10
+	freshBlock = 132 << 10
+	// sessionMemory is how much smaller a session with its screen leaves the
+	// largest free block than the console does. In all the session takes about
+	// 15 KB, but free, which says how much that is, never runs beside it.
+	sessionMemory = 10 << 10
+)
 
 // KeyEvent is a key event the Mac sent.
 type KeyEvent struct {
@@ -46,13 +59,15 @@ type Flipper struct {
 	mu      sync.Mutex    // held only briefly, never while waiting
 	changed chan struct{} // closed and replaced whenever something changes
 
-	firmware    string
-	charge      int // percent
-	chargeState string
-	noCard      bool
-	apps        []App
-	qFlipper    bool
-	holders     []usb.Holder
+	firmware     string
+	charge       int // percent
+	chargeState  string
+	noCard       bool
+	apps         []App
+	freeHeap     int // all free memory while no session runs and no app is open
+	largestBlock int // the largest block of it
+	qFlipper     bool
+	holders      []usb.Holder
 
 	unplugged bool
 	callsLeft int // until the cable is pulled. Below 1 it stays in
@@ -80,16 +95,18 @@ type Flipper struct {
 	keyEvents []KeyEvent
 }
 
-// New returns a Flipper with firmware 1.5.1 that is plugged in and unlocked. It
-// has an SD card with the shipped apps, and its battery is at 80 percent and
-// discharging.
+// New returns a Flipper with firmware 1.5.1 that is plugged in, unlocked and just
+// restarted. It has an SD card with the shipped apps, and its battery is at 80
+// percent and discharging.
 func New() *Flipper {
 	return &Flipper{
-		changed:     make(chan struct{}),
-		firmware:    "1.5.1",
-		charge:      80,
-		chargeState: "discharging",
-		apps:        shippedApps,
+		changed:      make(chan struct{}),
+		firmware:     "1.5.1",
+		charge:       80,
+		chargeState:  "discharging",
+		apps:         shippedApps,
+		freeHeap:     freshHeap,
+		largestBlock: freshBlock,
 	}
 }
 
@@ -234,6 +251,14 @@ func (f *Flipper) SetHolders(holders ...usb.Holder) {
 // SetQFlipper sets whether qFlipper runs. Open still works then, so a test can
 // notice a program that forgets to check.
 func (f *Flipper) SetQFlipper(running bool) { f.update(func() { f.qFlipper = running }) }
+
+// SetFreeHeap sets how much memory is free in all while no session runs and no
+// app is open.
+func (f *Flipper) SetFreeHeap(bytes int) { f.update(func() { f.freeHeap = bytes }) }
+
+// SetLargestBlock sets the largest block of free memory that an app can get while
+// no session runs. After hours of use it is smaller than after a restart.
+func (f *Flipper) SetLargestBlock(bytes int) { f.update(func() { f.largestBlock = bytes }) }
 
 // SetSDCard puts the SD card in or takes it out.
 func (f *Flipper) SetSDCard(in bool) { f.update(func() { f.noCard = !in }) }

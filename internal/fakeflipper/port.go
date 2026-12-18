@@ -158,6 +158,7 @@ type line struct {
 	ready   time.Time // when the console is up, zero before its turn has come
 	greeted bool
 	out     []byte   // on its way to the Mac
+	later   []byte   // goes out after out, but not while an app loads
 	typed   []byte   // the beginning of a command
 	session *session // nil while the console runs
 }
@@ -222,6 +223,10 @@ func (l *line) step() bool {
 		l.greeted, l.out = true, []byte(l.f.withFirmware(banner))
 	case len(l.out) > 0:
 		return l.send()
+	case len(l.later) > 0 && l.f.loading:
+		return false
+	case len(l.later) > 0:
+		l.out, l.later = l.later, nil
 	case s != nil && s.request != nil && !(l.f.loading && s.needsLoader()):
 		l.reply()
 	case s != nil && s.streaming && !bytes.Equal(s.shown, l.f.picture()):

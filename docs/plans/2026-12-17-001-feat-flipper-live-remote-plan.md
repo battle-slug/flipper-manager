@@ -38,7 +38,7 @@ These come from the firmware 1.5.1 source, the official release package and a re
 |---|---|---|
 | R3 | The "no Flipper found" message also covers an app that has taken over USB and a Flipper that was locked with a PIN before the manager connected. After a PIN lock while connected, the message is "The Flipper isn't answering" | The first two make the USB port disappear. While connected, the port stays but is silent until the Flipper is unlocked |
 | R6 | Other websites can neither **see** nor control the Flipper through the manager | The screen would leak too |
-| R7 | The live screen may pause briefly, with a label, while the manager checks or closes an app | Naming and closing apps only work in the text console, which cannot run during a live session |
+| R7 | The live screen may pause briefly, with a label, while the manager checks, closes or starts an app | Naming and closing apps, learning why one can't start, and how much memory an app has left, only work in the text console, which cannot run during a live session |
 | R10 | The list comes from app files on the SD card | In 1.5.1 the main apps are files there, and the Flipper's own list command names only settings pages |
 | R11, R12 | Some apps, including Snake, cannot be closed remotely. The user leaves those with Back on the live screen | They do not respond to the firmware's close request |
 | R15 | "Old firmware" means older than 1.5.1 | Closing apps needs 0.104.0 or newer, and 1.5.1 is the version checked |
@@ -90,7 +90,7 @@ cmd/probe/main.go                 checks the connection to a real Flipper
 cmd/gate/main.go                  checks every commit for private data, keys and tests
 internal/usb/                     what a USB port can do, and one shared reader for it
 internal/machost/                 finds the Flipper and whatever holds its port
-internal/console/console.go       text console: prompt, device_info, loader info/close
+internal/console/console.go       text console: prompt, device_info, loader info/close/open, free
 internal/session/session.go       binary protocol: requests, replies, screen frames
 internal/device/service.go        connection states, status, idle release
 internal/device/tabs.go           what each tab sees and asks for
@@ -123,7 +123,7 @@ stateDiagram-v2
   Connecting --> Ready: session answers
   Connecting --> Connecting: no answer, wait for the Flipper
   Connecting --> Waiting: unplugged
-  Ready --> Console: check or close an app
+  Ready --> Console: check, close or start an app
   Console --> Ready: done
   Ready --> Waiting: unplugged or silent for 5 s
   Ready --> Released: no tabs for 30 s
@@ -180,6 +180,9 @@ Known limit: while locked with a PIN, the Flipper ignores new connections. If th
    - No app: continue.
    - Cannot be closed, or still open after 5 seconds: return to the live screen, explain, and stop. Do not launch later.
 7. Start the app by its file path. Allow 15 seconds, because loading from the SD card blocks other replies. Send nothing else in that time. If another app turns out to be open after all, go back to step 3 once, then say that the Flipper is busy.
+8. If the Flipper only says that the app can't start, try once more in the console with `loader open "<path>"`, with the keys still paused, again for up to 15 seconds and with nothing else typed meanwhile. Then return to the live screen. The console leaves the largest free block about 10 KB larger than a live session does, which takes about 15 KB in all, and only its answer says why: NFC of 1.5.1 needs one free block of about 106 KB, and after hours of use the Flipper may not have one (`Preload failed, <path>: Not enough memory`). A restart frees it. Skip this try for an app that takes the USB port, and for a path that the console can't take. Without the console's answer, or with one that the manager doesn't know, name low memory first, then the app or the firmware.
+
+   If the console opened the app, wait a second, because `loader open` answers as soon as the app runs and the app goes on taking memory for its start. Then ask `free` before returning. The session needs memory when it comes back, and firmware 1.5.1 restarts the Flipper when it can't get it. With less than 24,576 bytes free in all (about 15 KB for the session and its screen, plus about 9 KB for the app while it works), or a largest free block under 4,096 bytes, close the app again as in step 6, but only if it is still the app that the console opened, check that it has gone, then return to the live screen and say that the Flipper lacks memory, with both numbers. The block is for the session's two thread stacks: `start_rpc_session` runs in a thread with a 4,096-byte stack, as `free` does, whose block is free again when the session starts, and the session's own thread then needs 3,080 bytes for its 3,072-byte stack and the heap's block header. Even if the app doesn't close, say the same, add to the details that it may still be open, and return. If `free` answers in other words, keep the app open, as before this step.
 
 Only accept paths from the list the program produced. Cancel any open confirmation after a disconnect, Mac sleep or closed tab. A launch from another tab withdraws an open confirmation. If the connection is lost while an app that takes the USB port starts, that is the expected result and not an error.
 
@@ -217,11 +220,12 @@ Known limits: an app switch made with the Flipper's own buttons between two chec
 | An app has taken the USB port | "{App} is open on the Flipper and uses the USB connection. Close it on the Flipper and this page will connect by itself." |
 | Newer or custom firmware | Connects, with "Not tested with firmware {version}. Some things may not work." |
 | No SD card | "There is no SD card in the Flipper. Insert the SD card to see your apps." |
-| No app files | "The Flipper's apps are missing from the SD card. Run the firmware update again in qFlipper." |
+| No app files | "The Flipper's apps are missing from the SD card. Stop the manager, run the firmware update again in qFlipper, then start the manager again." |
 | App list failed | "The app list couldn't be read. Refresh the list." |
 | Flipper locked | "The Flipper is locked. Press Back three times quickly on the live screen, then open {App} again." |
 | App will not close | "{App} can't be closed from here. Press Back on the live screen until it closes." |
-| App will not start | "{App} couldn't start. It may not match your firmware. Update it, then try again." |
+| App will not start | "{App} couldn't start. It may not match your firmware. Stop the manager, update the app, then start the manager again." If the Flipper doesn't say why: "{App} couldn't start. Restart the Flipper to free working memory: on the Flipper itself, hold Left and Back for 5 seconds. If that fails, stop the manager, update the app or the firmware, then start the manager again." |
+| Not enough memory for the app, or the app left too little for the live screen | "The Flipper doesn't have enough working memory to open {App}. Restart the Flipper: on the Flipper itself, hold Left and Back for 5 seconds. Then try again." |
 | App file gone | "{App} is no longer on the SD card. Choose another app." |
 | Another app keeps opening | "The Flipper is busy and can't open {App} now. Wait a moment, then try again." |
 | Connection lost during a launch | "The connection was lost while opening {App}. If {App} isn't open when the Flipper is back, open it again." |
@@ -301,7 +305,7 @@ Other programs run by the same Mac user are out of scope, because they can alrea
 - [x] Write `docs/setup.md`: first start, firmware update, common problems. Include "stop the manager before updating" (commit 21face5; sections "Start it", "Update the Flipper's firmware" and "If something doesn't work")
 - [ ] Complete the device checklist with the user
 
-**Device checklist:** follow the setup guide from scratch, use Sub-GHz, NFC and Infrared without touching the Flipper, play Snake, switch from Sub-GHz to NFC, unplug and reconnect, lock and unlock with a PIN, sleep and wake the Mac, open qFlipper while the manager is running.
+**Device checklist:** follow the setup guide from scratch, use Sub-GHz, NFC and Infrared without touching the Flipper, play Snake, switch from Sub-GHz to NFC, unplug and reconnect, lock and unlock with a PIN, sleep and wake the Mac, open qFlipper while the manager is running. When the console opens NFC with little memory left (step 8), compare `free` straight after `loader open` with `free` a second later, to check that a second is enough for the app to take its memory. Measured on 2026-12-17 with firmware 1.5.1, but not with little memory left: NFC had taken all its memory by the time `loader open` returned. From 0.01 s to 2 s after it, `free` read 37,928 to 37,976 bytes, with a largest block of 26,096 to 28,176 bytes. So the wait is a margin for apps that take memory later. The guard build then opened NFC from the page twice and closed it with Back, with no message and no restart.
 
 ## Acceptance Criteria
 
@@ -334,10 +338,11 @@ Other programs run by the same Mac user are out of scope, because they can alrea
 | Risk | Response |
 |---|---|
 | Streaming is slower than expected | Phase 1 gate, before any page work |
-| The manager interrupts a firmware update | qFlipper check, port released on old firmware, setup guide warning. A browser-based updater is not detected between its own reconnects, so the guide says to stop the manager first |
+| The manager interrupts a firmware update | qFlipper check, port released on old firmware, setup guide warning. A browser-based updater is not detected between its own reconnects, so the guide and every message that asks for an update say to stop the manager first |
 | Firmware behaves differently from its source | Phase 1 and the device checklist test the real device |
 | A later firmware changes the console text | Show "Not tested" for newer versions, and keep all console parsing in `internal/console` |
 | Closing an app loses unsaved work | Confirmation that names the app and is checked again just before closing |
+| An app that the console opened leaves too little memory for the session, and the Flipper restarts when the live screen comes back | Step 8 closes it below 24,576 bytes free or a 4,096-byte block. The session comes back all the same if the manager can't close the app, and on the next connection, without a new check, if the connection is lost or the Mac sleeps between `loader open` and the close. These cases keep the risk of a restart. The limits come from measurements with firmware 1.5.1, and other firmware may need more |
 | The protocol repository has no licence file | Fine for personal use. Settle this before sharing the program |
 
 ## Alternatives Considered

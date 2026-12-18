@@ -98,7 +98,8 @@ func (l *line) handle(request *flipperpb.Main) []*flipperpb.Main {
 	case *flipperpb.Main_AppStartRequest:
 		path := content.AppStartRequest.GetName()
 		l.f.started = append(l.f.started, path)
-		return status(l.f.load(path))
+		result, _ := l.f.load(path)
+		return status(result)
 	case *flipperpb.Main_AppLockStatusRequest:
 		return []*flipperpb.Main{{Content: &flipperpb.Main_AppLockStatusResponse{
 			AppLockStatusResponse: &flipperpb.LockStatusResponse{Locked: l.f.app != nil},
@@ -147,25 +148,47 @@ func (l *line) handle(request *flipperpb.Main) []*flipperpb.Main {
 	return status(flipperpb.CommandStatus_ERROR_NOT_IMPLEMENTED)
 }
 
-// load begins to load an app and returns how that will end.
-func (f *Flipper) load(path string) flipperpb.CommandStatus {
+// load begins to load an app and returns how that will end. For an app that can't
+// start, it also returns the reason that the loader gives.
+func (f *Flipper) load(path string) (result flipperpb.CommandStatus, reason string) {
 	i := slices.IndexFunc(f.apps, func(a App) bool { return a.Path == path })
 	switch {
 	case f.app != nil || f.loading:
-		return flipperpb.CommandStatus_ERROR_APP_SYSTEM_LOCKED
+		return flipperpb.CommandStatus_ERROR_APP_SYSTEM_LOCKED, ""
 	case i < 0 || f.noCard:
-		return flipperpb.CommandStatus_ERROR_INVALID_PARAMETERS
+		return flipperpb.CommandStatus_ERROR_INVALID_PARAMETERS, ""
 	}
 	app := newOpenApp(f.apps[i])
+	_, largest := f.memory()
+	result, reason = app.StartError, "Invalid file"
+	if result == 0 && app.Memory > largest {
+		result, reason = flipperpb.CommandStatus_ERROR_APP_CANT_START, "Not enough memory"
+	}
 	f.loading = true
 	f.after(app.StartTakes, func() {
 		f.loading = false
-		if app.StartError == 0 {
+		if result == 0 {
 			f.app = app
 			f.after(setupDelay, func() { f.setUp(app) })
 		}
 	})
-	return app.StartError
+	return result, reason
+}
+
+// memory returns how much memory is free in all, and in its largest block. The
+// model knows no other blocks: an open app holds the block that it needed to load,
+// and a session holds some memory too.
+func (f *Flipper) memory() (free, largest int) {
+	free, largest = f.freeHeap, f.largestBlock
+	if f.app != nil {
+		free -= f.app.Memory
+		largest -= f.app.Memory
+	}
+	if f.inSession() {
+		free -= sessionMemory
+		largest -= sessionMemory
+	}
+	return max(free, 0), max(min(largest, free), 0)
 }
 
 // status returns a reply that carries nothing but a status.

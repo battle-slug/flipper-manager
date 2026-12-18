@@ -36,7 +36,7 @@ func TestMessages(t *testing.T) {
 		{msgNoCard(), Message{"no_card", "There is no SD card in the Flipper.",
 			"Insert the SD card to see your apps.", ""}},
 		{msgNoApps(), Message{"no_apps", "The Flipper's apps are missing from the SD card.",
-			"Run the firmware update again in qFlipper.", ""}},
+			"Stop the manager, run the firmware update again in qFlipper, then start the manager again.", ""}},
 		{msgAppsFailed(err), Message{"apps_failed", "The app list couldn't be read.",
 			"Refresh the list.", detail}},
 		{msgLocked("NFC"), Message{"locked", "The Flipper is locked.",
@@ -46,11 +46,17 @@ func TestMessages(t *testing.T) {
 		{msgCannotClose(""), Message{"cannot_close", "The open app can't be closed from here.",
 			"Press Back on the live screen until it closes.", ""}},
 		{msgStartFailed("NFC", err), Message{"start_failed", "NFC couldn't start.",
-			"It may not match your firmware. Update it, then try again.", detail}},
+			"It may not match your firmware. Stop the manager, update the app, then start the manager again.", detail}},
 		{closedFor(msgAppMissing("NFC"), "Sub-GHz"), Message{"app_missing", "NFC is no longer on the SD card. Sub-GHz was closed.",
 			"Choose another app.", ""}},
 		{closedFor(msgStartFailed("NFC", err), ""), Message{"start_failed", "NFC couldn't start. The open app was closed.",
-			"It may not match your firmware. Update it, then try again.", detail}},
+			"It may not match your firmware. Stop the manager, update the app, then start the manager again.", detail}},
+		{msgStartFailedNoReason("NFC", err), Message{"start_failed", "NFC couldn't start.",
+			"Restart the Flipper to free working memory: on the Flipper itself, hold Left and Back for 5 seconds. If that fails, stop the manager, update the app or the firmware, then start the manager again.", detail}},
+		{msgNoMemory("NFC", err), Message{"no_memory", "The Flipper doesn't have enough working memory to open NFC.",
+			"Restart the Flipper: on the Flipper itself, hold Left and Back for 5 seconds. Then try again.", detail}},
+		{closedFor(msgNoMemory("NFC", err), "Sub-GHz"), Message{"no_memory", "The Flipper doesn't have enough working memory to open NFC. Sub-GHz was closed.",
+			"Restart the Flipper: on the Flipper itself, hold Left and Back for 5 seconds. Then try again.", detail}},
 		{msgAppMissing("NFC"), Message{"app_missing", "NFC is no longer on the SD card.",
 			"Choose another app.", ""}},
 		{msgBusy("NFC"), Message{"busy", "The Flipper is busy and can't open NFC now.",
@@ -68,15 +74,18 @@ func TestMessages(t *testing.T) {
 	}
 }
 
-// A damaged Flipper can send a name that fills the page.
+// A damaged Flipper can send a name that fills the page. With two names of 100
+// characters, the longest message, start_failed without a reason after an app was
+// closed, has 424.
 func TestMessagesCutNamesWithoutEnd(t *testing.T) {
 	endless := strings.Repeat("ä", 1<<20)
 	for _, got := range []*Message{
 		msgPortInUse(endless), msgOldFirmware(endless), msgUSBTaken(endless), msgUntestedFirmware(endless),
 		msgLocked(endless), msgCannotClose(endless), closedFor(msgStartFailed(endless, nil), endless),
+		closedFor(msgStartFailedNoReason(endless, nil), endless), closedFor(msgNoMemory(endless, nil), endless),
 		msgAppMissing(endless), msgBusy(endless), msgLaunchInterrupted(endless, nil),
 	} {
-		if n := utf8.RuneCountInString(got.Text + got.Next); n < 100 || n > 400 || !utf8.ValidString(got.Text+got.Next) {
+		if n := utf8.RuneCountInString(got.Text + got.Next); n < 100 || n > 450 || !utf8.ValidString(got.Text+got.Next) {
 			t.Errorf("%s has %d characters, want the name cut after 100", got.Code, n)
 		}
 	}

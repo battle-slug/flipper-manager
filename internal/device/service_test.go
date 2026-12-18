@@ -1132,7 +1132,7 @@ func TestSDCardWithoutApps(t *testing.T) {
 	want := &device.Message{
 		Code: "no_apps",
 		Text: "The Flipper's apps are missing from the SD card.",
-		Next: "Run the firmware update again in qFlipper.",
+		Next: "Stop the manager, run the firmware update again in qFlipper, then start the manager again.",
 	}
 	for name, apps := range map[string][]fakeflipper.App{
 		"no folder":     nil,

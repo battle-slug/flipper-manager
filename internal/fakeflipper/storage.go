@@ -32,7 +32,7 @@ func (f *Flipper) space(path string) []*flipperpb.Main {
 var shippedApps = []App{
 	{Path: "/ext/apps/Sub-GHz/subghz.fap", Name: "Sub-GHz"},
 	{Path: "/ext/apps/RFID/lfrfid.fap", Name: "125 kHz RFID"},
-	{Path: "/ext/apps/NFC/nfc.fap", Name: "NFC"},
+	{Path: "/ext/apps/NFC/nfc.fap", Name: "NFC", Memory: 106 << 10},
 	{Path: "/ext/apps/Infrared/infrared.fap", Name: "Infrared"},
 	{Path: "/ext/apps/GPIO/gpio.fap", Name: "GPIO"},
 	{Path: "/ext/apps/iButton/ibutton.fap", Name: "iButton"},

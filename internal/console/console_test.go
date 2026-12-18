@@ -3,6 +3,7 @@ package console_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -415,23 +416,32 @@ func TestVersionOfACustomBuildIsReportedAsItIs(t *testing.T) {
 var commands = []struct {
 	typed  string
 	answer string
+	limit  time.Duration // for the answer
 	run    func(context.Context, *console.Console) error
 }{
 	{
-		"device_info\r", "device_info\r\nfirmware_version              : 1.5.1\r\n\r\n>: ",
+		"device_info\r", "device_info\r\nfirmware_version              : 1.5.1\r\n\r\n>: ", 5 * time.Second,
 		func(ctx context.Context, c *console.Console) error { _, err := c.DeviceInfo(ctx); return err },
 	},
 	{
-		"loader info\r", "loader info\r\nNo application is running\r\n\r\n>: ",
+		"loader info\r", "loader info\r\nNo application is running\r\n\r\n>: ", 5 * time.Second,
 		func(ctx context.Context, c *console.Console) error { _, _, err := c.OpenApp(ctx); return err },
 	},
 	{
-		"loader close\r", "loader close\r\nNo application is running\r\n\r\n>: ",
+		"loader close\r", "loader close\r\nNo application is running\r\n\r\n>: ", 5 * time.Second,
 		func(ctx context.Context, c *console.Console) error { _, err := c.CloseApp(ctx); return err },
 	},
 	{
-		"start_rpc_session\r", "start_rpc_session\r\n",
+		"start_rpc_session\r", "start_rpc_session\r\n", 5 * time.Second,
 		func(ctx context.Context, c *console.Console) error { return c.StartSession(ctx) },
+	},
+	{
+		"loader open \"/ext/apps/NFC/nfc.fap\"\r", "loader open \"/ext/apps/NFC/nfc.fap\"\r\n\r\n>: ", 15 * time.Second,
+		func(ctx context.Context, c *console.Console) error { return c.StartApp(ctx, "/ext/apps/NFC/nfc.fap") },
+	},
+	{
+		"free\r", "free\r\nFree heap size: 1\r\nMaximum heap block: 1\r\n\r\n>: ", 5 * time.Second,
+		func(ctx context.Context, c *console.Console) error { _, err := c.FreeMemory(ctx); return err },
 	},
 }
 
@@ -457,13 +467,13 @@ func TestCancelledCommandReturnsTheContextError(t *testing.T) {
 	}
 }
 
-func TestCommandGivesUpAfterFiveSeconds(t *testing.T) {
+func TestCommandGivesUpInTime(t *testing.T) {
 	for _, command := range commands {
 		t.Run(command.typed, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				_, c := ready(t)
 				asking := running(func() error { return command.run(t.Context(), c) })
-				time.Sleep(5*time.Second - time.Millisecond)
+				time.Sleep(command.limit - time.Millisecond)
 				mustWait(t, asking)
 				time.Sleep(time.Millisecond)
 				if _, err := mustReturn(t, asking); err != console.ErrNoPrompt {
@@ -552,7 +562,7 @@ func TestLateAnswerIsNotTakenForTheNextOne(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				port, c := ready(t)
 				first := running(func() error { return command.run(t.Context(), c) })
-				time.Sleep(5 * time.Second)
+				time.Sleep(command.limit)
 				if _, err := mustReturn(t, first); err != console.ErrNoPrompt {
 					t.Fatalf("error = %v, want ErrNoPrompt", err)
 				}
@@ -687,6 +697,9 @@ func TestOpenAppRefusesAnUnexpectedAnswer(t *testing.T) {
 				if !strings.HasPrefix(err.Error(), "console: ") || !strings.Contains(err.Error(), test.want) {
 					t.Errorf("error = %v, want a console error with %q in it", err, test.want)
 				}
+				if !errors.Is(err, console.ErrUnexpected) {
+					t.Errorf("errors.Is(err, ErrUnexpected) = false for %v", err)
+				}
 				if strings.ContainsFunc(err.Error(), unicode.IsControl) {
 					t.Errorf("error = %q, want no control characters in it", err)
 				}
@@ -783,6 +796,9 @@ func TestCloseAppRefusesAnUnexpectedAnswer(t *testing.T) {
 				if got != 0 || err == nil || !strings.HasPrefix(err.Error(), "console: ") || !strings.Contains(err.Error(), "loader close") {
 					t.Errorf("CloseApp = %v, %v, want an error about loader close", got, err)
 				}
+				if !errors.Is(err, console.ErrUnexpected) {
+					t.Errorf("errors.Is(err, ErrUnexpected) = false for %v", err)
+				}
 			})
 		})
 	}
@@ -808,14 +824,14 @@ func TestStartSessionTakesTheEchoAndNothingMore(t *testing.T) {
 	})
 }
 
-func TestSlowWriteCountsTowardsTheFiveSeconds(t *testing.T) {
+func TestSlowWriteCountsTowardsTheLimit(t *testing.T) {
 	for _, command := range commands {
 		t.Run(command.typed, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				port, c := ready(t)
 				port.slow = 2 * time.Second
 				asking := running(func() error { return command.run(t.Context(), c) })
-				time.Sleep(5 * time.Second)
+				time.Sleep(command.limit)
 				if _, err := mustReturn(t, asking); err != console.ErrNoPrompt {
 					t.Errorf("error = %v, want ErrNoPrompt", err)
 				}
@@ -924,6 +940,11 @@ func TestAnswerCanBeSplitAnywhere(t *testing.T) {
 	everySplit(t, "start_rpc_session\r\n", struct{}{},
 		func(ctx context.Context, c *console.Console) (struct{}, error) {
 			return struct{}{}, c.StartSession(ctx)
+		})
+	everySplit(t, "loader open \"/ext/apps/NFC/nfc.fap\"\r\nPreload failed, /ext/apps/NFC/nfc.fap: Not enough memory\r\n\r\n>: ", true,
+		func(ctx context.Context, c *console.Console) (bool, error) {
+			err := c.StartApp(ctx, "/ext/apps/NFC/nfc.fap")
+			return errors.Is(err, console.ErrNoMemory) && err.Error() == "Preload failed, /ext/apps/NFC/nfc.fap: Not enough memory", nil
 		})
 }
 

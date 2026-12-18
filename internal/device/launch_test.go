@@ -335,15 +335,21 @@ func startFails() []fakeflipper.App {
 	}
 }
 
+// brokenFile is what a tab hears when the loader can't use NFC's file.
+var brokenFile = message("start_failed", "NFC couldn't start.", "It may not match your firmware. Stop the manager, update the app, then start the manager again.",
+	"Preload failed, /ext/apps/NFC/nfc.fap: Invalid file")
+
+// The session only says that the app can't start. The console says why.
 func TestAppFailsToStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b, tab := ready(t)
 		b.flipper.SetApps(startFails())
 		tab.Launch(nfcPath)
-		b.wait(0)
-		tab.mustGet(message("start_failed", "NFC couldn't start.", "It may not match your firmware. Update it, then try again.", "session: the app cannot start"))
+		b.wait(time.Second)
+		tab.mustGet(brokenFile)
 		tab.mustLaunch(nil)
 		tab.mustHaveApp(false, "")
+		b.mustHaveStarted(nfcPath, nfcPath)
 		b.wait(time.Minute)
 		tab.mustBeReady()
 		if n := b.flipper.Opens(); n != 1 {
@@ -358,7 +364,8 @@ func TestAppFailsToStartAfterAnotherWasClosed(t *testing.T) {
 		b.flipper.SetApps(startFails())
 		tab.Answer("1", true)
 		b.wait(time.Second)
-		tab.mustGet(message("start_failed", "NFC couldn't start. Sub-GHz was closed.", "It may not match your firmware. Update it, then try again.", "session: the app cannot start"))
+		tab.mustGet(message("start_failed", "NFC couldn't start. Sub-GHz was closed.", "It may not match your firmware. Stop the manager, update the app, then start the manager again.",
+			"Preload failed, /ext/apps/NFC/nfc.fap: Invalid file"))
 		tab.mustHaveApp(false, "")
 	})
 }
@@ -380,6 +387,17 @@ func TestEndOfALaunchSaysThatTheAppWasClosed(t *testing.T) {
 			func(f *fakeflipper.Flipper) { f.SetApps([]fakeflipper.App{{Path: subGHzPath, Name: "Sub-GHz"}}) },
 			message("app_missing", "NFC is no longer on the SD card. Sub-GHz was closed.", "Choose another app.", ""),
 		},
+		"too little memory is left": {
+			func(f *fakeflipper.Flipper) { f.SetLargestBlock(100 << 10) },
+			message("no_memory", "The Flipper doesn't have enough working memory to open NFC. Sub-GHz was closed.",
+				"Restart the Flipper: on the Flipper itself, hold Left and Back for 5 seconds. Then try again.", "Preload failed, /ext/apps/NFC/nfc.fap: Not enough memory"),
+		},
+		"the app leaves too little memory": {
+			func(f *fakeflipper.Flipper) { f.SetFreeHeap(126 << 10); f.SetLargestBlock(112 << 10) },
+			message("no_memory", "The Flipper doesn't have enough working memory to open NFC. Sub-GHz was closed.",
+				"Restart the Flipper: on the Flipper itself, hold Left and Back for 5 seconds. Then try again.",
+				"With the app open, the Flipper had 20480 bytes free, and its largest free block was 6144 bytes. The live screen needs at least 24576 bytes free and a block of 4096 bytes."),
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -389,7 +407,7 @@ func TestEndOfALaunchSaysThatTheAppWasClosed(t *testing.T) {
 				b.wait(time.Second)
 				test.meanwhile(b.flipper)
 				tab.Answer("1", true)
-				b.wait(time.Second)
+				b.wait(2 * time.Second)
 				tab.mustGet(confirm(device.Confirm{ID: "1", Target: "NFC", CloseApp: true, OpenName: "Sub-GHz"}), test.want)
 			})
 		})
@@ -489,7 +507,8 @@ func TestOpenAppWithoutAName(t *testing.T) {
 		tab.mustHaveApp(true, "")
 		tab.Answer("1", true)
 		b.wait(time.Second)
-		tab.mustGet(message("start_failed", "NFC couldn't start. The open app was closed.", "It may not match your firmware. Update it, then try again.", "session: the app cannot start"))
+		tab.mustGet(message("start_failed", "NFC couldn't start. The open app was closed.", "It may not match your firmware. Stop the manager, update the app, then start the manager again.",
+			"Preload failed, /ext/apps/NFC/nfc.fap: Invalid file"))
 	})
 }
 
@@ -590,43 +609,64 @@ func launchNFC(b *bench, tab *viewer) {
 	b.wait(2 * time.Second)
 }
 
-// duringALaunch runs launchNFC again and again. Each time, something happens at a
-// later call on the port, until the app is open before that call.
+// launchIntoLowMemory launches NFC, which leaves too little memory for the session:
+// the session can't start it, the console can, and the manager closes it again. It
+// takes 3 seconds in all.
+func launchIntoLowMemory(b *bench, tab *viewer) {
+	b.flipper.SetFreeHeap(126 << 10)
+	b.flipper.SetLargestBlock(112 << 10)
+	tab.Launch(nfcPath)
+	b.wait(3 * time.Second)
+}
+
+// duringALaunch runs launchNFC and launchIntoLowMemory again and again. Each time,
+// something happens at a later call on the port, until the launch is over before
+// that call.
 func duringALaunch(t *testing.T, happens func(b *bench), test func(b *bench, tab *viewer)) {
 	t.Helper()
-	calls := 0
-	synctest.Test(t, func(t *testing.T) {
-		b, tab := ready(t)
-		before := b.mac.callCount()
-		launchNFC(b, tab)
-		tab.mustGet(confirm(device.Confirm{ID: "1", Target: "NFC", CloseApp: true, OpenName: "Sub-GHz"}), focusRemote)
-		calls = b.mac.callCount() - before
-	})
-	for n := range calls {
-		synctest.Test(t, func(t *testing.T) {
-			b, tab := ready(t)
-			t.Cleanup(func() {
-				if t.Failed() {
-					t.Logf("this happened at call %d of %d on the port", n, calls)
-				}
+	for name, launch := range map[string]struct {
+		run  func(b *bench, tab *viewer)
+		want []device.Event // when nothing happens
+	}{
+		"after a yes":     {launchNFC, []device.Event{confirm(device.Confirm{ID: "1", Target: "NFC", CloseApp: true, OpenName: "Sub-GHz"}), focusRemote}},
+		"into low memory": {launchIntoLowMemory, []device.Event{leftTooLittle(20<<10, 6<<10)}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := 0
+			synctest.Test(t, func(t *testing.T) {
+				b, tab := ready(t)
+				before := b.mac.callCount()
+				launch.run(b, tab)
+				tab.mustGet(launch.want...)
+				calls = b.mac.callCount() - before
 			})
-			var happened atomic.Bool
-			b.mac.mu.Lock()
-			b.mac.onCall = map[int]func(){b.mac.calls + n: func() {
-				happened.Store(true)
-				happens(b)
-			}}
-			b.mac.mu.Unlock()
-			launchNFC(b, tab)
-			if happened.Load() { // the Flipper's answers come in more pieces at times
-				test(b, tab)
+			for n := range calls {
+				synctest.Test(t, func(t *testing.T) {
+					b, tab := ready(t)
+					t.Cleanup(func() {
+						if t.Failed() {
+							t.Logf("this happened at call %d of %d on the port", n, calls)
+						}
+					})
+					var happened atomic.Bool
+					b.mac.mu.Lock()
+					b.mac.onCall = map[int]func(){b.mac.calls + n: func() {
+						happened.Store(true)
+						happens(b)
+					}}
+					b.mac.mu.Unlock()
+					launch.run(b, tab)
+					if happened.Load() { // the Flipper's answers come in more pieces at times
+						test(b, tab)
+					}
+				})
 			}
 		})
 	}
 }
 
-// mustHaveEnded checks that a launch by launchNFC is over, and that its tab knows
-// how it ended.
+// mustHaveEnded checks that a launch by duringALaunch is over, and that its tab
+// knows how it ended.
 func (v *viewer) mustHaveEnded() {
 	v.t.Helper()
 	v.mustLaunch(nil)
@@ -642,7 +682,7 @@ func (v *viewer) mustHaveEnded() {
 	v.seen.events = nil
 	v.mu.Unlock()
 	switch strings.Join(got, ", ") {
-	case "launch_interrupted", "confirm, confirm_closed", "confirm, launch_interrupted", "confirm, focus_remote":
+	case "launch_interrupted", "confirm, confirm_closed", "confirm, launch_interrupted", "confirm, focus_remote", "no_memory":
 	default:
 		v.t.Errorf("the tab got the events %q, want one that says how the launch ended", got)
 	}
@@ -709,6 +749,21 @@ func TestFlipperHangsDuringALaunch(t *testing.T) {
 			b.t.Errorf("the tab shows\n\t%s\nwant it ready without a launch", stateText(got))
 		}
 		b.mustHaveStarted(started...)
+		tab.mustGet()
+	})
+}
+
+// After hours of sleep the manager connects again, at every moment of a launch.
+func TestMacSleepsDuringALaunch(t *testing.T) {
+	t.Parallel()
+	sleep := func(b *bench) { b.sleep(8 * time.Hour) }
+	duringALaunch(t, sleep, func(b *bench, tab *viewer) {
+		b.wait(10 * time.Second)
+		tab.mustHaveEnded()
+		started := b.flipper.Started()
+		b.wait(time.Minute)
+		tab.mustBeLive()              // the app may be open
+		b.mustHaveStarted(started...) // never later
 		tab.mustGet()
 	})
 }

@@ -13,6 +13,8 @@ The page and the manager talk over one WebSocket at `/ws`. Text messages are JSO
 | `{"type":"focus_remote"}` | The app this tab asked for is open now, or already was. Put the keyboard on the live screen |
 | `{"type":"stopping"}` | The manager is shutting down on purpose |
 
+A `message` that ends a launch has one of these codes: `locked`, `cannot_close`, `busy`, `app_missing`, `no_card`, `start_failed`, `no_memory`, `launch_interrupted` or `unexpected`. `no_memory` means that the Flipper said it has no free block of memory large enough for the app, or that the app, once open, left too little memory for the live screen. Then the manager tries to close it again, and if it can't, `detail` says that the app may still be open. A restart of the Flipper frees memory, and `next` says how. `start_failed` means that the app's file didn't load, or that the manager couldn't learn why the app can't start. If an app was closed for the launch, `text` says so at its end.
+
 The state is `device.State` in `internal/device/state.go`. Show apps in the order of its list. If the Flipper isn't ready and there is no `problem`, the manager is still looking for it or connecting to it. While `appsLoading` is true, the list is being read. After that, an empty list always comes with `appsProblem`.
 
 A picture is 1,025 bytes: the orientation, then the 1,024 bytes of the Flipper's 128x64 panel. Pixel (x, y) of the panel is bit `y % 8` of byte `(y / 8) * 128 + x`. A set bit is dark. Apps can draw upright, so turn the picture before showing it:
