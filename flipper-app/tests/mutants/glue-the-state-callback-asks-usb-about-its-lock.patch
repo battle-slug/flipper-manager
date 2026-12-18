@@ -1,0 +1,12 @@
+Brief, part 2 (A8): the state callback only raises a flag, and never calls furi_hal_usb_*.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -148,7 +148,7 @@
+     if(state == FuriHalUsbStateEventReset) {
+         usb_gone();
+     } else if(state != FuriHalUsbStateEventDescriptorRequest) {
+-        usb_app->asleep = state == FuriHalUsbStateEventSuspend;
++        usb_app->asleep = state == FuriHalUsbStateEventSuspend && !furi_hal_usb_is_locked();
+         usb_flag(GlueFlagSleep);
+     }
+ }

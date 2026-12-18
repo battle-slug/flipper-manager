@@ -1,0 +1,11 @@
+Notes F2: the worker takes the screen away before it ends, so that no key raises a flag on an ended thread.
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -204,7 +204,6 @@
+     glue_usb_finish(app);
+     // No key may raise a flag on this thread once it ends.
+     view_port_enabled_set(app->view_port, false);
+-    gui_remove_view_port(app->gui, app->view_port);
+ }
+ 
+ int32_t glue_worker(void* context) {

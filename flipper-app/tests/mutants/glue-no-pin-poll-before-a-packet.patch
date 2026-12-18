@@ -1,0 +1,11 @@
+Reader.h: the card's presence is polled right before ReaderEventReceived.
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -187,7 +187,6 @@
+     // pin polled right before it (reader.h).
+     uint32_t size;
+     while(!app->exit && glue_usb_read(app, &size)) {
+-        presence(app);
+         give(app, (ReaderEvent){.kind = ReaderEventReceived, .size = size});
+     }
+ }

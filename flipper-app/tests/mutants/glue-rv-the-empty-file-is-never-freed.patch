@@ -1,0 +1,11 @@
+The empty file is never freed: a file whose open failed stays listed and refuses every unmount.
+--- a/flipper/sd_card_reader.c
++++ b/flipper/sd_card_reader.c
+@@ -179,7 +179,6 @@
+     if(!card_in()) return false;
+     File* file = storage_file_alloc(app->storage);
+     if(storage_file_open(file, path, FSAM_WRITE, FSOM_OPEN_ALWAYS)) storage_file_close(file);
+-    storage_file_free(file);
+     return true;
+ }
+ 

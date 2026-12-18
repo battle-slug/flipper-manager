@@ -1,0 +1,11 @@
+Notes B5: a packet that waited on Bulk-Out is gone with a clear of its halt, and is never read.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -68,7 +68,6 @@
+ static usbd_respond usb_clear_halt(usbd_device* dev, uint8_t ep, uint32_t flag) {
+     if(!GLUE_LIVE(usb_app->session) || usb_app->recovery != usb_app->session) {
+         usbd_ep_unstall(dev, ep);
+-        if(ep == DESCRIPTORS_ENDPOINT_OUT) usb_app->rx_session = 0;
+     }
+     usb_flag(flag);
+     return usbd_ack;

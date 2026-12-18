@@ -1,0 +1,11 @@
+The input callback marks a key up at its release, so that the worker can tell a tap from a held key.
+--- a/flipper/sd_card_reader.c
++++ b/flipper/sd_card_reader.c
+@@ -158,7 +158,6 @@
+         furi_thread_flags_set(app->worker_id, (uint32_t)GlueFlagPress << button);
+     }
+     if(event->type == InputTypeRelease) {
+-        app->keys_down &= ~(1u << button);
+         furi_thread_flags_set(app->worker_id, (uint32_t)GlueFlagRelease << button);
+     }
+ }

@@ -1,0 +1,10 @@
+Notes F2: the way out unlocks USB before it switches back.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -303,6 +303,5 @@
+ void glue_usb_finish(App* app) {
+     usb_quiet(app);
+     if(furi_hal_usb_get_config() != &glue_usb) return;
+-    furi_hal_usb_unlock();
+     usb_back(app);
+ }

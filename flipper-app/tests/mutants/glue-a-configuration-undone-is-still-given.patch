@@ -1,0 +1,12 @@
+Reader.h: a configuration that a bus reset undid before the wake is not given.
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -138,7 +138,7 @@
+         glue_usb_session(app);
+         give(app, (ReaderEvent){.kind = ReaderEventBusReset});
+     }
+-    if((flags & GlueFlagConfigured) && GLUE_LIVE(app->session)) {
++    if((flags & GlueFlagConfigured)) {
+         glue_usb_session(app);
+         give(app, (ReaderEvent){.kind = ReaderEventConfigured});
+     }

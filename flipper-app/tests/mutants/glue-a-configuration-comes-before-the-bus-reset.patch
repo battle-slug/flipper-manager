@@ -1,0 +1,21 @@
+Reader.h: a bus reset or deinit is given before a configuration that waits with it.
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -118,13 +118,13 @@
+ // endpoint. A Clear Feature HALT was carried out in its request (usb.c), so
+ // the worker only halts the endpoint again if the transport asks.
+ static void usb_signals(App* app, uint32_t flags) {
++    if((flags & GlueFlagConfigured) && GLUE_LIVE(app->session)) {
++        glue_usb_session(app);
++        give(app, (ReaderEvent){.kind = ReaderEventConfigured});
++    }
+     if(flags & GlueFlagBusReset) {
+         glue_usb_session(app);
+         give(app, (ReaderEvent){.kind = ReaderEventBusReset});
+-    }
+-    if((flags & GlueFlagConfigured) && GLUE_LIVE(app->session)) {
+-        glue_usb_session(app);
+-        give(app, (ReaderEvent){.kind = ReaderEventConfigured});
+     }
+     if(flags & GlueFlagReset) {
+         glue_usb_reset(app);

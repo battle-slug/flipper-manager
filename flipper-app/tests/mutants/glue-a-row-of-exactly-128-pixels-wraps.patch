@@ -1,0 +1,12 @@
+Notes E: a row of 128 pixels fits the screen.
+--- a/flipper/sd_card_reader.c
++++ b/flipper/sd_card_reader.c
+@@ -31,7 +31,7 @@
+             const char* word = at;
+             size_t word_width = 0;
+             while(at < end && *at != ' ') word_width += width(context, *at++);
+-            if(words && used + word_width > GLUE_SCREEN_WIDTH) {
++            if(words && used + word_width >= GLUE_SCREEN_WIDTH) {
+                 // The word starts the next row, without the space before it.
+                 if(count < max) rows[count] = (GlueRow){start, (size_t)(word - 1 - start)};
+                 count++;

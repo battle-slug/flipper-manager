@@ -1,0 +1,12 @@
+Notes E: the draw callback, in the GUI thread, never waits for a lock that the worker holds.
+--- a/flipper/sd_card_reader.c
++++ b/flipper/sd_card_reader.c
+@@ -100,7 +100,7 @@
+ // next one.
+ static void draw_callback(Canvas* canvas, void* context) {
+     App* app = context;
+-    if(furi_mutex_acquire(app->mutex, 0) != FuriStatusOk) return;
++    if(furi_mutex_acquire(app->mutex, FuriWaitForever) != FuriStatusOk) return;
+     canvas_clear(canvas);
+     canvas_set_font(canvas, FontSecondary);
+     if(app->log_screen) {

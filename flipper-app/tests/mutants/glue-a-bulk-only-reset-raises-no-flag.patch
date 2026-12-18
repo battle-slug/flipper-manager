@@ -1,0 +1,11 @@
+Brief, part 2: a Bulk-Only reset is acked at once, then flagged for the worker.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -99,7 +99,6 @@
+     case ReaderSetupReset:
+         usb_app->recovery = 0;
+         usb_app->resets++;
+-        usb_flag(GlueFlagReset);
+         return usbd_ack;
+     case ReaderSetupClearHaltIn:
+         return usb_clear_halt(dev, DESCRIPTORS_ENDPOINT_IN, GlueFlagClearIn);

@@ -1,0 +1,11 @@
+Brief, part 2: the interface's deinit is reported as ReaderEventBusReset.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -133,7 +133,6 @@
+     usbd_reg_config(dev, NULL);
+     usbd_reg_endpoint(dev, DESCRIPTORS_ENDPOINT_IN, NULL);
+     usbd_reg_endpoint(dev, DESCRIPTORS_ENDPOINT_OUT, NULL);
+-    usb_gone();
+ }
+ 
+ static void usb_event(usbd_device* dev) {

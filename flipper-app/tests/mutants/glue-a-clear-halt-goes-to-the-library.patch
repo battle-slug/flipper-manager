@@ -1,0 +1,12 @@
+Brief, part 2: CLEAR_FEATURE(ENDPOINT_HALT) on our endpoints is acked by the app, not left to the library.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -71,7 +71,7 @@
+         if(ep == DESCRIPTORS_ENDPOINT_OUT) usb_app->rx_session = 0;
+     }
+     usb_flag(flag);
+-    return usbd_ack;
++    return usbd_fail;
+ }
+ 
+ // The control callback sees every setup packet before the library (notes

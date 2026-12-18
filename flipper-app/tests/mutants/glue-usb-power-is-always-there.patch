@@ -1,0 +1,12 @@
+Notes A7: USB power is VBUS above 1 V.
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -180,7 +180,7 @@
+     if(now - app->polled >= GLUE_TICK_MS) {
+         app->polled = now;
+         presence(app);
+-        give(app, (ReaderEvent){.kind = ReaderEventCable, .plugged = furi_hal_power_get_usb_voltage() > GLUE_VBUS_VOLTS});
++        give(app, (ReaderEvent){.kind = ReaderEventCable, .plugged = furi_hal_power_get_usb_voltage() > -1.0f});
+         give(app, (ReaderEvent){.kind = ReaderEventTick});
+     }
+     // Last, once any halt is cleared: the Bulk-Out packet, with the card's

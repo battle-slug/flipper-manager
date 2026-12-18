@@ -1,0 +1,16 @@
+Reader.h: a clear that the worker didn't make leaves the armed packet for the next Bulk-Only reset to clear.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -273,9 +273,9 @@
+     if(usable(app)) {
+         usbd_ep_unstall(app->dev, ep);
+         if(ep == DESCRIPTORS_ENDPOINT_OUT) app->rx_session = 0;
+-        if(ep == DESCRIPTORS_ENDPOINT_IN) app->tx_armed = false;
+-    }
+-    FURI_CRITICAL_EXIT();
++    }
++    FURI_CRITICAL_EXIT();
++    if(ep == DESCRIPTORS_ENDPOINT_IN) app->tx_armed = false;
+ }
+ 
+ // USB's mode. Every furi_hal_usb_* call blocks, and a switch takes at least

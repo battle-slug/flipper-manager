@@ -1,0 +1,11 @@
+Get Max LUN leaves data_count at the library's 120.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -94,7 +94,6 @@
+     case ReaderSetupMaxLun:
+         // The library offers its whole buffer until told less (B6).
+         req->data[0] = BOT_MAX_LUN;
+-        dev->status.data_count = 1;
+         return usbd_ack;
+     case ReaderSetupReset:
+         usb_app->recovery = 0;

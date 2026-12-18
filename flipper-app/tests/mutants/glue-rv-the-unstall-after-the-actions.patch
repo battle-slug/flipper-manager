@@ -1,0 +1,35 @@
+Notes Q1: a Clear Feature HALT takes the halt off in its own request, not in the worker after the reader's actions, where it loses the CBW that came meanwhile.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -66,10 +66,8 @@
+ // an unread Bulk-Out packet going with it (B5). Either way the worker hears of
+ // it, so that the transport can halt the endpoint again.
+ static usbd_respond usb_clear_halt(usbd_device* dev, uint8_t ep, uint32_t flag) {
+-    if(!GLUE_LIVE(usb_app->session) || usb_app->recovery != usb_app->session) {
+-        usbd_ep_unstall(dev, ep);
+-        if(ep == DESCRIPTORS_ENDPOINT_OUT) usb_app->rx_session = 0;
+-    }
++    (void)dev;
++    (void)ep;
+     usb_flag(flag);
+     return usbd_ack;
+ }
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -130,8 +130,14 @@
+         glue_usb_reset(app);
+         give(app, (ReaderEvent){.kind = ReaderEventReset});
+     }
+-    if(flags & GlueFlagClearIn) give(app, (ReaderEvent){.kind = ReaderEventClearHaltIn});
+-    if(flags & GlueFlagClearOut) give(app, (ReaderEvent){.kind = ReaderEventClearHaltOut});
++    if(flags & GlueFlagClearIn) {
++        give(app, (ReaderEvent){.kind = ReaderEventClearHaltIn});
++        if(app->recovery != app->session) glue_usb_unstall(app, DESCRIPTORS_ENDPOINT_IN);
++    }
++    if(flags & GlueFlagClearOut) {
++        give(app, (ReaderEvent){.kind = ReaderEventClearHaltOut});
++        if(app->recovery != app->session) glue_usb_unstall(app, DESCRIPTORS_ENDPOINT_OUT);
++    }
+     if(glue_usb_sent(app)) give(app, (ReaderEvent){.kind = ReaderEventSent});
+     if(flags & GlueFlagSleep) give(app, (ReaderEvent){.kind = app->asleep ? ReaderEventSuspend : ReaderEventResume});
+ }

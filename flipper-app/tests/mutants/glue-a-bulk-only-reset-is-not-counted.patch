@@ -1,0 +1,11 @@
+Reader.h: from a Bulk-Only reset until the worker gives it, no endpoint is touched.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -98,7 +98,6 @@
+         return usbd_ack;
+     case ReaderSetupReset:
+         usb_app->recovery = 0;
+-        usb_app->resets++;
+         usb_flag(GlueFlagReset);
+         return usbd_ack;
+     case ReaderSetupClearHaltIn:

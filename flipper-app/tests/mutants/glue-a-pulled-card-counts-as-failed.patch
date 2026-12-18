@@ -1,0 +1,12 @@
+Reader.h: a card call whose card left is BotCardRemoved, one that failed with the card in BotCardFailed.
+--- a/flipper/card.c
++++ b/flipper/card.c
+@@ -18,7 +18,7 @@
+     if(status == FuriStatusOk) return BotCardOk;
+     // A call that fails with the card in failed; one whose card left found
+     // no card.
+-    return furi_hal_sd_is_present() ? BotCardFailed : BotCardRemoved;
++    return BotCardFailed;
+ }
+ 
+ // The capacity in blocks of 512: the HAL counts every card so, high-capacity

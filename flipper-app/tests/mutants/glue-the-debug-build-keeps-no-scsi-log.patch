@@ -1,0 +1,12 @@
+Brief, part 2: a debug build gives the reader its SCSI log of 256 entries.
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -195,7 +195,7 @@
+ void glue_start(App* app) {
+     gui_add_view_port(app->gui, app->view_port, GuiLayerFullscreen);
+     app->polled = furi_get_tick();
+-    ReaderActions actions = reader_start(&app->reader, app->argument, (uint8_t*)app->buffer, GLUE_LOG(app), GLUE_LOG_SIZE, app->polled);
++    ReaderActions actions = reader_start(&app->reader, app->argument, (uint8_t*)app->buffer, GLUE_LOG(app), 0, app->polled);
+     carry_out(app, &actions);
+     drain(app);
+ }

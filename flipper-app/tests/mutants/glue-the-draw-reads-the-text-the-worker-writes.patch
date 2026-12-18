@@ -1,0 +1,12 @@
+Notes E: a draw that finds the worker copying the text draws nothing.
+--- a/flipper/sd_card_reader.c
++++ b/flipper/sd_card_reader.c
+@@ -100,7 +100,7 @@
+ // next one.
+ static void draw_callback(Canvas* canvas, void* context) {
+     App* app = context;
+-    if(furi_mutex_acquire(app->mutex, 0) != FuriStatusOk) return;
++    furi_mutex_acquire(app->mutex, 0);
+     canvas_clear(canvas);
+     canvas_set_font(canvas, FontSecondary);
+     if(app->log_screen) {

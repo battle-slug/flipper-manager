@@ -1,0 +1,11 @@
+D9, rule 4: the mount asks the card's status first, and mounts only an unmounted card.
+--- a/flipper/sd_card_reader.c
++++ b/flipper/sd_card_reader.c
+@@ -211,7 +211,6 @@
+     const ReaderEvent gone = {.kind = ReaderEventMount, .no_card = true};
+     ReaderEvent answer = {.kind = ReaderEventMount, .ok = true};
+     if(!card_in()) return gone;
+-    if(storage_sd_status(app->storage) == FSE_OK) return answer;
+     if(!card_in()) return gone;
+     if(storage_sd_mount(app->storage) == FSE_OK) return answer;
+     if(!card_in()) return gone;

@@ -1,0 +1,11 @@
+Reader.h (A6): the state callback is set once the switch returned, so that the old mode's suspend never counts.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -265,6 +265,7 @@
+     descriptors_string(usb_manufacturer, sizeof usb_manufacturer, DESCRIPTORS_MANUFACTURER);
+     descriptors_string(usb_product, sizeof usb_product, DESCRIPTORS_PRODUCT);
+     descriptors_string(usb_serial, sizeof usb_serial, DESCRIPTORS_SERIAL);
++    furi_hal_usb_set_state_callback(glue_usb_state, app);
+     if(!furi_hal_usb_set_config(&glue_usb, app)) return false;
+     // Only now: the old mode's suspend during the switch is not the host's
+     // (reader.h; notes A6).

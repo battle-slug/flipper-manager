@@ -243,10 +243,12 @@ typedef enum {
     // Bulk-Only Mass Storage Reset: give the reader ReaderEventReset, then end
     // the status stage (BOT 3.1).
     ReaderSetupReset,
-    // CLEAR_FEATURE (ENDPOINT_HALT) of Bulk-In or Bulk-Out: the USB stack clears
-    // the halt; then give the reader ReaderEventClearHaltIn or
-    // ReaderEventClearHaltOut, so that the transport halts the endpoint again
-    // during a reset recovery (BOT 6.6.1; USB 2.0 9.4.1).
+    // CLEAR_FEATURE (ENDPOINT_HALT) of Bulk-In or Bulk-Out: the glue takes the
+    // halt off in the same request, as the USB stack would, unless a reset
+    // recovery still waits for its Bulk-Only reset (BOT 5.3.4); then it gives
+    // the reader ReaderEventClearHaltIn or ReaderEventClearHaltOut, so that the
+    // transport halts the endpoint again during a reset recovery (BOT 6.6.1;
+    // USB 2.0 9.4.1). The transport halts only for a reset recovery.
     ReaderSetupClearHaltIn,
     ReaderSetupClearHaltOut,
 } ReaderSetup;

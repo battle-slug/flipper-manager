@@ -1,0 +1,12 @@
+Reader.h: the polls come every 100 ms, not at every wake.
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -177,7 +177,7 @@
+     buttons(app, flags);
+     // Every GLUE_TICK_MS: the card's pin, USB power and the clock (reader.h).
+     uint32_t now = furi_get_tick();
+-    if(now - app->polled >= GLUE_TICK_MS) {
++    if(now - app->polled >= 0) {
+         app->polled = now;
+         presence(app);
+         give(app, (ReaderEvent){.kind = ReaderEventCable, .plugged = furi_hal_power_get_usb_voltage() > GLUE_VBUS_VOLTS});

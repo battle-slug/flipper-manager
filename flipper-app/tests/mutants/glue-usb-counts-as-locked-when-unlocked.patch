@@ -1,0 +1,12 @@
+D4: the USB check tells the app's mode unlocked from locked.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -276,7 +276,7 @@
+ LendUsb glue_usb_check(App* app) {
+     (void)app;
+     if(furi_hal_usb_get_config() != &glue_usb) return LendUsbOther;
+-    return furi_hal_usb_is_locked() ? LendUsbOurs : LendUsbUnlocked;
++    return LendUsbOurs;
+ }
+ 
+ // usb_quiet clears the state callback, a single global slot that would

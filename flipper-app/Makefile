@@ -1,5 +1,5 @@
-# The SD Card Reader app: tests of its core on the Mac, their coverage, and the
-# app's build with ufbt. Paths are relative, because the commit checks run this
+# The SD Card Reader app: tests of its core and its glue on the Mac, their
+# coverage, and the app's build with ufbt. Paths are relative, because the commit checks run this
 # in a copy of the repository in another folder.
 
 # Xcode's clang builds the tests for coverage.
@@ -51,13 +51,20 @@ run = $(LIMIT) $(1) > $(1).txt; status=$$?; cat $(1).txt; \
 	{ echo "$(2): $(1) failed. A pass ends with exit code 0 and the runner's line that all tests passed."; exit 1; }
 
 CORE = $(wildcard core/*.c)
-TESTS = $(wildcard tests/*_test.c) tests/run.c
+TESTS = $(filter-out tests/glue_%,$(wildcard tests/*_test.c)) tests/run.c
 # The card images that the FAT32 module's tests build.
 TESTS += tests/fat_image.c
 # The USB recorder, a test double of the glue and the host.
 TESTS += tests/usb_recorder.c
 # The memory card, a test double of the SD card with failing blocks and removal.
 TESTS += tests/mem_card.c
+
+# The glue, the code for the Flipper in flipper/, is built on the Mac against
+# fakes of the SDK written by hand in tests/fake_sdk/ (decision D10), with
+# the SCSI log of a debug build. Its tests and their world are tests/glue_*.
+GLUE = $(wildcard flipper/*.c)
+GLUE_TESTS = $(wildcard tests/glue_*_test.c) tests/glue_world.c $(wildcard tests/fake_sdk/*.c) tests/run.c
+GLUE_CFLAGS = -Itests/fake_sdk -DGLUE_SCSI_LOG
 
 # The app is built against the SDK of firmware 1.5.1 for the f7, API 88.2.
 UFBT = ufbt
@@ -78,6 +85,8 @@ test: sanitizers
 	@out=$$($(LIMIT) build/test/empty); [ $$? = 1 ] && [ "$$out" = "no tests ran" ] || { echo "test: a run without tests didn't fail"; exit 1; }
 	@$(TEST_CC) $(CFLAGS) $(SANITIZE) -o build/test/tests $(CORE) $(TESTS)
 	@$(call run,build/test/tests,test)
+	@$(TEST_CC) $(CFLAGS) $(GLUE_CFLAGS) $(SANITIZE) -o build/test/glue $(CORE) $(GLUE) $(GLUE_TESTS)
+	@$(call run,build/test/glue,test)
 
 # The property test of tests/reader_test.c runs 200 random lends in make check
 # (PROPERTY_SEEDS). make property runs SEEDS of them, with both sanitizers and
@@ -114,18 +123,20 @@ sanitizers:
 		echo "test: no compiler here has an AddressSanitizer and an UndefinedBehaviorSanitizer that work (build/test/probe.txt has the last try). Install Homebrew's LLVM with: brew install llvm"; exit 1; \
 	fi
 
-# Fails unless every file in core/ has all of its lines, functions, regions and
-# branches run by the tests. The check first proves that it fails on a sample.
+# Fails unless every file in core/ and flipper/ has all of its lines,
+# functions, regions and branches run by the tests, which are built into one
+# program for it. The check first proves that it fails on a sample.
 coverage:
 	@mkdir -p build/coverage
-	@folders=$$(find core -mindepth 1 -type d); [ -z "$$folders" ] || { echo "coverage: core/ has folders:" $$folders". The tests and the app build only core/*.c, so keep it flat."; exit 1; }
+	@folders=$$(find core flipper -mindepth 1 -type d); [ -z "$$folders" ] || { echo "coverage: core/ or flipper/ has folders:" $$folders". The tests and the app build only core/*.c and flipper/*.c, so keep them flat."; exit 1; }
 	@{ awk -f tests/coverage.awk tests/coverage_sample.txt; echo "exit $$?"; \
 	  sed 1s/Branches/Paths/ tests/coverage_sample.txt | awk -f tests/coverage.awk; echo "exit $$?"; \
 	  grep -v '^core/' tests/coverage_sample.txt | awk -f tests/coverage.awk; echo "exit $$?"; \
+	  grep -v '^flipper/' tests/coverage_sample.txt | awk -f tests/coverage.awk; echo "exit $$?"; \
 	} > build/coverage/sample.txt
 	@diff -u tests/coverage_sample.out build/coverage/sample.txt
 	@[ -x "$(LLVM_PROFDATA)" ] && [ -x "$(LLVM_COV)" ] || { echo "coverage: $(CC) has no llvm-profdata and llvm-cov in its own folder, and those of another compiler could misread its profile"; exit 1; }
-	@$(CC) $(CFLAGS) $(COVERAGE) -o build/coverage/tests $(CORE) $(TESTS)
+	@$(CC) $(CFLAGS) $(GLUE_CFLAGS) $(COVERAGE) -o build/coverage/tests $(CORE) $(GLUE) $(TESTS) $(filter-out tests/run.c,$(GLUE_TESTS))
 	@export LLVM_PROFILE_FILE=build/coverage/tests.profraw; $(call run,build/coverage/tests,coverage)
 	@"$(LLVM_PROFDATA)" merge -sparse -o build/coverage/tests.profdata build/coverage/tests.profraw
 	@"$(LLVM_COV)" report -instr-profile=build/coverage/tests.profdata build/coverage/tests > build/coverage/report.txt
@@ -142,17 +153,21 @@ ARM = $(CC) --target=thumbv7em-none-eabi -ffreestanding -fsyntax-only $(CFLAGS) 
 arm:
 	@! $(ARM) tests/arm_sample.c 2> /dev/null || { echo "arm: the 32-bit check passed tests/arm_sample.c, which narrows a 64-bit value to a 32-bit size_t"; exit 1; }
 	@$(ARM) $(CORE)
+	@$(ARM) -Itests/fake_sdk $(GLUE)
 
 # The mutation check: deliberate mistakes, one patch each in tests/mutants/,
-# planted one at a time by tests/mutant.sh in a copy of the core and the
-# tests under build/mutants/, built without sanitizers and run, four at a
-# time. A mistake counts as caught only if it builds and a test then fails.
+# planted one at a time by tests/mutant.sh in a copy of the core, the glue and
+# the tests under build/mutants/, built without sanitizers and run, four at a
+# time. A patch named glue-* builds the glue and its tests, any other the
+# core and its tests. A mistake counts as caught only if it builds and a test then fails.
 # One that survives fails the check, and so do a patch that no longer
 # applies and a mistake that stops the build: rewrite that patch. The check
 # first proves that it tells these apart, on the sample app and mistakes in
 # tests/mutant_samples/.
 MUTANTS = $(wildcard tests/mutants/*.patch)
-plant = OUT="$(1)" CC="$(CC)" CFLAGS="$(filter-out -g,$(CFLAGS))" CORE="$(2)" TESTS="$(3)" SECONDS_MAX=$(SECONDS_MAX) xargs -n 1 -P 4 sh
+plant = OUT="$(1)" CC="$(CC)" CFLAGS="$(filter-out -g,$(CFLAGS))" CORE="$(2)" TESTS="$(3)" \
+	GLUE_CORE="$(CORE) $(GLUE)" GLUE_TESTS="$(GLUE_TESTS)" GLUE_CFLAGS="$(GLUE_CFLAGS)" \
+	SECONDS_MAX=$(SECONDS_MAX) xargs -n 1 -P 4 sh
 
 mutants:
 	@mkdir -p build/mutants/samples
@@ -169,13 +184,15 @@ mutants:
 	echo "mutants: all $(words $(MUTANTS)) mistakes caught"
 
 # Builds the app into build/fap/dist. ufbt writes next to the app it builds, so
-# it builds a copy. It neither installs nor starts the app.
+# it builds a copy. It neither installs nor starts the app. make fap LOG=1
+# makes the debug build, with the SCSI log and its screen.
 fap:
 	@command -v $(UFBT) > /dev/null || { echo "fap: ufbt is missing. Install it with: pipx install ufbt"; exit 1; }
 	@sdk=$$($(UFBT) status sdk_dir 2>/dev/null) && grep -qx 'Version,+,$(API),,' "$$sdk/sdk_headers/f7_sdk/targets/f7/api_symbols.csv" || { echo "fap: ufbt has another SDK than that of firmware 1.5.1, API $(API). Get it with: ufbt update --hw-target f7 --url $(SDK)"; exit 1; }
 	@rm -rf build/fap
 	@mkdir -p build/fap
 	@cp -R application.fam core flipper build/fap/
+	@[ -z "$(LOG)" ] || awk '/^\)$$/ { print "    cdefines=[\"GLUE_SCSI_LOG\"]," } { print }' application.fam > build/fap/application.fam
 	@cd build/fap && $(UFBT)
 
 clean:

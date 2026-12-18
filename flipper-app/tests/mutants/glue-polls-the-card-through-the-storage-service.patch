@@ -1,0 +1,12 @@
+Reader.h: the glue polls the card with the HAL and makes no storage call of its own.
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -169,7 +169,7 @@
+ }
+ 
+ static void presence(App* app) {
+-    give(app, (ReaderEvent){.kind = ReaderEventPresence, .present = furi_hal_sd_is_present()});
++    give(app, (ReaderEvent){.kind = ReaderEventPresence, .present = storage_sd_status(app->storage) != FSE_NOT_READY});
+ }
+ 
+ void glue_signals(App* app, uint32_t flags) {

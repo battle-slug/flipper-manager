@@ -1,0 +1,11 @@
+Notes A9, B5: usbd_ep_write has no length check, so the glue never writes more than 64 bytes.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -212,7 +212,6 @@
+ 
+ bool glue_usb_send(App* app, const uint8_t* data, uint32_t size) {
+     // The driver doesn't check the length (B4).
+-    if(size > DESCRIPTORS_PACKET_SIZE) return false;
+     int32_t sent = 0;
+     bool live;
+     FURI_CRITICAL_ENTER();

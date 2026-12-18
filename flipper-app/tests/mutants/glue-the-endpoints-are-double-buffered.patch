@@ -1,0 +1,12 @@
+Notes B3: both endpoints are single-buffered bulk.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -34,7 +34,7 @@
+         usb_gone();
+         return usbd_ack;
+     }
+-    if(!usbd_ep_config(dev, DESCRIPTORS_ENDPOINT_IN, USB_EPTYPE_BULK, DESCRIPTORS_PACKET_SIZE) ||
++    if(!usbd_ep_config(dev, DESCRIPTORS_ENDPOINT_IN, USB_EPTYPE_BULK | 0x04, DESCRIPTORS_PACKET_SIZE) ||
+        !usbd_ep_config(dev, DESCRIPTORS_ENDPOINT_OUT, USB_EPTYPE_BULK, DESCRIPTORS_PACKET_SIZE)) {
+         usbd_ep_deconfig(dev, DESCRIPTORS_ENDPOINT_IN);
+         usbd_ep_deconfig(dev, DESCRIPTORS_ENDPOINT_OUT);

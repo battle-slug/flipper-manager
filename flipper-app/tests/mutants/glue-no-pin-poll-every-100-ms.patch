@@ -1,0 +1,11 @@
+Reader.h: the card's presence is polled every 100 ms.
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -179,7 +179,6 @@
+     uint32_t now = furi_get_tick();
+     if(now - app->polled >= GLUE_TICK_MS) {
+         app->polled = now;
+-        presence(app);
+         give(app, (ReaderEvent){.kind = ReaderEventCable, .plugged = furi_hal_power_get_usb_voltage() > GLUE_VBUS_VOLTS});
+         give(app, (ReaderEvent){.kind = ReaderEventTick});
+     }

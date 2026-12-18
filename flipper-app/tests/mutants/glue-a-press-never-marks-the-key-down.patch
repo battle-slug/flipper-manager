@@ -1,0 +1,11 @@
+The input callback marks a key down at its press, so that the worker can tell a held key from a tap.
+--- a/flipper/sd_card_reader.c
++++ b/flipper/sd_card_reader.c
+@@ -154,7 +154,6 @@
+     int button = button_of(event->key);
+     if(button < 0) return;
+     if(event->type == InputTypePress) {
+-        app->keys_down |= 1u << button;
+         furi_thread_flags_set(app->worker_id, (uint32_t)GlueFlagPress << button);
+     }
+     if(event->type == InputTypeRelease) {

@@ -1,0 +1,11 @@
+Notes Q1: the transport's halt marks a reset recovery, whose clears keep the halt until the Bulk-Only reset.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -260,7 +260,6 @@
+     FURI_CRITICAL_ENTER();
+     if(usable(app)) {
+         usbd_ep_stall(app->dev, ep);
+-        app->recovery = app->session;
+         if(ep == DESCRIPTORS_ENDPOINT_OUT) app->rx_session = 0;
+         // The queued packet never goes, and the next reset keeps the halt.
+         if(ep == DESCRIPTORS_ENDPOINT_IN) app->tx_armed = false;

@@ -1,0 +1,11 @@
+Notes F2: the way out clears the state callback, a global slot that would call into the freed app.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -301,7 +301,6 @@
+ }
+ 
+ void glue_usb_finish(App* app) {
+-    usb_quiet(app);
+     if(furi_hal_usb_get_config() != &glue_usb) return;
+     furi_hal_usb_unlock();
+     usb_back(app);

@@ -1,0 +1,12 @@
+Brief, part 2: every other request gets usbd_fail, so that the library's own handling runs.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -100,7 +100,7 @@
+         dev->status.data_count = 1;
+         return usbd_ack;
+     }
+-    return usbd_fail;
++    return usbd_ack;
+ }
+ 
+ // init runs in the UsbDriver thread at the switch, and again at each re-init

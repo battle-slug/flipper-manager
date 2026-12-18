@@ -1,0 +1,12 @@
+Reader.h: ReaderActionCheckCard asks the card-detect pin.
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -51,7 +51,7 @@
+         glue_queue_push(app, (ReaderEvent){.kind = ReaderEventCard, .card = glue_card_io(action)});
+         break;
+     case ReaderActionCheckCard:
+-        glue_queue_push(app, (ReaderEvent){.kind = ReaderEventChecked, .present = furi_hal_sd_is_present()});
++        glue_queue_push(app, (ReaderEvent){.kind = ReaderEventChecked, .present = true});
+         break;
+     case ReaderActionMakeFiles:
+         glue_queue_push(app, glue_make_files(app));

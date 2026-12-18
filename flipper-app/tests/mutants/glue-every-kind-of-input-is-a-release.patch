@@ -1,0 +1,12 @@
+Brief, part 2: the input callback raises a flag for a press or a release, and for nothing else.
+--- a/flipper/sd_card_reader.c
++++ b/flipper/sd_card_reader.c
+@@ -157,7 +157,7 @@
+         app->keys_down |= 1u << button;
+         furi_thread_flags_set(app->worker_id, (uint32_t)GlueFlagPress << button);
+     }
+-    if(event->type == InputTypeRelease) {
++    if(event->type != InputTypePress) {
+         app->keys_down &= ~(1u << button);
+         furi_thread_flags_set(app->worker_id, (uint32_t)GlueFlagRelease << button);
+     }

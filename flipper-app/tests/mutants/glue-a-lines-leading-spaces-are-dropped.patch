@@ -1,0 +1,11 @@
+Texts: a line's leading spaces stay at the start of its row.
+--- a/flipper/sd_card_reader.c
++++ b/flipper/sd_card_reader.c
+@@ -26,7 +26,6 @@
+         const char* at = line;
+         size_t used = 0;
+         bool words = false;
+-        while(at < end && *at == ' ') used += width(context, *at++);
+         while(at < end) {
+             const char* word = at;
+             size_t word_width = 0;

@@ -1,0 +1,11 @@
+Reader.h: once the worker gives the Bulk-Only reset, the endpoints serve the next command.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -206,7 +206,6 @@
+ }
+ 
+ void glue_usb_reset(App* app) {
+-    app->resets_seen = app->resets;
+     if(app->tx_armed) glue_usb_unstall(app, DESCRIPTORS_ENDPOINT_IN);
+ }
+ 
