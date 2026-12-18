@@ -7,17 +7,20 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 )
 
 // checkCode checks that the code in tree is formatted, sound and tested. The
-// tools that test the page are in the folder pageTools.
-func checkCode(tree, coverage, pageTools string) error {
+// tools that test the page are in the folder pageTools. app holds the names in
+// the folder flipper-app as Git has them.
+func checkCode(tree, coverage, pageTools string, app []string) error {
 	problems := together(
 		func() error { return checkProgram(tree, coverage) },
 		func() error { return checkPage(filepath.Join(tree, "web"), pageTools) },
+		func() error { return checkApp(filepath.Join(tree, "flipper-app"), app) },
 	)
 	if problems != nil {
 		return fmt.Errorf("Refused: the code is not ready.\n\n%w", problems)
@@ -133,6 +136,38 @@ func checkPage(page, tools string) error {
 	// The same variables would point the page's tests at the user's repository.
 	if out, err := command(page, without("GIT_"), nil, "node", "--run", "test"); err != nil {
 		return fmt.Errorf("%w%s", err, out)
+	}
+	return nil
+}
+
+// checkApp runs the Flipper app's tests, which also measure their coverage.
+// names are those in the folder app as Git has them.
+func checkApp(app string, names []string) error {
+	if len(names) == 0 {
+		return nil
+	}
+	// make reads a GNUmakefile or a makefile before the Makefile. A Mac's disk
+	// keeps only one of two names that differ only in case, so the copy that the
+	// checks run on can hold another file than Git does, whatever the case.
+	for _, name := range names {
+		if strings.EqualFold(name, "GNUmakefile") || (strings.EqualFold(name, "makefile") && name != "Makefile") {
+			return fmt.Errorf("gate: flipper-app has a %s, which make may read instead of its Makefile", name)
+		}
+	}
+	if !slices.Contains(names, "Makefile") {
+		return errors.New("gate: flipper-app has no Makefile, so its tests can't run")
+	}
+	// make gets only what it needs: where programs and temporary files are, the
+	// home folder that Homebrew needs, Xcode's folder and the language. The
+	// developer's other settings would change what the checks do: MAKEFLAGS=n
+	// runs nothing, LSAN_OPTIONS can let AddressSanitizer go on after a report,
+	// and CCC_OVERRIDE_OPTIONS changes every call of clang.
+	env := slices.DeleteFunc(os.Environ(), func(v string) bool {
+		name, _, _ := strings.Cut(v, "=")
+		return !slices.Contains([]string{"PATH", "HOME", "TMPDIR", "DEVELOPER_DIR", "LANG"}, name) && !strings.HasPrefix(name, "LC_")
+	})
+	if out, err := command(app, env, nil, "make", "check"); err != nil {
+		return fmt.Errorf("The Flipper app's tests or their coverage fail. Run them with: make -C flipper-app check\n%w%s", err, out)
 	}
 	return nil
 }

@@ -41,7 +41,7 @@ func TestAHangingTestIsNamed(t *testing.T) {
 		"go.mod":    "module example.com/m\n",
 		"m_test.go": "package m\n\nimport (\n\t\"testing\"\n\t\"time\"\n)\n\nfunc TestForever(t *testing.T) { time.Sleep(80 * time.Second) }\n",
 	})
-	if err := checkCode(dir, filepath.Join(t.TempDir(), "coverage"), ""); err == nil || !strings.Contains(err.Error(), "running tests:\n\t\tTestForever") {
+	if err := checkCode(dir, filepath.Join(t.TempDir(), "coverage"), "", nil); err == nil || !strings.Contains(err.Error(), "running tests:\n\t\tTestForever") {
 		t.Errorf("got error %v, want one that names the test", err)
 	}
 }

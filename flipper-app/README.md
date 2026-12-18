@@ -1,0 +1,42 @@
+# SD Card Reader
+
+A Flipper Zero app that will lend the Flipper's SD card to a Mac over USB, so that Finder shows it like a card reader. It will speak USB Mass Storage: Bulk-Only Transport and the SCSI commands that macOS sends.
+
+It is written from scratch for this project, from the USB and SCSI specifications and the Flipper SDK's public headers, with tests from its first line. It uses no other app's code. Like the rest of the repository, it is under the MIT licence.
+
+## State
+
+Foundation only. It doesn't lend the card yet.
+
+- `core/`: portable C11 that includes no Flipper header and is tested on the Mac. So far it reads and writes the wrappers of Bulk-Only Transport 1.0: the command block wrapper (CBW, sections 5.1 and 6.2) and the command status wrapper (CSW, 5.2).
+- `flipper/`: the code that only runs on the Flipper. For now it shows the app's name and ends on Back.
+- `tests/`: our own small test harness (`check.h`, `run.c`) and the tests of the core.
+
+## Test
+
+You need the Xcode Command Line Tools: `xcode-select --install`. On macOS 26 with Xcode 17, you also need Homebrew's LLVM for the sanitizers: `brew install llvm`
+
+| Command | Does |
+|---|---|
+| `make -C flipper-app test` | Builds the core and its tests once, with `-std=c11 -Wall -Wextra -Werror -Wundef -Wdouble-promotion` and both AddressSanitizer and UndefinedBehaviorSanitizer, and runs them. First it checks that the harness reports failures and fails, and that a run without tests fails. It shows the first 20 failed checks and counts all. It stops a test program after 20 seconds, and fails unless the program ends with exit code 0 and its last line is the runner's count of passed tests. |
+| `make -C flipper-app coverage` | Builds and runs the tests again with coverage, and fails unless they run every line, function, region and branch of each file in `core/`. `build/coverage/core.txt` shows what they miss. It refuses folders in `core/`, which neither the tests nor the app would build. |
+| `make -C flipper-app check` | Both. The commit checks run this whenever the committed tree has a `flipper-app` folder. They refuse a commit whose `flipper-app` has no Makefile, or has a `GNUmakefile` or `makefile` in any case, which make may read instead. |
+| `make -C flipper-app clean` | Removes `build/`, where all output goes. |
+
+Write each test before its code, and watch it fail first. Code that no test can reach is removed, not left out of the coverage.
+
+### Which compiler
+
+Xcode 17's AddressSanitizer hangs before `main` on macOS 26. So `make test` takes both sanitizers from the first of two compilers whose own work: `CC_SANITIZE`, Xcode's clang, then `CC_LLVM`, Homebrew's LLVM clang, which it finds with `brew --prefix llvm`. To decide, it builds two probes with both sanitizers and runs them, with 5 seconds for each step. `tests/asan_probe.c` reads one byte past an array, and `tests/ubsan_probe.c` adds 1 to the largest int. A compiler counts only if AddressSanitizer reports the read, UndefinedBehaviorSanitizer reports the overflow, and each report stops its probe with a failure. `make test` says which compiler it took. With neither, it fails, runs no test, and says to install Homebrew's LLVM: `brew install llvm`.
+
+The Makefile sets the sanitizers' options itself: `ASAN_OPTIONS` and `UBSAN_OPTIONS` to `abort_on_error=1:halt_on_error=1`, and `LSAN_OPTIONS` to nothing. So a report stops the program and fails the run, whatever your own options say.
+
+The coverage uses Xcode's clang, `CC`. Only that compiler's own `llvm-profdata` and `llvm-cov` read the coverage, because another version could misread it. `make coverage` takes them from the folder that `$(CC) --version` names as `InstalledDir`, never from `PATH`, and fails if they aren't there.
+
+The commit checks give make only `PATH`, `HOME`, `TMPDIR`, `DEVELOPER_DIR`, `LANG` and the `LC_` variables. Your other settings can change what make, the compilers and the sanitizers do: `MAKEFLAGS=n` runs nothing, and `CCC_OVERRIDE_OPTIONS` changes every call of clang. When you run `make check` yourself, it still reads them, and so do the compilers' own configuration files.
+
+## Build
+
+`make -C flipper-app fap` builds `build/fap/dist/sd_card_reader.fap` with ufbt, against the SDK of firmware 1.5.1 for the f7, API 88.2. It refuses another SDK and says how to get the right one. It neither installs nor starts the app. [docs/development.md](../docs/development.md#the-flipper-apps-c-code) says how to install ufbt.
+
+The commit checks don't build the app, because ufbt and its SDK aren't always installed. So run `make -C flipper-app fap` yourself before every commit that touches `flipper-app/`: the SDK compiles the core with its own flags too.

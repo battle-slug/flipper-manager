@@ -1,0 +1,10 @@
+coverage: core/branches.c leaves 0 of 36 regions, 0 of 4 functions, 0 of 28 lines and 1 of 18 branches untested
+coverage: core/functions.c leaves 0 of 36 regions, 1 of 4 functions, 0 of 28 lines and 0 of 18 branches untested
+coverage: core/lines.c leaves 0 of 36 regions, 0 of 4 functions, 2 of 28 lines and 0 of 18 branches untested
+coverage: core/regions.c leaves 3 of 36 regions, 0 of 4 functions, 0 of 28 lines and 0 of 18 branches untested
+coverage: every file in core/ needs all of them tested. build/coverage/core.txt shows what isn't.
+exit 1
+coverage: llvm-cov reports other columns than this check knows
+exit 1
+coverage: the report has no file in core/
+exit 1

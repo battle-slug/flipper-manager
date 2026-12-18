@@ -1,0 +1,26 @@
+tests/selftest.c:13: a_check_that_fails: 1 + 1 == 3 is false
+tests/selftest.c:17: numbers_that_differ: UINT32_MAX is 4294967295 (0xffffffff), want 2147483648 (0x80000000)
+tests/selftest.c:27: a_table [one more]: rows[i].got is 2 (0x2), want 3 (0x3)
+tests/selftest.c:32: a_row_ends_with_its_test: 0 is false
+tests/selftest.c:37: bytes_that_differ: got differs from want at byte 3 of 4
+  got  0: 55 53 42 53
+  want 0: 55 53 42 43
+tests/selftest.c:43: bytes_that_differ_far_in: got differs from want at byte 37 of 40
+  got  32: 00 00 00 00 00 ff 00 00
+  want 32: 00 00 00 00 00 00 00 00
+tests/selftest.c:47: a_failed_check_says_so: 1 is 1 (0x1), want 2 (0x2)
+tests/selftest.c:47: a_failed_check_says_so: 0 is false
+tests/selftest.c:53: many_checks_that_fail: i is 0 (0x0), want 15 (0xf)
+tests/selftest.c:53: many_checks_that_fail: i is 1 (0x1), want 15 (0xf)
+tests/selftest.c:53: many_checks_that_fail: i is 2 (0x2), want 15 (0xf)
+tests/selftest.c:53: many_checks_that_fail: i is 3 (0x3), want 15 (0xf)
+tests/selftest.c:53: many_checks_that_fail: i is 4 (0x4), want 15 (0xf)
+tests/selftest.c:53: many_checks_that_fail: i is 5 (0x5), want 15 (0xf)
+tests/selftest.c:53: many_checks_that_fail: i is 6 (0x6), want 15 (0xf)
+tests/selftest.c:53: many_checks_that_fail: i is 7 (0x7), want 15 (0xf)
+tests/selftest.c:53: many_checks_that_fail: i is 8 (0x8), want 15 (0xf)
+tests/selftest.c:53: many_checks_that_fail: i is 9 (0x9), want 15 (0xf)
+tests/selftest.c:53: many_checks_that_fail: i is 10 (0xa), want 15 (0xf)
+tests/selftest.c:53: many_checks_that_fail: i is 11 (0xb), want 15 (0xf)
+Only the first 20 failed checks are shown.
+9 tests, 27 checks, 23 failed in 8 tests

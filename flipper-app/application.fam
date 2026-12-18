@@ -1,0 +1,14 @@
+# The SD Card Reader app for ufbt. It builds the code for the Flipper in
+# flipper/ and the core, so that the core also passes the SDK's flags. The
+# tests are for the Mac and stay out.
+App(
+    appid="sd_card_reader",
+    name="SD Card Reader",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="sd_card_reader_app",
+    requires=["gui"],
+    stack_size=2 * 1024,
+    fap_category="USB",
+    fap_version=(0, 1),
+    sources=["flipper/*.c", "core/*.c"],
+)

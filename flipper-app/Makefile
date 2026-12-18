@@ -1,0 +1,129 @@
+# The SD Card Reader app: tests of its core on the Mac, their coverage, and the
+# app's build with ufbt. Paths are relative, because the commit checks run this
+# in a copy of the repository in another folder.
+
+# Xcode's clang builds the tests for coverage.
+CC = xcrun clang
+# The SDK also refuses an undefined macro in #if and a float made double.
+CFLAGS = -std=c11 -Wall -Wextra -Werror -Wundef -Wdouble-promotion -g
+SANITIZE = -fsanitize=address,undefined -fno-sanitize-recover=all
+# The coverage mapping names files relative to this folder.
+COVERAGE = -fprofile-instr-generate -fcoverage-mapping -fcoverage-compilation-dir=.
+# Only the tools of the compiler that made a profile are sure to read it right.
+# So they come from that compiler's own folder, never from PATH.
+TOOLS = $(shell $(CC) --version 2> /dev/null | sed -n 's/^InstalledDir: //p')
+LLVM_PROFDATA = $(TOOLS)/llvm-profdata
+LLVM_COV = $(TOOLS)/llvm-cov
+
+# The sanitizers read their options from these variables, AddressSanitizer
+# from all three. Set here, the developer's own can't change what a report
+# does: it stops the program, which then fails.
+export ASAN_OPTIONS = abort_on_error=1:halt_on_error=1
+export UBSAN_OPTIONS = abort_on_error=1:halt_on_error=1
+export LSAN_OPTIONS =
+
+# The AddressSanitizer of Xcode 17 hangs before main on macOS 26. So the tests
+# get both sanitizers from the first of two compilers whose own work:
+# CC_SANITIZE, Xcode's clang, then CC_LLVM, Homebrew's LLVM clang, wherever
+# Homebrew put it.
+CC_SANITIZE = $(CC)
+CC_LLVM = $$(brew --prefix llvm 2>/dev/null)/bin/clang
+TEST_CC = $(shell cat build/test/compiler)
+
+# $(call limit,seconds) runs a program for at most that long. Then perl's alarm
+# stops it, with status 142. A program that can't start fails with 127.
+limit = perl -e 'alarm $(1); exec { $$ARGV[0] } @ARGV; print STDERR "could not start $$ARGV[0]: $$!\n"; exit 127'
+# Every program that the tests build runs for at most 20 seconds, well within
+# the commit checks' minute.
+SECONDS_MAX = 20
+LIMIT = $(call limit,$(SECONDS_MAX))
+# Building a probe and running it get 5 seconds each. That is how long make
+# check waits for a sanitizer that hangs.
+PROBE = $(call limit,5)
+
+# $(call run,program,step) runs a program of tests and shows what it printed.
+# It fails unless the program ends with status 0 and its last line is the
+# runner's count of passed tests, so a program that stops early or never
+# starts passes nothing.
+run = $(LIMIT) $(1) > $(1).txt; status=$$?; cat $(1).txt; \
+	[ $$status != 142 ] || { echo "$(2): $(1) took longer than $(SECONDS_MAX) seconds and was stopped"; exit 1; }; \
+	[ $$status = 0 ] && tail -n 1 $(1).txt | grep -Eqx '[0-9]+ tests, [0-9]+ checks, all passed' || \
+	{ echo "$(2): $(1) failed. A pass ends with exit code 0 and the runner's line that all tests passed."; exit 1; }
+
+CORE = $(wildcard core/*.c)
+TESTS = $(wildcard tests/*_test.c) tests/run.c
+
+# The app is built against the SDK of firmware 1.5.1 for the f7, API 88.2.
+UFBT = ufbt
+API = 88.2
+SDK = https://update.flipperzero.one/builds/firmware/1.5.1/flipper-z-f7-sdk-1.5.1.zip
+
+.PHONY: check test sanitizers coverage fap clean
+
+check: test coverage
+
+# Builds the harness's self-test, a runner without tests, and the tests, each
+# with both sanitizers, and runs them.
+test: sanitizers
+	@$(TEST_CC) $(CFLAGS) $(SANITIZE) -o build/test/selftest tests/selftest.c tests/run.c
+	@$(LIMIT) build/test/selftest > build/test/selftest.txt; [ $$? = 1 ] || { echo "test: the harness's self-test must end with exit code 1"; exit 1; }
+	@diff -u tests/selftest.txt build/test/selftest.txt
+	@$(TEST_CC) $(CFLAGS) $(SANITIZE) -o build/test/empty tests/run.c
+	@out=$$($(LIMIT) build/test/empty); [ $$? = 1 ] && [ "$$out" = "no tests ran" ] || { echo "test: a run without tests didn't fail"; exit 1; }
+	@$(TEST_CC) $(CFLAGS) $(SANITIZE) -o build/test/tests $(CORE) $(TESTS)
+	@$(call run,build/test/tests,test)
+
+# Writes to build/test/compiler the first compiler whose sanitizers report
+# both probes: AddressSanitizer a read past an array, UndefinedBehaviorSanitizer
+# a signed overflow. Each report must stop its probe with a failure. Without
+# such a compiler, no test runs.
+sanitizers:
+	@mkdir -p build/test
+	@works() { \
+		rm -f build/test/asan_probe build/test/ubsan_probe; \
+		{ $(PROBE) "$$@" $(CFLAGS) $(SANITIZE) -o build/test/asan_probe tests/asan_probe.c && \
+		  $(PROBE) build/test/asan_probe; } > build/test/probe.txt 2>&1; \
+		[ $$? != 0 ] && grep -q 'ERROR: AddressSanitizer: stack-buffer-overflow' build/test/probe.txt || return 1; \
+		{ $(PROBE) "$$@" $(CFLAGS) $(SANITIZE) -o build/test/ubsan_probe tests/ubsan_probe.c && \
+		  $(PROBE) build/test/ubsan_probe; } >> build/test/probe.txt 2>&1; \
+		[ $$? != 0 ] && grep -q 'runtime error: signed integer overflow' build/test/probe.txt; \
+	}; \
+	first="$(CC_SANITIZE)"; \
+	if works $$first; then \
+		echo "test: AddressSanitizer and UndefinedBehaviorSanitizer from $$first"; echo "$$first" > build/test/compiler; \
+	elif second="$(CC_LLVM)" && works $$second; then \
+		echo "test: AddressSanitizer and UndefinedBehaviorSanitizer from $$second, because those of $$first don't work here"; echo "$$second" > build/test/compiler; \
+	else \
+		echo "test: no compiler here has an AddressSanitizer and an UndefinedBehaviorSanitizer that work (build/test/probe.txt has the last try). Install Homebrew's LLVM with: brew install llvm"; exit 1; \
+	fi
+
+# Fails unless every file in core/ has all of its lines, functions, regions and
+# branches run by the tests. The check first proves that it fails on a sample.
+coverage:
+	@mkdir -p build/coverage
+	@folders=$$(find core -mindepth 1 -type d); [ -z "$$folders" ] || { echo "coverage: core/ has folders:" $$folders". The tests and the app build only core/*.c, so keep it flat."; exit 1; }
+	@{ awk -f tests/coverage.awk tests/coverage_sample.txt; echo "exit $$?"; \
+	  sed 1s/Branches/Paths/ tests/coverage_sample.txt | awk -f tests/coverage.awk; echo "exit $$?"; \
+	  grep -v '^core/' tests/coverage_sample.txt | awk -f tests/coverage.awk; echo "exit $$?"; \
+	} > build/coverage/sample.txt
+	@diff -u tests/coverage_sample.out build/coverage/sample.txt
+	@[ -x "$(LLVM_PROFDATA)" ] && [ -x "$(LLVM_COV)" ] || { echo "coverage: $(CC) has no llvm-profdata and llvm-cov in its own folder, and those of another compiler could misread its profile"; exit 1; }
+	@$(CC) $(CFLAGS) $(COVERAGE) -o build/coverage/tests $(CORE) $(TESTS)
+	@export LLVM_PROFILE_FILE=build/coverage/tests.profraw; $(call run,build/coverage/tests,coverage)
+	@"$(LLVM_PROFDATA)" merge -sparse -o build/coverage/tests.profdata build/coverage/tests.profraw
+	@"$(LLVM_COV)" report -instr-profile=build/coverage/tests.profdata build/coverage/tests > build/coverage/report.txt
+	@"$(LLVM_COV)" show -instr-profile=build/coverage/tests.profdata build/coverage/tests -ignore-filename-regex='^tests/' -show-branches=count > build/coverage/core.txt
+	@awk -f tests/coverage.awk build/coverage/report.txt
+
+# Builds the app into build/fap/dist. ufbt writes next to the app it builds, so
+# it builds a copy. It neither installs nor starts the app.
+fap:
+	@command -v $(UFBT) > /dev/null || { echo "fap: ufbt is missing. Install it with: pipx install ufbt"; exit 1; }
+	@sdk=$$($(UFBT) status sdk_dir 2>/dev/null) && grep -qx 'Version,+,$(API),,' "$$sdk/sdk_headers/f7_sdk/targets/f7/api_symbols.csv" || { echo "fap: ufbt has another SDK than that of firmware 1.5.1, API $(API). Get it with: ufbt update --hw-target f7 --url $(SDK)"; exit 1; }
+	@rm -rf build/fap
+	@mkdir -p build/fap
+	@cp -R application.fam core flipper build/fap/
+	@cd build/fap && $(UFBT)
+
+clean:
+	@rm -rf build

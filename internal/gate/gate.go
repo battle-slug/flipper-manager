@@ -140,7 +140,11 @@ func (g gate) preCommit() error {
 	if err := g.export(tree, files, filepath.Join(temp, "index")); err != nil {
 		return err
 	}
-	if err := checkCode(files, filepath.Join(temp, "coverage"), filepath.Join(g.dir, "web/node_modules")); err != nil {
+	app, err := g.names(tree, "flipper-app")
+	if err != nil {
+		return err
+	}
+	if err := checkCode(files, filepath.Join(temp, "coverage"), filepath.Join(g.dir, "web/node_modules"), app); err != nil {
 		return err
 	}
 	after, err := g.staged()
@@ -167,6 +171,20 @@ func (g gate) export(tree, folder, index string) error {
 	// Of two names that differ only in case, a Mac's disk keeps the last one.
 	_, err = g.git(nil, "checkout-index", "--all", "--force", "--prefix="+folder+"/")
 	return err
+}
+
+// names returns the names in a folder of a Git tree. Of two names that differ
+// only in case, a Mac's disk keeps one, so a copy of the tree loses the other.
+func (g gate) names(tree, folder string) ([]string, error) {
+	list, err := g.git(nil, "ls-tree", "-z", "--name-only", tree, folder+"/")
+	if err != nil {
+		return nil, err
+	}
+	names := strings.Split(list, "\x00")
+	for i, path := range names {
+		names[i] = strings.TrimPrefix(path, folder+"/")
+	}
+	return names[:len(names)-1], nil
 }
 
 // Git shows notes in the editor. The last of them says if it will remove them

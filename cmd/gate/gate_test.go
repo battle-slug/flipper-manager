@@ -471,6 +471,58 @@ func TestPreCommitRunsThePageTests(t *testing.T) {
 	})
 }
 
+// The Flipper app has its own checks, which make runs on the staged copy.
+func TestPreCommitRunsTheAppChecks(t *testing.T) {
+	newApp := func(t *testing.T, check string) repo {
+		t.Parallel()
+		r := newRepo(t)
+		r.write("flipper-app/Makefile", "check:\n\t"+check+"\n")
+		r.git("add", ".")
+		return r
+	}
+	t.Run("they pass", func(t *testing.T) {
+		newApp(t, "@echo 7 tests, all passed").expect("", "pre-commit")
+	})
+	t.Run("they fail", func(t *testing.T) {
+		r := newApp(t, "@echo core/bot.c leaves 1 of 18 branches untested; exit 1")
+		r.write("flipper-app/Makefile", "check:\n\t@echo 7 tests, all passed\n")
+		out := r.expect("Run them with: make -C flipper-app check\ngate: make check: exit status 2\n", "pre-commit")
+		// Each version of make words its own line about the error differently.
+		if want := "\ncore/bot.c leaves 1 of 18 branches untested\n"; !strings.Contains(out, want) {
+			t.Errorf("got\n%s\nwant what the staged checks printed, %q", out, want)
+		}
+	})
+}
+
+// A branch made on Linux can hold a Makefile beside a makefile or a
+// GNUmakefile, in any case. make may read one of them instead of the Makefile.
+// A Mac's disk keeps only one of two names that differ only in case, so the
+// copy that the checks run on can lose the name and keep the file.
+func TestPreCommitRefusesAMakefileBesideTheMakefile(t *testing.T) {
+	fails := "check:\n\t@echo core/bot.c leaves 1 of 18 branches untested; exit 1\n"
+	passes := "check:\n\t@echo 7 tests, all passed\n"
+	for _, c := range []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"a makefile", map[string]string{"Makefile": fails, "makefile": passes}, "a makefile"},
+		{"a GNUmakefile whose name the copy loses", map[string]string{"Makefile": passes, "GNUmakefile": passes, "gnumakefile": passes}, "a GNUmakefile"},
+		{"a MAKEFILE that the copy loses", map[string]string{"Makefile": passes, "MAKEFILE": passes}, "a MAKEFILE"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRepo(t)
+			for name, content := range c.files {
+				r.write("draft", content)
+				id := strings.TrimSpace(r.git("hash-object", "-w", "draft"))
+				r.git("update-index", "--add", "--cacheinfo", "100644,"+id+",flipper-app/"+name)
+			}
+			r.expect("gate: flipper-app has "+c.want+", which make may read instead of its Makefile", "pre-commit")
+		})
+	}
+}
+
 // A hook runs with Git settings that point at the user's repository. A test
 // that uses Git would change that repository if it inherited them.
 func TestPreCommitKeepsGitSettingsAwayFromTests(t *testing.T) {
@@ -479,6 +531,7 @@ func TestPreCommitKeepsGitSettingsAwayFromTests(t *testing.T) {
 	r.write("web/package.json", `{"scripts": {"test": "node check.js"}}`)
 	r.write("web/node_modules/.package-lock.json", "{}")
 	r.write("web/check.js", "if ('GIT_INDEX_FILE' in process.env) { console.log('the page inherited it'); process.exit(1) }")
+	r.write("flipper-app/Makefile", "check:\n\t@if [ -n \"$${GIT_INDEX_FILE+set}\" ]; then echo the app inherited it; exit 1; fi\n")
 	r.write(".gitignore", "node_modules/\n")
 	r.git("add", ".")
 	t.Setenv("GIT_INDEX_FILE", filepath.Join(r.dir, ".git", "index"))
@@ -1152,7 +1205,7 @@ func TestEveryToolThatFailsRefusesTheCommit(t *testing.T) {
 		r.replace(name, "if [ \""+name+" $1\" = \"$BROKEN\" ]; then echo broken >&2; exit 1; fi")
 	}
 	for _, c := range []struct{ check, tools string }{
-		{"pre-commit", "id -un, git rev-parse, git rev-list, git write-tree, git var, git cat-file, gitleaks stdin, git read-tree, git checkout-index, gofmt -l, go vet, go list, go test"},
+		{"pre-commit", "id -un, git rev-parse, git rev-list, git write-tree, git var, git cat-file, gitleaks stdin, git read-tree, git checkout-index, git ls-tree, gofmt -l, go vet, go list, go test"},
 		{"commit-msg .git/COMMIT_EDITMSG", "id -un, git rev-parse, git var, gitleaks stdin"},
 		{"pre-push origin server.git", "git ls-remote, id -un, git rev-parse, git rev-list, git cat-file, gitleaks stdin"},
 		{"history", "id -un, git rev-parse, git for-each-ref, git rev-list, git cat-file, gitleaks stdin"},
