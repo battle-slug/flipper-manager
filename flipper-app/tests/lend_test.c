@@ -1,0 +1,2426 @@
+// The lending state machine and the screen texts (plan U4). Each test names
+// the part of the plan it follows: the seven lending steps, the Back rule, the
+// unchecked-card rule, the events table and giving the card back, with
+// decisions D4 and D8. Expected texts are written out in the plan's words,
+// never taken from the code.
+
+#include <stdio.h>
+#include <string.h>
+
+#include "../core/lend.h"
+#include "../core/texts.h"
+#include "check.h"
+
+// check_text is a check that shows both strings when they differ, within the
+// runner's limit on reports.
+static bool check_text(const char* got, const char* want, const char* file, int line) {
+    static char message[1024];
+    snprintf(message, sizeof message, "\"%s\" (wanted \"%s\")", got, want);
+    return check_true(strcmp(got, want) == 0, file, line, message);
+}
+#define CHECK_TEXT(got, want) check_text((got), (want), __FILE__, __LINE__)
+
+// The plan's texts: the start screen and steps 1 and 2, the Back rule, the
+// unchecked-card rule and the events table. The rest say the same plainly.
+static const struct {
+    TextId id;
+    const char* want;
+} texts[] = {
+    {TextNone, ""},
+    {TextAskReadWrite, "Show this SD card on the computer?\n> Read and write\n  Read only"},
+    {TextAskReadOnly, "Show this SD card on the computer?\n  Read and write\n> Read only"},
+    {TextNoCard, "No SD card"},
+    {TextHanding, "Handing the card to the Mac..."},
+    {TextBusy,
+     "The Flipper is using a file on the card. Try again in a moment, or restart the Flipper."},
+    {TextNotReady, "The card isn't ready. Take it out, put it back, then try again."},
+    {TextLent, "The SD card is on the Mac. Eject it in Finder when you're done."},
+    {TextLentReadOnly,
+     "The SD card is on the Mac, read only. Eject it in Finder when you're done."},
+    {TextWarn,
+     "Eject it in Finder first. Hold Back for 2 s to take it back anyway. The Mac may lose "
+     "what it is writing."},
+    {TextUsingNow, "The Mac is using the card right now."},
+    {TextAsleep, "Computer asleep"},
+    {TextUnplugged,
+     "Unplugged without ejecting. Plug the Flipper into the Mac again and eject the card "
+     "there. Hold OK to give it to the Flipper now."},
+    {TextCardOut, "Card removed. Put it back."},
+    {TextDistrust, "Check the card on a Mac before you trust it."},
+    {TextGivingBack, "Giving the card back to the Flipper..."},
+    {TextUnchecked,
+     "The Mac didn't finish with this card. Lend it to the Mac again, so that macOS checks "
+     "it."},
+    {TextMountFailed,
+     "The Flipper couldn't read the card. Press OK to lend it to the Mac, which checks it."},
+    {TextSwitchFailed, "USB didn't switch to the card reader. The card is back on the Flipper."},
+    {TextNameNotFat32, "Name unchanged: the card isn't FAT32."},
+    {TextNameLayout, "Name unchanged: the app can't use the card's layout."},
+    {TextNameNoRoom, "Name unchanged: no room in the card's top folder."},
+    {TextNameTwoLabels, "Name unchanged: the card has two names."},
+    {TextNameFailed, "Name unchanged: reading or writing the card failed."},
+};
+#define TEXTS (sizeof texts / sizeof texts[0])
+
+TEST(texts_say_what_the_plan_says) {
+    CHECK_EQ(TEXTS, TextCount);
+    for(size_t i = 0; i < TEXTS; i++) {
+        CHECK_TEXT(texts_get(texts[i].id), texts[i].want);
+    }
+}
+
+TEST(texts_outside_the_list_are_empty) {
+    CHECK_TEXT(texts_get(TextCount), "");
+    CHECK_TEXT(texts_get((TextId)200), "");
+    CHECK_TEXT(texts_get((TextId)-1), "");
+}
+
+TEST(texts_screen_puts_the_note_and_the_errors_under_the_text) {
+    static const struct {
+        const char* name;
+        TextsScreen screen;
+        const char* want;
+    } rows[] = {
+        {"a text alone", {TextNoCard, TextNone, 0}, "No SD card"},
+        {"a note",
+         {TextWarn, TextUsingNow, 0},
+         "Eject it in Finder first. Hold Back for 2 s to take it back anyway. The Mac may lose "
+         "what it is writing.\nThe Mac is using the card right now."},
+        {"errors",
+         {TextLent, TextNone, 3},
+         "The SD card is on the Mac. Eject it in Finder when you're done.\nCard errors: 3"},
+        {"a note and the most errors",
+         {TextLent, TextNameNoRoom, 4294967295u},
+         "The SD card is on the Mac. Eject it in Finder when you're done.\nName unchanged: no "
+         "room in the card's top folder.\nCard errors: 4294967295"},
+    };
+    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        test_row(rows[i].name);
+        char out[512];
+        CHECK_EQ(texts_screen(out, sizeof out, &rows[i].screen), strlen(rows[i].want));
+        CHECK_TEXT(out, rows[i].want);
+    }
+}
+
+TEST(texts_screen_cuts_to_the_buffer_and_counts_the_whole_screen) {
+    TextsScreen screen = {TextNoCard, TextNone, 12};
+    char out[8];
+    memset(out, 'x', sizeof out);
+    CHECK_EQ(texts_screen(out, 5, &screen), strlen("No SD card\nCard errors: 12"));
+    CHECK_TEXT(out, "No S");
+    CHECK_EQ(out[5], 'x');
+    // With no room at all, nothing is written.
+    CHECK_EQ(texts_screen(out, 0, &screen), strlen("No SD card\nCard errors: 12"));
+    CHECK_EQ(out[0], 'N');
+}
+
+// lines_of counts the lines of a text wrapped at its spaces into lines of
+// width characters, a line between its parts, as a text box on the screen
+// does. A word longer than a line sets too_long.
+static size_t lines_of(const char* text, size_t width, bool* too_long) {
+    size_t lines = 0;
+    const char* at = text;
+    for(;;) {
+        size_t used = strcspn(at, " \n");
+        if(used > width) *too_long = true;
+        lines++;
+        at += used;
+        while(*at == ' ') {
+            size_t word = strcspn(++at, " \n");
+            if(word > width) *too_long = true;
+            if(used + 1 + word <= width) {
+                used += 1 + word;
+            } else {
+                lines++;
+                used = word;
+            }
+            at += word;
+        }
+        if(*at == 0) return lines;
+        at++;
+    }
+}
+
+// check_fits checks that a screen fits the screen's limits, in printable
+// ASCII.
+static void check_fits(TextsScreen screen, const char* file, int line) {
+    char out[512];
+    check_true(texts_screen(out, sizeof out, &screen) < sizeof out, file, line, "room");
+    bool ascii = true, too_long = false;
+    for(const char* at = out; *at; at++) {
+        if(*at != '\n' && (*at < 0x20 || *at > 0x7e)) ascii = false;
+    }
+    check_true(ascii, file, line, out);
+    size_t lines = lines_of(out, TEXTS_LINE_CHARS, &too_long);
+    if(!check_true(!too_long && lines <= TEXTS_LINES, file, line, out)) {
+        printf("  %zu lines; a word longer than a line: %s\n", lines, too_long ? "yes" : "no");
+    }
+}
+#define CHECK_FITS(text, note, errors) \
+    check_fits((TextsScreen){(text), (note), (errors)}, __FILE__, __LINE__)
+
+// Plan U4: "every text fits the 128x64 screen: a limit of lines and of
+// characters per line". Each text alone, and the parts that go together: the
+// lent texts with the name's notes and the most errors, the warning with its
+// note.
+TEST(texts_fit_the_screen) {
+    for(TextId id = TextNone; id < TextCount; id++) {
+        test_row(texts_get(id));
+        CHECK_FITS(id, TextNone, 0);
+    }
+    test_row("the lent texts with notes and errors");
+    for(TextId note = TextNameNotFat32; note <= TextNameFailed; note++) {
+        CHECK_FITS(TextLent, note, 4294967295u);
+    }
+    CHECK_FITS(TextLent, TextNone, 4294967295u);
+    CHECK_FITS(TextLentReadOnly, TextNone, 4294967295u);
+    test_row("the warning and its note");
+    CHECK_FITS(TextWarn, TextUsingNow, 0);
+}
+
+// The line counter itself, on texts whose lines are known, 21 characters wide.
+TEST(lines_of_wraps_at_spaces_like_a_text_box) {
+    static const struct {
+        const char* text;
+        size_t lines;
+        bool too_long;
+    } rows[] = {
+        {"", 1, false},
+        {"abc", 1, false},
+        {"a\nb", 2, false},
+        {"twenty-one characters", 1, false},
+        {"twenty-one characters a", 2, false},
+        {"twenty-two characters!", 2, false},
+        {"twenty-two-characters!", 1, true},
+        {"a twenty-two-characters! b", 3, true},
+        {"  two spaces first", 1, false},
+        {"aaaaaaaaaa bbbbbbbbbb\ncccccccccc dddddddddd eeeeeeeeee", 3, false},
+    };
+    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        test_row(rows[i].text);
+        bool too_long = false;
+        CHECK_EQ(lines_of(rows[i].text, 21, &too_long), rows[i].lines);
+        CHECK_EQ(too_long, rows[i].too_long);
+    }
+}
+
+// The world: the doubles that carry out the machine's actions, as the glue
+// does against the firmware (plan, Test and Coverage Strategy). A clock;
+// storage that refuses to unmount N times or fails to mount; a card that can
+// leave and come back, which the Flipper then mounts by itself (fact 5); USB;
+// the SCSI layer's medium; and a stand-in for U4b's FAT32 module that answers
+// with exactly its result sets. After every action the world checks the
+// plan's invariants: the card is never mounted while the Mac may use it, no
+// card call follows a card removal, at most one result is outstanding, and
+// what the app takes it gives back before it exits.
+
+typedef enum {
+    UsbSerial, // the Flipper's own mode, which the app saves
+    UsbOurs,
+    UsbOther, // another interface took over
+} UsbMode;
+
+typedef struct {
+    Lend lend;
+    uint32_t now;
+    bool read_only; // how the test started the lend
+    // The card and the Flipper's storage.
+    bool card_in, mounted;
+    bool mount_failed; // the Flipper tried to mount it and failed
+    bool mount_fails; // every mount of this card fails
+    int denials; // unmounts refused because a file is open; -1: all
+    bool automount; // the Flipper mounts a returned card by itself,
+    uint32_t automount_at; // about a second later (fact 5)
+    // USB.
+    UsbMode usb;
+    bool locked, saved, switch_fails;
+    // The app knows USB only from the answers to its checks and switches: it
+    // has seen the changes behind its back that came before the last of them.
+    unsigned usb_changes, usb_seen, answer_changes;
+    // The SCSI layer's medium.
+    bool offered;
+    // U4b's stand-in.
+    LendName name;
+    LendBit bit;
+    // What the world saw. The every-second USB checks stay out of the log
+    // unless a test asks for them.
+    bool log_checks;
+    char log[4096];
+    size_t logged, read; // the log's length, and how much a test has read
+    unsigned files, names, bits;
+    bool exited;
+    // What the app took and owes back until it exits.
+    bool usb_owed, mount_owed;
+    // The Mac had the card since the last bit read; the Mac ejected it in
+    // this lend; the app's mount failed, and the screen hasn't said so yet.
+    bool bit_owed, ejected, mount_failure_unshown;
+    // The answer to the last action: delivered at once unless held. Answers
+    // that ask again at once nest; the world stops them before they get deep.
+    bool hold, answering;
+    LendEvent answer;
+    unsigned depth;
+} World;
+
+static const char* const action_names[] = {
+    [LendActionCheckCard] = "check-card",
+    [LendActionMakeFiles] = "make-files",
+    [LendActionUnmount] = "unmount",
+    [LendActionName] = "name",
+    [LendActionUsbSave] = "usb-save",
+    [LendActionUsbUnlock] = "usb-unlock",
+    [LendActionUsbSwitch] = "usb-switch",
+    [LendActionUsbLock] = "usb-lock",
+    [LendActionUsbCheck] = "usb-check",
+    [LendActionOffer] = "offer",
+    [LendActionWithdraw] = "withdraw",
+    [LendActionUsbRestore] = "usb-restore",
+    [LendActionReadBit] = "read-bit",
+    [LendActionMount] = "mount",
+    [LendActionExit] = "exit",
+};
+
+static void world_init(World* w) {
+    *w = (World){
+        .now = 1000,
+        .card_in = true,
+        .mounted = true,
+        .usb = UsbSerial,
+        .locked = true, // the manager's session locked USB (fact 3)
+        .name = LendNameNamed,
+        .bit = LendBitClean,
+    };
+}
+
+static void world_send(World* w, LendEvent event);
+
+static void world_answer(World* w, LendEvent answer) {
+    CHECK(!w->answering); // at most one result outstanding
+    w->answering = true;
+    w->answer = answer;
+    w->answer_changes = w->usb_changes;
+}
+
+// knows_usb says whether the app has seen how USB is now.
+static bool knows_usb(const World* w) {
+    return w->usb_seen == w->usb_changes;
+}
+
+// world_release delivers the answer that the world holds.
+static void world_release(World* w) {
+    if(!w->answering) return;
+    w->answering = false;
+    if(w->answer.type == LendEventUsbCheck || w->answer.type == LendEventSwitch) {
+        w->usb_seen = w->answer_changes;
+    }
+    if(w->depth >= 64) {
+        CHECK(!"an answer that brings its question back for ever");
+        return;
+    }
+    w->depth++;
+    world_send(w, w->answer);
+    w->depth--;
+}
+
+static bool card_call(LendAction action) {
+    return action == LendActionMakeFiles || action == LendActionUnmount ||
+           action == LendActionName || action == LendActionReadBit ||
+           action == LendActionMount || action == LendActionOffer;
+}
+
+static void world_act(World* w, LendAction action, bool last) {
+    bool answering = w->answering;
+    if(action != LendActionUsbCheck || w->log_checks) {
+        // A full log stops growing, and the tests that read it then fail.
+        size_t room = sizeof w->log - w->logged;
+        int length = snprintf(w->log + w->logged, room, "%s ", action_names[action]);
+        if(length > 0 && (size_t)length < room) w->logged += (size_t)length;
+    }
+    CHECK(!w->exited);
+    if(card_call(action)) CHECK(w->card_in);
+    switch(action) {
+    case LendActionCheckCard:
+        w->ejected = false; // a new lend
+        world_answer(w, (LendEvent){.type = LendEventChecked, .present = w->card_in});
+        break;
+    case LendActionMakeFiles:
+        // Before the unmount, never after, and only in a read-write lend.
+        CHECK(!w->read_only);
+        CHECK(!w->mount_owed && !w->usb_owed);
+        if(w->mounted) w->files++;
+        world_answer(w, (LendEvent){.type = LendEventFilesMade});
+        break;
+    case LendActionUnmount:
+        if(!w->card_in || (!w->mounted && !w->mount_failed)) {
+            world_answer(w, (LendEvent){.type = LendEventUnmount, .unmount = LendUnmountNotReady});
+        } else if(w->denials != 0) {
+            if(w->denials > 0) w->denials--;
+            world_answer(w, (LendEvent){.type = LendEventUnmount, .unmount = LendUnmountDenied});
+        } else {
+            w->mounted = w->mount_failed = false;
+            w->mount_owed = true;
+            world_answer(w, (LendEvent){.type = LendEventUnmount, .unmount = LendUnmountDone});
+        }
+        break;
+    case LendActionName:
+        // D8: read-write lends only, after the unmount, before the USB switch.
+        CHECK(!w->read_only);
+        CHECK(w->mount_owed && !w->mounted);
+        CHECK(!w->saved && w->usb == UsbSerial);
+        w->names++;
+        world_answer(w, (LendEvent){.type = LendEventName, .name = w->name});
+        break;
+    case LendActionUsbSave:
+        w->saved = w->usb_owed = true;
+        break;
+    case LendActionUsbUnlock:
+        w->locked = false;
+        break;
+    case LendActionUsbSwitch: {
+        // A locked USB doesn't switch: whoever switches unlocks it first,
+        // as Remote (USB) does (fact 3).
+        CHECK(w->saved);
+        bool ok = !w->locked && !w->switch_fails;
+        if(ok) w->usb = UsbOurs;
+        world_answer(w, (LendEvent){.type = LendEventSwitch, .ok = ok});
+        break;
+    }
+    case LendActionUsbLock:
+        if(knows_usb(w)) CHECK(w->usb == UsbOurs);
+        w->locked = true;
+        break;
+    case LendActionUsbCheck: {
+        LendUsb usb = w->usb != UsbOurs ? LendUsbOther : w->locked ? LendUsbOurs : LendUsbUnlocked;
+        world_answer(w, (LendEvent){.type = LendEventUsbCheck, .usb = usb});
+        break;
+    }
+    case LendActionOffer:
+        CHECK(!w->offered && !w->mounted);
+        if(knows_usb(w)) CHECK(w->usb == UsbOurs && w->locked);
+        CHECK(!w->ejected); // the Mac is done with this lend
+        w->offered = w->bit_owed = true;
+        break;
+    case LendActionWithdraw:
+        CHECK(w->offered);
+        w->offered = false;
+        break;
+    case LendActionUsbRestore:
+        // Unlocked first, and never while the Mac may use the card.
+        CHECK(w->saved && !w->locked && !w->offered);
+        w->usb = UsbSerial;
+        w->saved = w->usb_owed = false;
+        break;
+    case LendActionReadBit:
+        // After every lend: once USB is back, before the mount (D4).
+        CHECK(!w->usb_owed && w->mount_owed && !w->mounted);
+        w->bit_owed = false;
+        w->bits++;
+        world_answer(w, (LendEvent){.type = LendEventBit, .bit = w->bit});
+        break;
+    case LendActionMount:
+        // USB goes back before the mount (Giving the card back).
+        CHECK(!w->usb_owed && !w->offered);
+        CHECK(!w->bit_owed); // the bit first, after every lend (D4)
+        w->mount_failure_unshown = w->mount_fails;
+        w->mount_owed = false;
+        w->mounted = !w->mount_fails;
+        w->mount_failed = w->mount_fails;
+        world_answer(w, (LendEvent){.type = LendEventMount, .ok = !w->mount_fails});
+        break;
+    case LendActionExit:
+        // Every path out gives USB back and mounts the card again.
+        CHECK(!w->usb_owed && !w->mount_owed && !w->offered && !w->bit_owed);
+        // and reports a mount that failed.
+        CHECK(!w->mount_failure_unshown);
+        w->exited = true;
+        break;
+    }
+    // An action with an answer is the last of its step.
+    if(w->answering && !answering) CHECK(last);
+    // The card is never mounted while the Mac may use it.
+    CHECK(!(w->mounted && w->offered));
+}
+
+static void world_do(World* w, LendActions actions) {
+    CHECK(actions.count <= LEND_ACTIONS_MAX);
+    for(size_t i = 0; i < actions.count; i++) {
+        world_act(w, actions.action[i], i + 1 == actions.count);
+    }
+    TextsScreen screen = lend_screen(&w->lend);
+    CHECK_FITS(screen.text, screen.note, screen.errors);
+    if(screen.text == TextMountFailed) w->mount_failure_unshown = false;
+    if(!w->hold) world_release(w);
+}
+
+static void world_send(World* w, LendEvent event) {
+    event.now = w->now;
+    world_do(w, lend_step(&w->lend, &event));
+}
+
+static void world_start(World* w, LendHow how) {
+    w->read_only = how == LendHowReadOnly;
+    world_do(w, lend_start(&w->lend, how));
+}
+
+// check_log checks the actions since the last check, a space after each.
+static void check_log(World* w, const char* want, const char* file, int line) {
+    char got[sizeof w->log];
+    snprintf(got, sizeof got, "%s", w->log + w->read);
+    size_t length = strlen(got);
+    if(length > 0) got[length - 1] = 0;
+    check_text(got, want, file, line);
+    w->read = w->logged;
+}
+#define CHECK_LOG(w, want) check_log((w), (want), __FILE__, __LINE__)
+
+static const char* world_screen(const World* w) {
+    static char out[512];
+    TextsScreen screen = lend_screen(&w->lend);
+    texts_screen(out, sizeof out, &screen);
+    return out;
+}
+#define CHECK_SCREEN(w, want) CHECK_TEXT(world_screen(w), (want))
+
+// The plan's texts, as the tests expect them.
+#define ASK_RW      "Show this SD card on the computer?\n> Read and write\n  Read only"
+#define ASK_RO      "Show this SD card on the computer?\n  Read and write\n> Read only"
+#define HANDING     "Handing the card to the Mac..."
+
+// Plan, Start: "lend" lends at once, read-write; "lend-ro" read-only; without
+// an argument the start screen asks, read-write first. Step 1 checks the card.
+TEST(lend_starts_as_its_argument_says) {
+    static const struct {
+        const char* name;
+        LendHow how;
+        const char* actions;
+        const char* screen;
+    } rows[] = {
+        {"no argument", LendHowAsk, "", ASK_RW},
+        {"lend", LendHowReadWrite, "check-card", HANDING},
+        {"lend-ro", LendHowReadOnly, "check-card", HANDING},
+    };
+    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        test_row(rows[i].name);
+        World w;
+        world_init(&w);
+        w.hold = true;
+        world_start(&w, rows[i].how);
+        CHECK_LOG(&w, rows[i].actions);
+        CHECK_SCREEN(&w, rows[i].screen);
+    }
+}
+
+static void world_press(World* w, LendButton button) {
+    world_send(w, (LendEvent){.type = LendEventPress, .button = button});
+}
+
+static void world_release_button(World* w, LendButton button) {
+    world_send(w, (LendEvent){.type = LendEventRelease, .button = button});
+}
+
+// world_click presses a button and lets it go.
+static void world_click(World* w, LendButton button) {
+    world_press(w, button);
+    world_release_button(w, button);
+}
+
+// Plan, Start: the start screen offers read-write, the default, or read-only.
+// OK lends, Back exits.
+TEST(lend_start_screen_chooses_then_lends_or_exits) {
+    static const struct {
+        const char* name;
+        LendButton buttons[4];
+        size_t count;
+        const char* actions;
+        const char* screen;
+    } rows[] = {
+        {"down chooses read-only", {LendButtonDown}, 1, "", ASK_RO},
+        {"up chooses read-write again", {LendButtonDown, LendButtonUp}, 2, "", ASK_RW},
+        {"down twice stays read-only", {LendButtonDown, LendButtonDown}, 2, "", ASK_RO},
+        {"OK lends", {LendButtonOk}, 1, "check-card", HANDING},
+        {"OK after down lends", {LendButtonDown, LendButtonOk}, 2, "check-card", HANDING},
+        {"back exits", {LendButtonBack}, 1, "exit", ""},
+        {"back after down exits", {LendButtonDown, LendButtonBack}, 2, "exit", ""},
+    };
+    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        test_row(rows[i].name);
+        World w;
+        world_init(&w);
+        w.hold = true;
+        world_start(&w, LendHowAsk);
+        for(size_t b = 0; b < rows[i].count; b++) world_click(&w, rows[i].buttons[b]);
+        CHECK_LOG(&w, rows[i].actions);
+        CHECK_SCREEN(&w, rows[i].screen);
+    }
+}
+
+#define NO_CARD "No SD card"
+
+// world_steps checks the actions after each answer, one answer at a time:
+// steps[0] is what came before, steps[1] what the first answer brought, and so
+// on until a NULL.
+static void world_steps(World* w, const char* const* steps, const char* file, int line) {
+    check_log(w, steps[0], file, line);
+    for(size_t i = 1; steps[i]; i++) {
+        world_release(w);
+        check_log(w, steps[i], file, line);
+    }
+}
+#define CHECK_STEPS(w, ...) world_steps((w), (const char* const[]){__VA_ARGS__, NULL}, __FILE__, __LINE__)
+
+// Plan, steps 1 and 2: no card shows "No SD card". With a card, a read-write
+// lend first makes the two empty files, then unmounts; a read-only lend asks
+// storage for no write at all.
+TEST(lend_checks_the_card_then_makes_the_files_and_unmounts) {
+    World w;
+    test_row("lend");
+    world_init(&w);
+    w.hold = true;
+    world_start(&w, LendHowReadWrite);
+    CHECK_STEPS(&w, "check-card", "make-files", "unmount");
+    CHECK_SCREEN(&w, HANDING);
+    CHECK_EQ(w.files, 1);
+
+    test_row("lend-ro");
+    world_init(&w);
+    w.hold = true;
+    world_start(&w, LendHowReadOnly);
+    CHECK_STEPS(&w, "check-card", "unmount");
+    CHECK_SCREEN(&w, HANDING);
+    CHECK_EQ(w.files, 0);
+
+    test_row("read-only from the start screen");
+    world_init(&w);
+    w.hold = true;
+    world_start(&w, LendHowAsk);
+    w.read_only = true;
+    world_click(&w, LendButtonDown);
+    world_click(&w, LendButtonOk);
+    CHECK_STEPS(&w, "check-card", "unmount");
+    CHECK_EQ(w.files, 0);
+
+    static const LendHow hows[] = {LendHowReadWrite, LendHowReadOnly};
+    for(size_t i = 0; i < 2; i++) {
+        test_row(i == 0 ? "no card, lend" : "no card, lend-ro");
+        world_init(&w);
+        w.card_in = w.mounted = false;
+        world_start(&w, hows[i]);
+        CHECK_LOG(&w, "check-card");
+        CHECK_SCREEN(&w, NO_CARD);
+        world_click(&w, LendButtonOk);
+        CHECK_LOG(&w, "");
+        CHECK_SCREEN(&w, NO_CARD);
+        world_click(&w, LendButtonBack);
+        CHECK_LOG(&w, "exit");
+    }
+}
+
+// Plan, steps 2 and 3, and D8: on a read-write lend the name step comes after
+// the unmount and before the USB switch; a read-only lend never asks for it.
+// Then USB is saved, unlocked and switched, in that order.
+TEST(lend_names_the_card_after_the_unmount_then_switches_usb) {
+    World w;
+    test_row("lend");
+    world_init(&w);
+    w.hold = true;
+    world_start(&w, LendHowReadWrite);
+    CHECK_STEPS(&w, "check-card", "make-files", "unmount", "name", "usb-save usb-unlock usb-switch");
+    CHECK_SCREEN(&w, HANDING);
+    CHECK_EQ(w.names, 1);
+
+    test_row("lend-ro");
+    world_init(&w);
+    w.hold = true;
+    world_start(&w, LendHowReadOnly);
+    CHECK_STEPS(&w, "check-card", "unmount", "usb-save usb-unlock usb-switch");
+    CHECK_SCREEN(&w, HANDING);
+    CHECK_EQ(w.names, 0);
+}
+
+#define LENT    "The SD card is on the Mac. Eject it in Finder when you're done."
+#define LENT_RO "The SD card is on the Mac, read only. Eject it in Finder when you're done."
+
+// Plan, steps 3 and 4: once switched, USB is locked and the card is the Mac's.
+TEST(lend_locks_usb_and_offers_the_card) {
+    World w;
+    test_row("lend");
+    world_init(&w);
+    world_start(&w, LendHowReadWrite);
+    CHECK_LOG(&w, "check-card make-files unmount name usb-save usb-unlock usb-switch usb-lock offer");
+    CHECK_SCREEN(&w, LENT);
+    CHECK(w.offered && w.locked && w.usb == UsbOurs);
+
+    test_row("lend-ro");
+    world_init(&w);
+    world_start(&w, LendHowReadOnly);
+    CHECK_LOG(&w, "check-card unmount usb-save usb-unlock usb-switch usb-lock offer");
+    CHECK_SCREEN(&w, LENT_RO);
+    CHECK(w.offered && w.locked && w.usb == UsbOurs);
+}
+
+// D8 and plan U4: the card is lent whatever the name step says, and the
+// screen says why the name was left alone, without the card's old label.
+TEST(lend_lends_whatever_the_name_step_says_and_shows_why) {
+    static const struct {
+        LendName name;
+        const char* row;
+        const char* screen;
+    } rows[] = {
+        {LendNameNamed, "named", LENT},
+        {LendNameAlready, "already named", LENT},
+        {LendNameNotFat32, "not FAT32", LENT "\nName unchanged: the card isn't FAT32."},
+        {LendNameLayout,
+         "a layout the app can't use",
+         LENT "\nName unchanged: the app can't use the card's layout."},
+        {LendNameNoRoom, "no room", LENT "\nName unchanged: no room in the card's top folder."},
+        {LendNameTwoLabels, "two labels", LENT "\nName unchanged: the card has two names."},
+        {LendNameFailed, "failed", LENT "\nName unchanged: reading or writing the card failed."},
+    };
+    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        test_row(rows[i].row);
+        World w;
+        world_init(&w);
+        w.name = rows[i].name;
+        world_start(&w, LendHowReadWrite);
+        CHECK_LOG(&w, "check-card make-files unmount name usb-save usb-unlock usb-switch usb-lock offer");
+        CHECK(w.offered);
+        CHECK_SCREEN(&w, rows[i].screen);
+    }
+}
+
+// world_tick moves the clock on in steps of 100 ms, with a tick each, as the
+// glue does. The Flipper mounts a returned card by itself about a second after
+// it came back (fact 5), whatever the app does.
+static void world_tick(World* w, uint32_t ms) {
+    for(uint32_t t = 0; t < ms; t += 100) {
+        w->now += 100;
+        if(w->automount && (int32_t)(w->now - w->automount_at) >= 0) {
+            w->automount = false;
+            CHECK(!w->offered); // never while the Mac may use the card
+            w->mounted = !w->mount_fails;
+            w->mount_failed = w->mount_fails;
+        }
+        world_send(w, (LendEvent){.type = LendEventTick});
+    }
+}
+
+// world_remove takes the card out. The Flipper's storage lets it go, and the
+// app owes it no mount any more: the Flipper mounts it when it comes back.
+static void world_remove(World* w) {
+    w->card_in = w->mounted = w->mount_failed = w->mount_owed = w->automount = false;
+    w->bit_owed = w->mount_failure_unshown = false;
+    world_send(w, (LendEvent){.type = LendEventCard, .present = false});
+}
+
+static void world_insert(World* w) {
+    w->card_in = w->automount = true;
+    w->automount_at = w->now + 1000;
+    world_send(w, (LendEvent){.type = LendEventCard, .present = true});
+}
+
+static unsigned count_of(const char* log, const char* action) {
+    unsigned count = 0;
+    size_t length = strlen(action);
+    for(const char* at = log; (at = strstr(at, action)); at += length) {
+        if((at == log || at[-1] == ' ') && (at[length] == ' ' || at[length] == 0)) count++;
+    }
+    return count;
+}
+
+#define BUSY \
+    "The Flipper is using a file on the card. Try again in a moment, or restart the Flipper."
+#define NOT_READY "The card isn't ready. Take it out, put it back, then try again."
+
+// Plan, step 2 and D4: a denied unmount is tried again at each tick for up to
+// 2 s, then "The Flipper is using a file...", and Back exits.
+TEST(lend_unmount_is_retried_for_up_to_2_s) {
+    World w;
+    test_row("refused 3 times, then done");
+    world_init(&w);
+    w.denials = 3;
+    world_start(&w, LendHowReadWrite);
+    CHECK_LOG(&w, "check-card make-files unmount");
+    world_tick(&w, 200);
+    CHECK_LOG(&w, "unmount unmount");
+    world_tick(&w, 100);
+    CHECK_LOG(&w, "unmount name usb-save usb-unlock usb-switch usb-lock offer");
+    CHECK_SCREEN(&w, LENT);
+
+    test_row("refused for 2 s");
+    world_init(&w);
+    w.denials = -1;
+    world_start(&w, LendHowReadOnly);
+    world_tick(&w, 1900);
+    CHECK_SCREEN(&w, HANDING);
+    CHECK_EQ(count_of(w.log, "unmount"), 20); // at 0, 100, ... 1900 ms
+    world_tick(&w, 100);
+    CHECK_EQ(count_of(w.log, "unmount"), 21); // and at 2 s, the last
+    CHECK_SCREEN(&w, BUSY);
+    world_tick(&w, 1000);
+    CHECK_EQ(count_of(w.log, "unmount"), 21);
+    w.read = w.logged;
+    world_click(&w, LendButtonBack);
+    CHECK_LOG(&w, "exit");
+    CHECK(w.mounted);
+
+    test_row("back while the unmount is retried");
+    world_init(&w);
+    w.denials = -1;
+    world_start(&w, LendHowReadWrite);
+    world_tick(&w, 300);
+    w.read = w.logged;
+    world_press(&w, LendButtonBack);
+    CHECK_LOG(&w, "exit");
+
+    test_row("the card leaves while the unmount is retried");
+    world_init(&w);
+    w.denials = -1;
+    world_start(&w, LendHowReadWrite);
+    world_tick(&w, 300);
+    w.read = w.logged;
+    world_remove(&w);
+    world_tick(&w, 300);
+    CHECK_LOG(&w, "");
+    CHECK_SCREEN(&w, NO_CARD);
+}
+
+// Plan, step 2: "not ready" while a card is in is refused. A card that the
+// Flipper couldn't mount isn't "not ready": its unmount succeeds and it is lent.
+TEST(lend_refuses_a_card_that_isnt_ready_but_lends_one_that_failed_to_mount) {
+    World w;
+    test_row("not ready");
+    world_init(&w);
+    w.mounted = false;
+    world_start(&w, LendHowReadWrite);
+    CHECK_LOG(&w, "check-card make-files unmount");
+    CHECK_SCREEN(&w, NOT_READY);
+    world_tick(&w, 3000);
+    CHECK_LOG(&w, "");
+    world_press(&w, LendButtonBack);
+    CHECK_LOG(&w, "exit");
+
+    test_row("failed to mount");
+    world_init(&w);
+    w.mounted = false;
+    w.mount_failed = true;
+    world_start(&w, LendHowReadWrite);
+    CHECK_LOG(&w, "check-card make-files unmount name usb-save usb-unlock usb-switch usb-lock offer");
+    CHECK_EQ(w.files, 0);
+    CHECK_SCREEN(&w, LENT);
+}
+
+#define SWITCH_FAILED "USB didn't switch to the card reader. The card is back on the Flipper."
+#define MOUNT_FAILED \
+    "The Flipper couldn't read the card. Press OK to lend it to the Mac, which checks it."
+
+// Plan U4: the switch to our device fails: the saved mode restored, the card
+// mounted again, and the screen says so. The Mac never had the card, so there
+// is no clean-shutdown bit to read.
+TEST(lend_gives_usb_back_and_mounts_when_the_switch_fails) {
+    World w;
+    test_row("lend");
+    world_init(&w);
+    w.switch_fails = true;
+    world_start(&w, LendHowReadWrite);
+    CHECK_LOG(
+        &w,
+        "check-card make-files unmount name usb-save usb-unlock usb-switch usb-unlock "
+        "usb-restore mount");
+    CHECK(w.mounted && w.usb == UsbSerial);
+    CHECK_EQ(w.bits, 0);
+    CHECK_SCREEN(&w, SWITCH_FAILED);
+    world_press(&w, LendButtonBack);
+    CHECK_LOG(&w, "exit");
+
+    test_row("lend-ro, and the mount fails too");
+    world_init(&w);
+    w.switch_fails = w.mount_fails = true;
+    world_start(&w, LendHowReadOnly);
+    CHECK_LOG(&w, "check-card unmount usb-save usb-unlock usb-switch usb-unlock usb-restore mount");
+    CHECK_SCREEN(&w, MOUNT_FAILED);
+}
+
+static void world_event(World* w, LendEventType type) {
+    world_send(w, (LendEvent){.type = type});
+}
+
+// world_access is the Mac reading or writing the card, which it can only do
+// while the card is offered.
+static void world_access(World* w) {
+    CHECK(w->offered);
+    world_event(w, LendEventAccess);
+}
+
+// world_lent starts a lend that goes through to the Mac and reads the log.
+static void world_lent(World* w, LendHow how) {
+    world_start(w, how);
+    CHECK(w->offered);
+    w->read = w->logged;
+}
+
+#define GIVING_BACK "Giving the card back to the Flipper..."
+
+// Plan, steps 5-7 and Giving the card back: an eject ends the lend once its
+// CSW has been sent. Then the medium goes, USB goes back, the clean-shutdown
+// bit is read, and only then the card is mounted again; the app exits.
+TEST(lend_ends_after_an_eject_once_its_csw_is_sent) {
+    World w;
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    world_event(&w, LendEventEject);
+    CHECK_LOG(&w, "");
+    CHECK_SCREEN(&w, GIVING_BACK);
+    world_tick(&w, 500);
+    CHECK_LOG(&w, "");
+    CHECK(w.offered && w.usb == UsbOurs);
+    w.hold = true;
+    world_event(&w, LendEventEjectSent);
+    CHECK_STEPS(&w, "withdraw usb-unlock usb-restore read-bit", "mount", "exit");
+    CHECK(w.exited && w.mounted && w.usb == UsbSerial);
+    CHECK_EQ(w.bits, 1);
+}
+
+#define UNCHECKED \
+    "The Mac didn't finish with this card. Lend it to the Mac again, so that macOS checks it."
+
+// Plan, Unchecked card: after every lend the clean-shutdown bit decides. A
+// clear bit, or a read error, which the module reports as clear, gives the
+// unchecked-card text until Back; a set bit gives none. After an eject, a card
+// that isn't FAT32 gives none either.
+TEST(lend_after_an_eject_the_clean_shutdown_bit_decides_the_text) {
+    static const struct {
+        const char* name;
+        LendBit bit;
+        const char* end;
+        const char* screen;
+    } rows[] = {
+        {"clean", LendBitClean, "withdraw usb-unlock usb-restore read-bit mount exit", ""},
+        {"clear", LendBitClear, "withdraw usb-unlock usb-restore read-bit mount", UNCHECKED},
+        {"no FAT32 volume",
+         LendBitNoFat32,
+         "withdraw usb-unlock usb-restore read-bit mount exit",
+         ""},
+    };
+    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        test_row(rows[i].name);
+        World w;
+        world_init(&w);
+        w.bit = rows[i].bit;
+        world_lent(&w, LendHowReadWrite);
+        world_access(&w);
+        world_event(&w, LendEventEject);
+        world_event(&w, LendEventEjectSent);
+        CHECK_LOG(&w, rows[i].end);
+        CHECK_SCREEN(&w, rows[i].screen);
+        CHECK(w.mounted);
+        world_press(&w, LendButtonBack);
+        CHECK(w.exited);
+    }
+}
+
+#define GIVE_BACK "withdraw usb-unlock usb-restore read-bit mount exit"
+
+// Plan, Back rule: Back before the Mac's first read, write or PREVENT lock, or
+// after an eject, gives the card back with no warning: at once, or after an
+// eject once the eject's CSW has been sent (step 6).
+TEST(lend_back_before_the_mac_holds_the_card_gives_it_back_at_once) {
+    World w;
+    test_row("before any access");
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_tick(&w, 300);
+    world_press(&w, LendButtonBack);
+    CHECK_LOG(&w, GIVE_BACK);
+    CHECK(w.exited);
+
+    test_row("after an eject, before its CSW");
+    world_init(&w);
+    world_lent(&w, LendHowReadOnly);
+    world_access(&w);
+    world_event(&w, LendEventEject);
+    world_press(&w, LendButtonBack);
+    CHECK_LOG(&w, "");
+    CHECK(w.usb == UsbOurs);
+    CHECK_SCREEN(&w, GIVING_BACK);
+    world_event(&w, LendEventEjectSent);
+    CHECK_LOG(&w, GIVE_BACK);
+    CHECK(w.exited);
+}
+
+static void world_prevent(World* w, bool prevent) {
+    CHECK(w->offered);
+    world_send(w, (LendEvent){.type = LendEventPrevent, .prevent = prevent});
+}
+
+#define WARN \
+    "Eject it in Finder first. Hold Back for 2 s to take it back anyway. The Mac may lose " \
+    "what it is writing."
+#define NOW "\nThe Mac is using the card right now."
+
+// Plan, Back rule: from the Mac's first read or write, or a PREVENT lock,
+// until an eject or an unplug, Back warns first and gives nothing back. A
+// read or write in the last few seconds (LEND_RECENT_MS) adds a line. A Mac
+// gone quiet still holds the card.
+TEST(lend_back_while_the_mac_holds_the_card_warns_first) {
+    static const struct {
+        const char* name;
+        bool read, lock, allow;
+        uint32_t wait;
+        const char* actions;
+        const char* screen;
+    } rows[] = {
+        {"right after a read", true, false, false, 0, "", WARN NOW},
+        {"4.9 s after a read", true, false, false, 4900, "", WARN NOW},
+        {"5 s after a read", true, false, false, 5000, "", WARN},
+        {"10 s after a read", true, false, false, 10000, "", WARN},
+        {"a PREVENT lock alone", false, true, false, 0, "", WARN},
+        {"a PREVENT lock, then allow", false, true, true, 0, "", WARN},
+        {"a read, then allow", true, false, true, 6000, "", WARN},
+        {"allow alone", false, false, true, 0, GIVE_BACK, ""},
+    };
+    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        test_row(rows[i].name);
+        World w;
+        world_init(&w);
+        world_lent(&w, LendHowReadWrite);
+        if(rows[i].read) world_access(&w);
+        if(rows[i].lock) world_prevent(&w, true);
+        if(rows[i].allow) world_prevent(&w, false);
+        world_tick(&w, rows[i].wait);
+        world_click(&w, LendButtonBack);
+        CHECK_LOG(&w, rows[i].actions);
+        CHECK_SCREEN(&w, rows[i].screen);
+    }
+}
+
+// Plan, Back rule and events table: Back held for 2 s gives the card back
+// anyway. Then the clean-shutdown bit decides the text, and a card that isn't
+// FAT32 gets the unchecked-card text too, since nothing checked it. Let go
+// before 2 s, nothing is given back.
+TEST(lend_back_held_for_2_s_gives_the_card_back_anyway) {
+    static const struct {
+        const char* name;
+        LendBit bit;
+        uint32_t hold;
+        const char* actions;
+        const char* screen;
+    } rows[] = {
+        {"clean", LendBitClean, 2000, GIVE_BACK, ""},
+        {"clear", LendBitClear, 2000, "withdraw usb-unlock usb-restore read-bit mount", UNCHECKED},
+        {"no FAT32 volume",
+         LendBitNoFat32,
+         2000,
+         "withdraw usb-unlock usb-restore read-bit mount",
+         UNCHECKED},
+        {"let go at 1.9 s", LendBitClean, 1900, "", WARN NOW},
+    };
+    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        test_row(rows[i].name);
+        World w;
+        world_init(&w);
+        w.bit = rows[i].bit;
+        world_lent(&w, LendHowReadWrite);
+        world_access(&w);
+        world_press(&w, LendButtonBack);
+        CHECK_SCREEN(&w, WARN NOW);
+        world_tick(&w, rows[i].hold);
+        world_release_button(&w, LendButtonBack);
+        world_tick(&w, 3000);
+        CHECK_LOG(&w, rows[i].actions);
+        CHECK_SCREEN(&w, rows[i].screen);
+    }
+
+    test_row("two short holds");
+    World w;
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    world_press(&w, LendButtonBack);
+    world_tick(&w, 1500);
+    world_release_button(&w, LendButtonBack);
+    world_press(&w, LendButtonBack);
+    world_tick(&w, 1500);
+    CHECK_LOG(&w, "");
+    world_tick(&w, 500);
+    CHECK_LOG(&w, GIVE_BACK);
+}
+
+// Plan, step 4 and D4: every second the machine asks whether USB is still ours
+// and locked, and locks it again if the old session's unlock cleared the lock
+// (fact 3).
+TEST(lend_checks_usb_every_second_and_locks_it_again) {
+    World w;
+    test_row("all well");
+    world_init(&w);
+    w.log_checks = true;
+    world_lent(&w, LendHowReadWrite);
+    world_tick(&w, 900);
+    CHECK_LOG(&w, "");
+    world_tick(&w, 100);
+    CHECK_LOG(&w, "usb-check");
+    world_tick(&w, 1000);
+    CHECK_LOG(&w, "usb-check");
+
+    test_row("the lock lost");
+    w.locked = false;
+    world_tick(&w, 1000);
+    CHECK_LOG(&w, "usb-check usb-lock");
+    CHECK(w.locked && w.offered);
+    CHECK_SCREEN(&w, LENT);
+
+    test_row("Back while a check is outstanding waits for its answer");
+    world_init(&w);
+    w.log_checks = true;
+    world_lent(&w, LendHowReadWrite);
+    w.hold = true;
+    world_tick(&w, 1000);
+    CHECK_LOG(&w, "usb-check");
+    world_press(&w, LendButtonBack);
+    CHECK_LOG(&w, "");
+    w.hold = false;
+    world_release(&w);
+    CHECK_LOG(&w, GIVE_BACK);
+}
+
+#define UNPLUGGED                                                                          \
+    "Unplugged without ejecting. Plug the Flipper into the Mac again and eject the card " \
+    "there. Hold OK to give it to the Flipper now."
+
+// Plan, step 4 and events table: another interface took over. For the Mac
+// that is an unplug: the medium goes and its hold ends. The machine switches
+// back to our device and locks USB, so the Mac sees the card again and checks
+// it (fact 17). If that switch fails it waits as after an unplug, and tries
+// again at the next check. The card never goes back to the Flipper this way.
+TEST(lend_switches_back_when_another_interface_takes_over) {
+    World w;
+    test_row("switched back");
+    world_init(&w);
+    w.log_checks = true;
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    w.usb = UsbOther;
+    w.locked = false;
+    world_tick(&w, 1000);
+    CHECK_LOG(&w, "usb-check withdraw usb-unlock usb-switch usb-lock offer");
+    CHECK_SCREEN(&w, LENT);
+    world_press(&w, LendButtonBack);
+    CHECK_LOG(&w, GIVE_BACK);
+
+    test_row("the other interface left USB locked");
+    world_init(&w);
+    w.log_checks = true;
+    world_lent(&w, LendHowReadWrite);
+    w.usb = UsbOther;
+    world_tick(&w, 1000);
+    CHECK_LOG(&w, "usb-check withdraw usb-unlock usb-switch usb-lock offer");
+    CHECK_SCREEN(&w, LENT);
+
+    test_row("the switch fails, then works");
+    world_init(&w);
+    w.log_checks = true;
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    w.usb = UsbOther;
+    w.locked = false;
+    w.switch_fails = true;
+    world_tick(&w, 1000);
+    CHECK_LOG(&w, "usb-check withdraw usb-unlock usb-switch");
+    CHECK_SCREEN(&w, UNPLUGGED);
+    world_click(&w, LendButtonBack);
+    CHECK_LOG(&w, "");
+    CHECK_SCREEN(&w, UNPLUGGED);
+    world_tick(&w, 1000);
+    CHECK_LOG(&w, "usb-check usb-unlock usb-switch");
+    w.switch_fails = false;
+    world_tick(&w, 1000);
+    CHECK_LOG(&w, "usb-check usb-unlock usb-switch usb-lock offer");
+    CHECK_SCREEN(&w, LENT);
+    CHECK(w.mount_owed && !w.mounted);
+}
+
+static void world_cable(World* w, bool plugged) {
+    world_send(w, (LendEvent){.type = LendEventCable, .plugged = plugged});
+}
+
+// Plan, step 5 and events table: a pulled cable doesn't end the lend. The
+// medium goes, and the Mac's hold with it. The machine waits; when the cable
+// returns it offers the card again, so that macOS checks it (fact 17). Back
+// gives nothing back; a held OK does, and the bit then decides the text.
+TEST(lend_waits_after_a_pulled_cable_and_offers_the_card_again) {
+    World w;
+    test_row("the cable returns");
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    world_cable(&w, false);
+    CHECK_LOG(&w, "withdraw");
+    CHECK_SCREEN(&w, UNPLUGGED);
+    world_click(&w, LendButtonBack);
+    world_press(&w, LendButtonBack);
+    world_tick(&w, 3000);
+    world_release_button(&w, LendButtonBack);
+    CHECK_LOG(&w, "");
+    CHECK_SCREEN(&w, UNPLUGGED);
+    world_cable(&w, true);
+    CHECK_LOG(&w, "offer");
+    CHECK_SCREEN(&w, LENT);
+    world_press(&w, LendButtonBack);
+    CHECK_LOG(&w, GIVE_BACK);
+
+    static const struct {
+        const char* name;
+        LendBit bit;
+        uint32_t hold;
+        const char* actions;
+        const char* screen;
+    } rows[] = {
+        {"OK held, clean", LendBitClean, 2000, "usb-unlock usb-restore read-bit mount exit", ""},
+        {"OK held, clear", LendBitClear, 2000, "usb-unlock usb-restore read-bit mount", UNCHECKED},
+        {"OK held, no FAT32 volume",
+         LendBitNoFat32,
+         2000,
+         "usb-unlock usb-restore read-bit mount",
+         UNCHECKED},
+        {"OK let go at 1.9 s", LendBitClean, 1900, "", UNPLUGGED},
+    };
+    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        test_row(rows[i].name);
+        world_init(&w);
+        w.bit = rows[i].bit;
+        world_lent(&w, LendHowReadWrite);
+        world_access(&w);
+        world_cable(&w, false);
+        CHECK_LOG(&w, "withdraw");
+        world_press(&w, LendButtonOk);
+        world_tick(&w, rows[i].hold);
+        world_release_button(&w, LendButtonOk);
+        world_tick(&w, 3000);
+        CHECK_LOG(&w, rows[i].actions);
+        CHECK_SCREEN(&w, rows[i].screen);
+    }
+
+    test_row("OK held while lent does nothing");
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    world_press(&w, LendButtonOk);
+    world_tick(&w, 3000);
+    CHECK_LOG(&w, "");
+    CHECK_SCREEN(&w, LENT);
+
+    test_row("pulled after an eject, before its CSW");
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    world_event(&w, LendEventEject);
+    world_cable(&w, false);
+    CHECK_LOG(&w, GIVE_BACK);
+}
+
+#define CARD_OUT "Card removed. Put it back."
+
+// Plan, events table: the card leaves the Flipper while lent. All card access
+// stops at once and the medium goes. The app stays open. The Flipper mounts
+// the returned card by itself about a second later (fact 5); the app unmounts
+// it again, retrying for 2 s as in step 2, and offers it to the Mac as a new
+// medium, so that macOS checks it (fact 17).
+TEST(lend_card_removed_and_put_back_is_offered_to_the_mac_again) {
+    World w;
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    world_remove(&w);
+    CHECK_LOG(&w, "withdraw");
+    CHECK_SCREEN(&w, CARD_OUT);
+    world_tick(&w, 3000);
+    CHECK_LOG(&w, "");
+    CHECK_SCREEN(&w, CARD_OUT);
+    world_insert(&w);
+    CHECK_LOG(&w, "unmount");
+    CHECK_SCREEN(&w, HANDING);
+    world_tick(&w, 900);
+    CHECK_EQ(count_of(w.log + w.read, "unmount"), 9); // "not ready" until the Flipper mounts it
+    CHECK_SCREEN(&w, HANDING);
+    w.read = w.logged;
+    world_tick(&w, 100);
+    CHECK_LOG(&w, "unmount offer");
+    CHECK_SCREEN(&w, LENT);
+    CHECK(w.offered && !w.mounted);
+    // A new medium: the Mac's hold starts again with its first read.
+    world_press(&w, LendButtonBack);
+    CHECK_LOG(&w, GIVE_BACK);
+}
+
+#define DISTRUST "Check the card on a Mac before you trust it."
+
+// Plan, events table: if the returned card's unmount is refused, or the cable
+// is out, the Flipper keeps the card: USB goes back, the app neither reads
+// the card nor mounts it, and the screen says "Check the card on a Mac before
+// you trust it." Back exits. Back while the card is out does the same. The 2 s
+// of refusals count from the Flipper's own mount, after the last "not ready".
+TEST(lend_card_put_back_but_not_offered_is_left_to_the_flipper) {
+    World w;
+    test_row("its unmount refused for 2 s");
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    world_remove(&w);
+    w.denials = -1;
+    world_insert(&w);
+    world_tick(&w, 2800); // "not ready" until 0.9 s, then refused
+    CHECK_SCREEN(&w, HANDING);
+    CHECK_EQ(count_of(w.log + w.read, "unmount"), 29);
+    w.read = w.logged;
+    world_tick(&w, 100);
+    CHECK_LOG(&w, "unmount usb-unlock usb-restore");
+    CHECK_SCREEN(&w, DISTRUST);
+    CHECK(w.mounted && w.usb == UsbSerial);
+    CHECK_EQ(w.bits, 0);
+    world_press(&w, LendButtonBack);
+    CHECK_LOG(&w, "exit");
+
+    test_row("put back with the cable out");
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    world_cable(&w, false);
+    world_remove(&w);
+    world_insert(&w);
+    CHECK_LOG(&w, "withdraw usb-unlock usb-restore");
+    CHECK_SCREEN(&w, DISTRUST);
+    world_tick(&w, 2000);
+    CHECK(w.mounted);
+
+    test_row("Back while the card is out");
+    world_init(&w);
+    world_lent(&w, LendHowReadOnly);
+    world_access(&w);
+    world_remove(&w);
+    world_press(&w, LendButtonBack);
+    CHECK_LOG(&w, "withdraw usb-unlock usb-restore");
+    CHECK_SCREEN(&w, DISTRUST);
+    world_click(&w, LendButtonBack);
+    CHECK_LOG(&w, "exit");
+}
+
+// Plan U4, after every step: no card call follows a card removal. An answer
+// that was outstanding when the card left is stale. Before the Mac had the
+// card, the lend stops with "No SD card", and USB goes back if it was taken;
+// while giving the card back, the Flipper is left to mount it.
+TEST(lend_card_removed_while_an_answer_is_outstanding_stops_card_calls) {
+    static const struct {
+        const char* name;
+        LendHow how;
+        bool switch_fails;
+        size_t answers; // answered before the card leaves, from the start
+        bool lend_first, back; // lend, then press Back before the card leaves
+        const char* outstanding;
+        const char* after;
+        const char* screen;
+    } rows[] = {
+        {"the card check", LendHowReadOnly, false, 0, false, false, "check-card", "", NO_CARD},
+        {"the files", LendHowReadWrite, false, 1, false, false, "make-files", "", NO_CARD},
+        {"the unmount", LendHowReadOnly, false, 1, false, false, "unmount", "", NO_CARD},
+        {"the name", LendHowReadWrite, false, 3, false, false, "name", "", NO_CARD},
+        {"the switch",
+         LendHowReadOnly,
+         false,
+         2,
+         false,
+         false,
+         "usb-save usb-unlock usb-switch",
+         "usb-unlock usb-restore",
+         NO_CARD},
+        {"a switch that fails",
+         LendHowReadOnly,
+         true,
+         2,
+         false,
+         false,
+         "usb-save usb-unlock usb-switch",
+         "usb-unlock usb-restore",
+         NO_CARD},
+        {"the bit",
+         LendHowReadWrite,
+         false,
+         0,
+         true,
+         true,
+         "withdraw usb-unlock usb-restore read-bit",
+         "",
+         DISTRUST},
+        {"the mount", LendHowReadWrite, false, 1, true, true, "mount", "", DISTRUST},
+    };
+    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        test_row(rows[i].name);
+        World w;
+        world_init(&w);
+        w.switch_fails = rows[i].switch_fails;
+        if(rows[i].lend_first) world_lent(&w, rows[i].how);
+        w.hold = true;
+        if(rows[i].back) {
+            world_press(&w, LendButtonBack);
+        } else {
+            world_start(&w, rows[i].how);
+        }
+        for(size_t a = 0; a < rows[i].answers; a++) world_release(&w);
+        w.read = w.logged - strlen(rows[i].outstanding) - 1;
+        CHECK_LOG(&w, rows[i].outstanding);
+        world_remove(&w);
+        w.hold = false;
+        world_release(&w);
+        CHECK_LOG(&w, rows[i].after);
+        CHECK_SCREEN(&w, rows[i].screen);
+        world_tick(&w, 3000);
+        CHECK_LOG(&w, "");
+        world_press(&w, LendButtonBack);
+        CHECK_LOG(&w, "exit");
+    }
+
+    test_row("a returned card's unmount");
+    World w;
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_remove(&w);
+    world_tick(&w, 1000);
+    w.hold = true;
+    world_insert(&w);
+    CHECK_LOG(&w, "withdraw unmount");
+    world_remove(&w);
+    w.hold = false;
+    world_release(&w);
+    CHECK_LOG(&w, "");
+    CHECK_SCREEN(&w, CARD_OUT);
+    world_insert(&w);
+    world_tick(&w, 1000);
+    CHECK(w.offered && !w.mounted);
+
+    // The harmful case: a "done" from before the card left again. The Flipper
+    // mounts the card again by itself a second after its return (fact 5), so
+    // that answer mustn't offer it.
+    test_row("a returned card's unmount that worked, then the card out and in");
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    world_remove(&w);
+    world_tick(&w, 500); // so that the Flipper's mount comes between two USB checks
+    world_insert(&w);
+    world_tick(&w, 900); // "not ready" until the Flipper mounts it
+    w.hold = true;
+    world_tick(&w, 100); // the Flipper mounts it, and the app's unmount works
+    CHECK(w.answering && w.answer.type == LendEventUnmount);
+    world_remove(&w);
+    world_insert(&w);
+    w.hold = false;
+    world_release(&w);
+    CHECK(!w.offered);
+    CHECK_SCREEN(&w, HANDING);
+    world_tick(&w, 3000);
+    CHECK(w.offered && !w.mounted);
+}
+
+#define ASLEEP "Computer asleep"
+
+// Plan, events table: USB suspended while its power stays is the Mac asleep.
+// The lend goes on, and the screen says so.
+TEST(lend_mac_asleep_keeps_lending) {
+    World w;
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    world_event(&w, LendEventSuspend);
+    CHECK_SCREEN(&w, ASLEEP);
+    world_tick(&w, 3000);
+    CHECK_LOG(&w, "");
+    CHECK(w.offered);
+    world_event(&w, LendEventResume);
+    CHECK_SCREEN(&w, LENT);
+
+    test_row("Back while asleep still warns");
+    world_event(&w, LendEventSuspend);
+    world_click(&w, LendButtonBack);
+    CHECK_LOG(&w, "");
+    CHECK_SCREEN(&w, WARN NOW); // the read was 3 s ago
+
+    test_row("asleep, then the cable out and in: a new connection");
+    world_event(&w, LendEventResume);
+    world_event(&w, LendEventSuspend);
+    world_cable(&w, false);
+    world_cable(&w, true);
+    CHECK_SCREEN(&w, LENT);
+
+    test_row("asleep before any access, Back gives the card back");
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_event(&w, LendEventSuspend);
+    world_press(&w, LendButtonBack);
+    CHECK_LOG(&w, GIVE_BACK);
+}
+
+// Plan, events table: a card read or write error is MEDIUM ERROR to the Mac,
+// and counted on the screen.
+TEST(lend_counts_card_errors_on_the_screen) {
+    World w;
+    world_init(&w);
+    w.name = LendNameNotFat32;
+    world_lent(&w, LendHowReadWrite);
+    world_event(&w, LendEventCardError);
+    CHECK_SCREEN(&w, LENT "\nName unchanged: the card isn't FAT32.\nCard errors: 1");
+    world_event(&w, LendEventCardError);
+    world_event(&w, LendEventCardError);
+    CHECK_SCREEN(&w, LENT "\nName unchanged: the card isn't FAT32.\nCard errors: 3");
+    CHECK_LOG(&w, "");
+    CHECK(w.offered);
+}
+
+// Plan, step 7 and events table: a mount that fails offers to lend the card
+// again, so the Mac can check it. OK lends again, as it was lent: the unmount
+// of a card that failed to mount succeeds (step 2). Back exits.
+TEST(lend_mount_that_fails_offers_to_lend_again) {
+    static const struct {
+        const char* name;
+        LendHow how;
+        const char* again;
+        const char* screen;
+    } rows[] = {
+        {"lend",
+         LendHowReadWrite,
+         "check-card make-files unmount name usb-save usb-unlock usb-switch usb-lock offer",
+         LENT},
+        {"lend-ro",
+         LendHowReadOnly,
+         "check-card unmount usb-save usb-unlock usb-switch usb-lock offer",
+         LENT_RO},
+    };
+    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        test_row(rows[i].name);
+        World w;
+        world_init(&w);
+        world_lent(&w, rows[i].how);
+        world_access(&w);
+        w.mount_fails = true;
+        world_event(&w, LendEventEject);
+        world_event(&w, LendEventEjectSent);
+        CHECK_LOG(&w, "withdraw usb-unlock usb-restore read-bit mount");
+        CHECK_SCREEN(&w, MOUNT_FAILED);
+        world_tick(&w, 2000);
+        CHECK_LOG(&w, "");
+        unsigned files = w.files;
+        world_click(&w, LendButtonOk);
+        CHECK_LOG(&w, rows[i].again);
+        CHECK_SCREEN(&w, rows[i].screen);
+        CHECK_EQ(w.files, files); // the card isn't mounted: no file is made
+    }
+
+    test_row("Back exits");
+    World w;
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    w.mount_fails = true;
+    world_press(&w, LendButtonBack);
+    CHECK_SCREEN(&w, MOUNT_FAILED);
+    w.read = w.logged;
+    world_press(&w, LendButtonBack);
+    CHECK_LOG(&w, "exit");
+    CHECK(!w.mounted);
+}
+
+// The states that the transition table starts from.
+static void reach_ask(World* w) {
+    world_start(w, LendHowAsk);
+}
+// The answer to the card check is held.
+static void reach_check(World* w) {
+    w->hold = true;
+    world_start(w, LendHowReadWrite);
+}
+static void reach_retry(World* w) {
+    w->denials = -1;
+    world_start(w, LendHowReadWrite);
+}
+static void reach_stopped(World* w) {
+    w->card_in = w->mounted = false;
+    world_start(w, LendHowReadWrite);
+}
+static void reach_lent(World* w) {
+    world_lent(w, LendHowReadWrite);
+}
+static void reach_held(World* w) {
+    world_lent(w, LendHowReadWrite);
+    world_access(w);
+}
+static void reach_card_out(World* w) {
+    reach_held(w);
+    world_remove(w);
+}
+static void reach_card_out_unplugged(World* w) {
+    reach_card_out(w);
+    world_cable(w, false);
+}
+static void reach_card_back(World* w) {
+    reach_card_out(w);
+    world_insert(w); // "not ready" until the Flipper mounts it
+}
+// Another interface took over, and the switch back fails.
+static void reach_other(World* w) {
+    reach_held(w);
+    w->usb = UsbOther;
+    w->locked = false;
+    w->switch_fails = true;
+    world_tick(w, 1000);
+}
+// A returned card waits for its unmount, and the answer to USB's check is held.
+static void reach_card_back_checking(World* w) {
+    reach_card_back(w);
+    world_tick(w, 900);
+    w->hold = true;
+    world_tick(w, 100); // the Flipper mounts it, and the check is due
+}
+static void reach_exit(World* w) {
+    world_start(w, LendHowAsk);
+    world_press(w, LendButtonBack);
+}
+
+#define PRESS(b)    {.type = LendEventPress, .button = (b)}
+#define CARD(p)     {.type = LendEventCard, .present = (p)}
+#define CABLE(p)    {.type = LendEventCable, .plugged = (p)}
+#define EVENT(t)    {.type = (t)}
+#define CHECKED(u)  {.type = LendEventUsbCheck, .usb = (u)}
+#define SWITCHED(o) {.type = LendEventSwitch, .ok = (o)}
+#define UNMOUNTED   {.type = LendEventUnmount, .unmount = LendUnmountDone}
+
+// The plan's states and events, one transition per row: the events a state
+// ignores or mustn't act on, and answers that weren't asked for, which a state
+// drops so that at most one answer is ever outstanding.
+TEST(lend_transitions) {
+    static const struct {
+        const char* name;
+        void (*reach)(World* w);
+        LendEvent event;
+        const char* actions;
+        const char* screen;
+    } rows[] = {
+        {"start screen: a button outside the list", reach_ask, PRESS((LendButton)99), "", ASK_RW},
+        {"start screen: a tick", reach_ask, EVENT(LendEventTick), "", ASK_RW},
+        {"checking the card: it comes back", reach_check, CARD(true), "", HANDING},
+        {"retrying the unmount: OK", reach_retry, PRESS(LendButtonOk), "", HANDING},
+        {"retrying the unmount: a read", reach_retry, EVENT(LendEventAccess), "", HANDING},
+        {"retrying the unmount: the card is in", reach_retry, CARD(true), "", HANDING},
+        {"stopped: OK", reach_stopped, PRESS(LendButtonOk), "", NO_CARD},
+        {"lent: a CSW sent without an eject", reach_lent, EVENT(LendEventEjectSent), "", LENT},
+        {"lent: the card is in", reach_lent, CARD(true), "", LENT},
+        {"lent: the cable is in", reach_lent, CABLE(true), "", LENT},
+        {"lent: an unasked USB check", reach_held, CHECKED(LendUsbOther), "", LENT},
+        {"lent: an unasked switch", reach_held, SWITCHED(true), "", LENT},
+        {"lent: an unasked unmount", reach_held, UNMOUNTED, "", LENT},
+        {"lent: a mount's answer, asked for by no state",
+         reach_held,
+         {.type = LendEventMount, .ok = true},
+         "",
+         LENT},
+        {"card out: out again", reach_card_out, CARD(false), "", CARD_OUT},
+        {"card out: the cable out", reach_card_out, CABLE(false), "", CARD_OUT},
+        {"card out: OK", reach_card_out, PRESS(LendButtonOk), "", CARD_OUT},
+        {"card out, unplugged: the cable in", reach_card_out_unplugged, CABLE(true), "", CARD_OUT},
+        {"card out, unplugged: Back", // events table: Back exits
+         reach_card_out_unplugged,
+         PRESS(LendButtonBack),
+         "usb-unlock usb-restore",
+         DISTRUST},
+        {"card back: the cable in", reach_card_back, CABLE(true), "", HANDING},
+        {"card back, the check outstanding: an unasked unmount", reach_card_back_checking, UNMOUNTED, "", HANDING},
+        {"another interface: the cable in", reach_other, CABLE(true), "", UNPLUGGED},
+        {"another interface: Back", reach_other, PRESS(LendButtonBack), "", UNPLUGGED},
+        {"exit: Back", reach_exit, PRESS(LendButtonBack), "", ""},
+        {"exit: a tick", reach_exit, EVENT(LendEventTick), "", ""},
+        {"exit: the card out", reach_exit, CARD(false), "", ""},
+    };
+    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        test_row(rows[i].name);
+        World w;
+        world_init(&w);
+        rows[i].reach(&w);
+        w.read = w.logged;
+        world_send(&w, rows[i].event);
+        CHECK_LOG(&w, rows[i].actions);
+        CHECK_SCREEN(&w, rows[i].screen);
+    }
+}
+
+// Plan, step 4: if the switch back fails, the machine waits as after an
+// unplug, where a held OK gives the card to the Flipper.
+TEST(lend_ok_held_while_another_interface_holds_usb_gives_the_card_back) {
+    World w;
+    world_init(&w);
+    w.bit = LendBitNoFat32;
+    reach_other(&w);
+    world_press(&w, LendButtonOk);
+    world_tick(&w, 2000);
+    CHECK(w.exited == false);
+    CHECK_SCREEN(&w, UNCHECKED);
+    CHECK(w.mounted && w.usb == UsbSerial);
+}
+
+// The card is offered only while the cable is in: a switch back or a returned
+// card's unmount that ends while the cable is out offers nothing until the
+// cable returns.
+TEST(lend_offers_nothing_while_the_cable_is_out) {
+    World w;
+    test_row("the switch back ends while unplugged");
+    world_init(&w);
+    reach_held(&w);
+    w.usb = UsbOther;
+    w.locked = false;
+    w.hold = true;
+    world_tick(&w, 1000); // the check's answer is held
+    world_release(&w); // "other": withdraw, and the switch back is held
+    CHECK_LOG(&w, "withdraw usb-unlock usb-switch");
+    world_cable(&w, false);
+    w.hold = false;
+    world_release(&w);
+    CHECK_LOG(&w, "usb-lock");
+    CHECK_SCREEN(&w, UNPLUGGED);
+    world_cable(&w, true);
+    CHECK_LOG(&w, "offer");
+    CHECK_SCREEN(&w, LENT);
+
+    test_row("the cable out before the card is lent");
+    world_init(&w);
+    w.denials = 2;
+    world_start(&w, LendHowReadWrite);
+    world_cable(&w, false);
+    world_tick(&w, 200);
+    CHECK_LOG(&w, "check-card make-files unmount unmount unmount name usb-save usb-unlock usb-switch "
+                  "usb-lock");
+    CHECK(!w.offered);
+    CHECK_SCREEN(&w, UNPLUGGED);
+    world_cable(&w, true);
+    CHECK_LOG(&w, "offer");
+    CHECK_SCREEN(&w, LENT);
+
+    test_row("a returned card's unmount ends while unplugged");
+    world_init(&w);
+    reach_card_out(&w);
+    world_tick(&w, 500); // so that the Flipper's mount comes between two USB checks
+    world_insert(&w);
+    world_tick(&w, 900);
+    w.hold = true;
+    world_tick(&w, 100); // the Flipper mounts it; the unmount's answer is held
+    CHECK(w.answering && w.answer.type == LendEventUnmount);
+    world_cable(&w, false);
+    w.hold = false;
+    world_release(&w);
+    w.read = w.logged;
+    CHECK_SCREEN(&w, UNPLUGGED);
+    CHECK(!w.offered && !w.mounted);
+    world_cable(&w, true);
+    CHECK_LOG(&w, "offer");
+}
+
+// D8: a result outside the set shows no reason.
+TEST(lend_name_result_outside_the_set_shows_no_reason) {
+    World w;
+    world_init(&w);
+    w.name = (LendName)99;
+    world_lent(&w, LendHowReadWrite);
+    CHECK_SCREEN(&w, LENT);
+}
+
+// The clock is a uint32_t of milliseconds that wraps after about 49 days. Every
+// span is counted across the wrap: the unmount's 2 s, the check every second,
+// a held Back and the recent access.
+TEST(lend_counts_time_across_the_clock_wrap) {
+    World w;
+    world_init(&w);
+    w.log_checks = true;
+    w.now = 0xffffffffu - 450;
+    w.denials = 3;
+    world_start(&w, LendHowReadWrite);
+    world_tick(&w, 300); // tries at -450, -350, -250, and done at -150
+    CHECK_LOG(&w, "check-card make-files unmount unmount unmount unmount name usb-save usb-unlock "
+                  "usb-switch usb-lock offer");
+    world_tick(&w, 900);
+    CHECK_LOG(&w, "");
+    world_tick(&w, 100); // 1 s after the lend, past the wrap
+    CHECK_LOG(&w, "usb-check");
+
+    test_row("a held Back and recent access across the wrap");
+    world_init(&w);
+    w.now = 0xffffffffu - 1050;
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    world_tick(&w, 900);
+    world_press(&w, LendButtonBack);
+    CHECK_SCREEN(&w, WARN NOW);
+    world_tick(&w, 1900);
+    CHECK_EQ(w.exited, false);
+    world_tick(&w, 100);
+    CHECK(w.exited);
+}
+
+// Plan, Giving the card back: once the lend ends, nothing more goes to the
+// Mac. An answer that was outstanding when the lend began to end neither
+// locks USB again nor offers the card; USB goes back next.
+TEST(lend_answers_that_come_once_the_lend_ends_add_nothing) {
+    World w;
+    test_row("Back, then the check finds the lock cleared");
+    world_init(&w);
+    w.log_checks = true;
+    world_lent(&w, LendHowReadWrite);
+    w.locked = false; // the old session's unlock (fact 3)
+    w.hold = true;
+    world_tick(&w, 1000);
+    CHECK_LOG(&w, "usb-check");
+    world_press(&w, LendButtonBack);
+    CHECK_LOG(&w, "");
+    CHECK_SCREEN(&w, GIVING_BACK);
+    w.hold = false;
+    world_release(&w);
+    CHECK_LOG(&w, GIVE_BACK);
+
+    test_row("OK held, then the switch back works");
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    w.usb = UsbOther;
+    w.locked = false;
+    w.hold = true;
+    world_tick(&w, 1000);
+    world_release(&w); // "other"; the switch back's answer is held
+    CHECK_LOG(&w, "withdraw usb-unlock usb-switch");
+    world_press(&w, LendButtonOk);
+    world_tick(&w, 2000);
+    CHECK_LOG(&w, "");
+    w.hold = false;
+    world_release(&w);
+    CHECK_LOG(&w, "usb-unlock usb-restore read-bit mount exit");
+
+    test_row("after an eject, the cable out and in again");
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    world_event(&w, LendEventEject);
+    w.hold = true;
+    world_tick(&w, 1000); // the check's answer is held
+    world_cable(&w, false);
+    world_cable(&w, true);
+    CHECK_LOG(&w, "withdraw");
+    CHECK_SCREEN(&w, GIVING_BACK);
+    w.hold = false;
+    world_release(&w);
+    CHECK_LOG(&w, "usb-unlock usb-restore read-bit mount exit");
+
+    test_row("Back, then a returned card's unmount works");
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    world_remove(&w);
+    world_tick(&w, 500); // so that the Flipper's mount comes between two USB checks
+    world_insert(&w);
+    world_tick(&w, 900);
+    w.hold = true;
+    world_tick(&w, 100); // the Flipper mounts it; the unmount's answer is held
+    CHECK(w.answering && w.answer.type == LendEventUnmount);
+    w.read = w.logged;
+    world_press(&w, LendButtonBack);
+    CHECK_SCREEN(&w, GIVING_BACK);
+    w.hold = false;
+    world_release(&w);
+    CHECK_LOG(&w, "usb-unlock usb-restore read-bit mount exit");
+    CHECK(w.mounted);
+}
+
+// A generator of pseudo-random numbers (xorshift32): every run is the same.
+static uint32_t chaos_next(uint32_t* seed) {
+    uint32_t x = *seed;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    return *seed = x;
+}
+
+static bool chaos_chance(uint32_t* seed, uint32_t percent) {
+    return chaos_next(seed) % 100 < percent;
+}
+
+// world_finish does what a person can do to leave the app: hold Back, and
+// while the card is lent, hold OK. That has to end every lend. First the Mac
+// reads an eject's CSW that is due, as it always does: after an eject, only
+// that CSW gives the card back (step 6).
+static void world_finish(World* w, bool csw_due) {
+    w->hold = false;
+    world_release(w);
+    if(csw_due) world_event(w, LendEventEjectSent);
+    for(int round = 0; round < 4 && !w->exited; round++) {
+        world_press(w, LendButtonBack);
+        world_tick(w, 2100);
+        world_release_button(w, LendButtonBack);
+        world_tick(w, 1000);
+        if(w->exited || w->lend.state != LendStateLent) continue;
+        world_press(w, LendButtonOk);
+        world_tick(w, 2100);
+        world_release_button(w, LendButtonOk);
+        world_tick(w, 1000);
+    }
+}
+
+#define CHAOS_RUNS  1500
+#define CHAOS_STEPS 120
+
+// Plan U4: answers held back and events in any order, many times over. After
+// every step the world checks its invariants; then a person can always leave,
+// and what the app took it has given back.
+TEST(lend_keeps_its_rules_whatever_the_order_of_events) {
+    uint32_t seed = 2026;
+    for(unsigned run = 0; run < CHAOS_RUNS; run++) {
+        World w;
+        world_init(&w);
+        w.card_in = w.mounted = chaos_chance(&seed, 90);
+        w.denials = (int)(chaos_next(&seed) % 5) - 1;
+        w.switch_fails = chaos_chance(&seed, 10);
+        w.mount_fails = chaos_chance(&seed, 10);
+        w.name = (LendName)(chaos_next(&seed) % (LendNameFailed + 1));
+        w.bit = (LendBit)(chaos_next(&seed) % 3);
+        bool plugged = true, eject_due = false;
+        world_start(&w, (LendHow)(chaos_next(&seed) % 3));
+        for(unsigned step = 0; step < CHAOS_STEPS && !w.exited; step++) {
+            // The Mac reaches the card only through our interface.
+            bool mac = w.offered && plugged && w.usb == UsbOurs;
+            switch(chaos_next(&seed) % 20) {
+            case 0:
+            case 1:
+                world_release(&w);
+                break;
+            case 2:
+                w.hold = !w.hold;
+                break;
+            case 3:
+                world_tick(&w, 100 * (1 + chaos_next(&seed) % 25));
+                break;
+            case 4:
+                world_press(&w, LendButtonBack);
+                break;
+            case 5:
+                world_release_button(&w, LendButtonBack);
+                break;
+            case 6:
+                world_press(&w, LendButtonOk);
+                break;
+            case 7:
+                world_release_button(&w, LendButtonOk);
+                break;
+            case 8:
+                world_click(&w, chaos_chance(&seed, 50) ? LendButtonUp : LendButtonDown);
+                break;
+            case 9:
+                if(mac) world_event(&w, LendEventAccess);
+                break;
+            case 10:
+                if(mac) world_prevent(&w, chaos_chance(&seed, 70));
+                break;
+            case 11:
+                if(mac) {
+                    w.ejected = eject_due = true;
+                    world_event(&w, LendEventEject);
+                }
+                break;
+            case 12:
+                // The eject's CSW goes out through our interface, whatever
+                // the medium.
+                if(eject_due && plugged && w.usb == UsbOurs) {
+                    eject_due = false;
+                    world_event(&w, LendEventEjectSent);
+                }
+                break;
+            case 13:
+                if(w.card_in) {
+                    world_remove(&w);
+                } else {
+                    world_insert(&w);
+                }
+                break;
+            case 14:
+                plugged = !plugged;
+                world_cable(&w, plugged);
+                break;
+            case 15:
+                if(w.usb == UsbOurs) {
+                    w.usb = UsbOther;
+                    w.locked = chaos_chance(&seed, 50);
+                    w.usb_changes++;
+                }
+                break;
+            case 16:
+                if(w.usb == UsbOurs && w.locked) {
+                    w.locked = false; // the old session's unlock
+                    w.usb_changes++;
+                }
+                break;
+            case 17:
+                if(plugged) {
+                    world_event(&w, chaos_chance(&seed, 50) ? LendEventSuspend : LendEventResume);
+                }
+                break;
+            case 18:
+                if(mac) world_event(&w, LendEventCardError);
+                break;
+            default:
+                w.denials = (int)(chaos_next(&seed) % 5) - 1;
+                w.switch_fails = chaos_chance(&seed, 20);
+                w.mount_fails = chaos_chance(&seed, 10);
+                break;
+            }
+            // The card is offered only while the cable is in and the card in
+            // place, and whenever nothing stops the offer: the end of the
+            // lend, an eject, another interface, the card's comings and goings.
+            CHECK(!w.offered || (plugged && w.card_in && w.lend.state == LendStateLent));
+            const Lend* lend = &w.lend;
+            if(lend->state == LendStateLent && !lend->ending && !lend->ejected && plugged &&
+               !lend->other && !lend->card_out && !lend->card_back) {
+                CHECK(w.offered);
+            }
+        }
+        world_finish(&w, eject_due && plugged && w.usb == UsbOurs);
+        CHECK(w.exited);
+    }
+}
+
+// Plan, events table: another interface taking over is an unplug for the Mac.
+// After an eject, the Mac is done with the card even if the eject's CSW never
+// went out, so the card goes back to the Flipper instead of to the Mac again.
+TEST(lend_ends_when_another_interface_takes_over_after_an_eject) {
+    World w;
+    world_init(&w);
+    w.log_checks = true;
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    w.ejected = true;
+    world_event(&w, LendEventEject);
+    w.usb = UsbOther;
+    world_tick(&w, 1000);
+    CHECK_LOG(&w, "usb-check " GIVE_BACK);
+}
+
+// The same after an eject: a card that leaves and comes back before the
+// eject's CSW has gone out isn't offered again. The CSW ends the lend.
+TEST(lend_offers_no_returned_card_after_an_eject) {
+    World w;
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    w.ejected = true;
+    world_event(&w, LendEventEject);
+    world_remove(&w);
+    CHECK_LOG(&w, "withdraw");
+    world_insert(&w);
+    world_tick(&w, 1000);
+    CHECK(!w.offered && !w.mounted);
+    w.read = w.logged;
+    CHECK_SCREEN(&w, GIVING_BACK);
+    world_event(&w, LendEventEjectSent);
+    CHECK_LOG(&w, "usb-unlock usb-restore read-bit mount exit");
+    CHECK(w.mounted);
+}
+
+// Plan, Back rule: the Mac holds the card until an eject or an unplug. With
+// the hold, the warning goes: once the card is offered again, Back gives it
+// back at once.
+TEST(lend_warning_ends_with_the_macs_hold) {
+    static const char* const rows[] = {"the cable out and in", "another interface", "the card out and in"};
+    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        test_row(rows[i]);
+        World w;
+        world_init(&w);
+        world_lent(&w, LendHowReadWrite);
+        world_access(&w);
+        world_click(&w, LendButtonBack);
+        CHECK_SCREEN(&w, WARN NOW);
+        if(i == 0) {
+            world_cable(&w, false);
+            world_cable(&w, true);
+        } else if(i == 1) {
+            w.usb = UsbOther;
+            w.locked = false;
+            world_tick(&w, 1000);
+        } else {
+            world_remove(&w);
+            world_insert(&w);
+            world_tick(&w, 1000);
+        }
+        CHECK(w.offered);
+        CHECK_SCREEN(&w, LENT);
+        w.read = w.logged;
+        world_press(&w, LendButtonBack);
+        CHECK_LOG(&w, GIVE_BACK);
+    }
+}
+
+// Ways for Back to be down when the Mac takes hold of the card, from a press
+// that warned of nothing, or whose warning ended with the Mac's last hold.
+static void back_pressed_while_handing(World* w) {
+    w->hold = true;
+    world_start(w, LendHowReadWrite); // the card check's answer is held
+    world_press(w, LendButtonBack); // the card is on its way: Back does nothing
+    w->hold = false;
+    world_release(w);
+}
+static void back_pressed_while_unplugged(World* w) {
+    reach_held(w);
+    world_cable(w, false);
+    world_press(w, LendButtonBack); // after an unplug only a held OK counts
+    world_tick(w, 500);
+    world_cable(w, true);
+}
+static void back_warned_then_unplugged(World* w) {
+    reach_held(w);
+    world_press(w, LendButtonBack);
+    CHECK_SCREEN(w, WARN NOW);
+    world_tick(w, 500);
+    world_cable(w, false);
+    world_cable(w, true);
+}
+static void back_warned_then_card_out_and_in(World* w) {
+    reach_held(w);
+    world_press(w, LendButtonBack);
+    world_remove(w);
+    world_insert(w);
+    world_tick(w, 1000); // the Flipper mounts it, the app unmounts it and offers it
+}
+static void back_warned_then_another_interface(World* w) {
+    reach_held(w);
+    world_press(w, LendButtonBack);
+    w->usb = UsbOther;
+    w->locked = false;
+    world_tick(w, 1000); // the check finds it, and the switch back works
+}
+
+// Plan, Back rule: Back warns first, and the warning says to hold Back. So a
+// hold counts only from a press that warned, made while the Mac holds the
+// card, and it ends with that hold. Back kept down from an earlier press gives
+// nothing back once the Mac takes hold of the card: a new press warns, and
+// only its hold gives the card back.
+TEST(lend_back_held_counts_only_from_a_press_that_warned) {
+    static const struct {
+        const char* name;
+        void (*before)(World* w);
+    } rows[] = {
+        {"pressed while the card is handed over", back_pressed_while_handing},
+        {"pressed while unplugged, then the cable back", back_pressed_while_unplugged},
+        {"warned, then the cable out and in", back_warned_then_unplugged},
+        {"warned, then the card out and in", back_warned_then_card_out_and_in},
+        {"warned, then another interface", back_warned_then_another_interface},
+    };
+    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        test_row(rows[i].name);
+        World w;
+        world_init(&w);
+        rows[i].before(&w);
+        CHECK(w.offered);
+        world_access(&w); // the Mac holds the card again, and Back is still down
+        CHECK_SCREEN(&w, LENT);
+        w.read = w.logged;
+        world_tick(&w, 3000);
+        CHECK_LOG(&w, "");
+        CHECK(w.offered);
+        world_release_button(&w, LendButtonBack);
+        world_press(&w, LendButtonBack);
+        CHECK_SCREEN(&w, WARN NOW);
+        world_tick(&w, 1900);
+        CHECK_LOG(&w, "");
+        world_tick(&w, 100);
+        CHECK_LOG(&w, GIVE_BACK);
+    }
+}
+
+// Plan, Back rule: the Mac holds the card until an eject. A hold that began
+// with the warning ends there: the eject's CSW ends the lend, checked by the
+// Mac, so a card without a FAT32 volume gets no unchecked-card text.
+TEST(lend_back_hold_ends_with_an_eject) {
+    World w;
+    world_init(&w);
+    w.bit = LendBitNoFat32;
+    reach_held(&w);
+    world_press(&w, LendButtonBack);
+    CHECK_SCREEN(&w, WARN NOW);
+    world_tick(&w, 1000);
+    w.ejected = true;
+    world_event(&w, LendEventEject);
+    world_tick(&w, 1500); // Back down 2.5 s, the CSW not sent yet
+    CHECK_LOG(&w, "");
+    CHECK_SCREEN(&w, GIVING_BACK);
+    world_event(&w, LendEventEjectSent);
+    CHECK_LOG(&w, GIVE_BACK);
+}
+
+// Ways for OK to be down while the unplugged text shows, from a press made
+// before that text, or before the cable came back and went again.
+static void ok_pressed_before_the_pull(World* w) {
+    reach_held(w);
+    world_press(w, LendButtonOk); // OK does nothing while lent
+    world_tick(w, 2500);
+    world_cable(w, false);
+}
+static void ok_pressed_before_another_interface(World* w) {
+    reach_held(w);
+    world_press(w, LendButtonOk);
+    world_tick(w, 2500);
+    w->usb = UsbOther;
+    w->locked = false;
+    w->switch_fails = true;
+    world_tick(w, 1000); // the check finds it, and the switch back fails
+}
+static void ok_pressed_on_the_start_screen(World* w) {
+    world_start(w, LendHowAsk);
+    world_cable(w, false);
+    world_press(w, LendButtonOk); // lends, to no Mac
+}
+static void ok_pressed_then_the_cable_in_and_out(World* w) {
+    reach_held(w);
+    world_cable(w, false);
+    world_press(w, LendButtonOk);
+    world_tick(w, 1000);
+    world_cable(w, true);
+    CHECK_SCREEN(w, LENT);
+    world_cable(w, false);
+}
+
+// Plan, step 5 and events table: after a pull the screen says "Hold OK to
+// give it to the Flipper now." A held OK gives the card back unchecked only
+// after that warning: it counts from a press made while the text shows, and
+// ends when the cable comes back. Then a new press counts.
+TEST(lend_ok_held_counts_only_from_a_press_made_while_unplugged) {
+    static const struct {
+        const char* name;
+        void (*before)(World* w);
+    } rows[] = {
+        {"pressed while lent, then the pull", ok_pressed_before_the_pull},
+        {"pressed while lent, then another interface", ok_pressed_before_another_interface},
+        {"pressed on the start screen, the cable out", ok_pressed_on_the_start_screen},
+        {"pressed while unplugged, then the cable in and out", ok_pressed_then_the_cable_in_and_out},
+    };
+    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        test_row(rows[i].name);
+        World w;
+        world_init(&w);
+        rows[i].before(&w);
+        CHECK_SCREEN(&w, UNPLUGGED);
+        w.read = w.logged;
+        world_tick(&w, 3000);
+        CHECK_EQ(count_of(w.log + w.read, "usb-restore"), 0);
+        CHECK(w.lend.state == LendStateLent && !w.mounted);
+        CHECK_SCREEN(&w, UNPLUGGED);
+        world_release_button(&w, LendButtonOk);
+        world_press(&w, LendButtonOk);
+        world_tick(&w, 1900);
+        CHECK(w.lend.state == LendStateLent && !w.mounted);
+        world_tick(&w, 100);
+        CHECK(w.exited && w.mounted && w.usb == UsbSerial);
+    }
+}
+
+// Plan, step 6: after an eject, USB goes back only once the eject's CSW has
+// been sent, so that the Mac sees the eject complete; Back changes nothing,
+// even with the card out.
+TEST(lend_back_after_an_eject_waits_for_its_csw) {
+    World w;
+    world_init(&w);
+    world_lent(&w, LendHowReadWrite);
+    world_access(&w);
+    w.ejected = true;
+    world_event(&w, LendEventEject);
+    world_remove(&w);
+    CHECK_LOG(&w, "withdraw");
+    world_click(&w, LendButtonBack);
+    world_tick(&w, 500);
+    CHECK_LOG(&w, "");
+    CHECK(w.usb == UsbOurs);
+    world_event(&w, LendEventEjectSent);
+    CHECK_LOG(&w, "usb-unlock usb-restore");
+    CHECK_SCREEN(&w, DISTRUST);
+}
+
+// Plan, Back rule: the warning adds "The Mac is using the card right now."
+// while the Mac read or wrote in the last few seconds (LEND_RECENT_MS), and
+// only then. Events table: the Mac asleep shows "Computer asleep", news newer
+// than a warning, and Back then warns again. A hold that the warning asked for
+// goes on while the Mac sleeps, since the Mac still holds the card.
+TEST(lend_warning_says_what_the_mac_does_now) {
+    World w;
+    test_row("the Mac goes quiet, then reads again");
+    world_init(&w);
+    reach_held(&w);
+    world_click(&w, LendButtonBack);
+    CHECK_SCREEN(&w, WARN NOW);
+    world_tick(&w, 4900);
+    CHECK_SCREEN(&w, WARN NOW);
+    world_tick(&w, 100);
+    CHECK_SCREEN(&w, WARN);
+    world_access(&w);
+    CHECK_SCREEN(&w, WARN NOW);
+
+    test_row("the Mac asleep after the warning");
+    world_event(&w, LendEventSuspend);
+    CHECK_SCREEN(&w, ASLEEP);
+    world_click(&w, LendButtonBack);
+    CHECK_SCREEN(&w, WARN NOW);
+    world_event(&w, LendEventResume);
+    CHECK_SCREEN(&w, WARN NOW);
+    CHECK_LOG(&w, "");
+    CHECK(w.offered);
+
+    test_row("Back held while the Mac falls asleep");
+    world_init(&w);
+    reach_held(&w);
+    world_press(&w, LendButtonBack);
+    world_tick(&w, 1000);
+    world_event(&w, LendEventSuspend);
+    CHECK_SCREEN(&w, ASLEEP);
+    world_tick(&w, 900);
+    CHECK_LOG(&w, "");
+    world_tick(&w, 100);
+    CHECK_LOG(&w, GIVE_BACK);
+}
+
+// Plan, events table: the Flipper mounts the returned card by itself (fact
+// 5); then the app unmounts it again, retrying for 2 s as in step 2. A slow
+// mount, one that reads the whole FAT say, doesn't use up those 2 s: "not
+// ready" means the Flipper hasn't mounted the card yet. U6 measures the time.
+TEST(lend_returned_card_waits_for_the_flipper_to_mount_it) {
+    World w;
+    world_init(&w);
+    reach_card_out(&w);
+    world_insert(&w);
+    w.automount_at = w.now + 2500;
+    w.read = w.logged;
+    world_tick(&w, 2400);
+    CHECK_EQ(count_of(w.log + w.read, "unmount"), 24);
+    CHECK_SCREEN(&w, HANDING);
+    CHECK(!w.offered && !w.mounted);
+    w.read = w.logged;
+    world_tick(&w, 100);
+    CHECK_LOG(&w, "unmount offer");
+    CHECK_SCREEN(&w, LENT);
+    CHECK(w.offered && !w.mounted);
+}
+
+// Plan U4: every state has its screen text. While the card goes to the Mac,
+// each step says so, and so does each step of its way back to the Flipper:
+// the screen is read while each step's answer is held.
+TEST(lend_screen_in_each_state) {
+    static const struct {
+        const char* name;
+        LendHow how;
+        int denials;
+        unsigned answers; // answers let through before the screen is read
+        LendState state;
+    } rows[] = {
+        {"the card check", LendHowReadWrite, 0, 0, LendStateCheck},
+        {"the files", LendHowReadWrite, 0, 1, LendStateFiles},
+        {"the unmount", LendHowReadWrite, 0, 2, LendStateUnmount},
+        {"the unmount refused, before the next try", LendHowReadWrite, 1, 3, LendStateRetry},
+        {"the name", LendHowReadWrite, 0, 3, LendStateName},
+        {"the switch", LendHowReadWrite, 0, 4, LendStateSwitch},
+        {"the unmount, read only", LendHowReadOnly, 0, 1, LendStateUnmount},
+        {"the switch, read only", LendHowReadOnly, 0, 2, LendStateSwitch},
+    };
+    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        test_row(rows[i].name);
+        World w;
+        world_init(&w);
+        w.denials = rows[i].denials;
+        w.hold = true;
+        world_start(&w, rows[i].how);
+        for(unsigned a = 0; a < rows[i].answers; a++) world_release(&w);
+        CHECK_EQ(w.lend.state, rows[i].state);
+        CHECK_SCREEN(&w, HANDING);
+    }
+
+    test_row("the bit, then the mount");
+    World w;
+    world_init(&w);
+    reach_held(&w);
+    world_event(&w, LendEventEject);
+    w.hold = true;
+    world_event(&w, LendEventEjectSent);
+    CHECK_EQ(w.lend.state, LendStateBit);
+    CHECK_SCREEN(&w, GIVING_BACK);
+    world_release(&w);
+    CHECK_EQ(w.lend.state, LendStateMount);
+    CHECK_SCREEN(&w, GIVING_BACK);
+    world_release(&w);
+    CHECK(w.exited);
+}
+
+// D4 and step 4: USB is checked every second while lent, also while a returned
+// card waits for the Flipper's own mount, which may take a while: a lock that
+// the old session cleared meanwhile is taken again before the card is offered.
+TEST(lend_checks_usb_every_second_while_a_returned_card_waits) {
+    World w;
+    world_init(&w);
+    w.log_checks = true;
+    reach_card_out(&w);
+    world_insert(&w);
+    w.automount_at = w.now + 3000;
+    world_tick(&w, 1000);
+    w.locked = false; // the old session's unlock
+    w.usb_changes++;
+    w.read = w.logged;
+    world_tick(&w, 1000);
+    CHECK_EQ(count_of(w.log + w.read, "usb-check"), 1);
+    CHECK_EQ(count_of(w.log + w.read, "usb-lock"), 1);
+    CHECK(w.locked && !w.offered);
+    world_tick(&w, 1000);
+    CHECK(w.offered && w.locked);
+}
+
+// Plan, Back rule: the Mac holds the card from its first read or write after
+// the card is offered, or from a PREVENT lock. A lock or a read reported while
+// nothing is offered, as the card is out or before a returned card is offered
+// again, holds nothing. So Back exits there, as the events table says, instead
+// of a warning hidden under another screen that a hold would then end.
+TEST(lend_mac_holds_only_an_offered_card) {
+    static const struct {
+        const char* name;
+        void (*reach)(World* w);
+        LendEvent event;
+    } rows[] = {
+        {"a lock while the card is out", reach_card_out, {.type = LendEventPrevent, .prevent = true}},
+        {"a read while the card is out", reach_card_out, EVENT(LendEventAccess)},
+        {"a lock before a returned card is offered", reach_card_back, {.type = LendEventPrevent, .prevent = true}},
+        {"a read before a returned card is offered", reach_card_back, EVENT(LendEventAccess)},
+    };
+    for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        test_row(rows[i].name);
+        World w;
+        world_init(&w);
+        rows[i].reach(&w);
+        world_send(&w, rows[i].event);
+        if(!w.card_in) world_insert(&w);
+        w.read = w.logged;
+        world_press(&w, LendButtonBack);
+        world_tick(&w, 100); // the returned card's next try ends the lend
+        CHECK_EQ(count_of(w.log + w.read, "usb-restore"), 1);
+        CHECK_SCREEN(&w, DISTRUST);
+        CHECK(!w.offered);
+    }
+}
+
+// Plan, events table: a returned card that the Flipper mounted before the
+// app's first try is refused at once, and still gets the 2 s of step 2, from
+// its return: two refusals, then the unmount works and the card is offered.
+TEST(lend_returned_card_mounted_at_once_gets_its_2_s) {
+    World w;
+    world_init(&w);
+    reach_card_out(&w);
+    world_tick(&w, 3000); // the lend's own unmount is long past
+    w.denials = 2;
+    w.card_in = w.mounted = true; // the Flipper mounted it at once
+    world_send(&w, (LendEvent){.type = LendEventCard, .present = true});
+    w.read = w.logged;
+    world_tick(&w, 100);
+    CHECK_LOG(&w, "unmount");
+    CHECK_SCREEN(&w, HANDING);
+    world_tick(&w, 100);
+    CHECK_LOG(&w, "unmount offer");
+    CHECK(w.offered && !w.mounted);
+}
