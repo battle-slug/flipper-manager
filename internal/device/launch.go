@@ -24,7 +24,7 @@ func (c *connection) launch(ctx context.Context, asked requests) error {
 		c.fail(asked.launch, msgUnexpected(err))
 		return nil
 	}
-	if err != nil {
+	if err != nil && err != errLent {
 		c.cutOff = asked.launch
 	}
 	return err
@@ -42,7 +42,11 @@ func (c *connection) begin(ctx context.Context, l *launch) error {
 		return err
 	}
 	if locked {
-		c.fail(l, msgLocked(l.app.Name))
+		message := msgLocked(l.app.Name)
+		if l.lend {
+			message = msgLockedBeforeLend()
+		}
+		c.fail(l, message)
 		return nil
 	}
 	var name string
@@ -55,7 +59,7 @@ func (c *connection) begin(ctx context.Context, l *launch) error {
 	if err != nil {
 		return err
 	}
-	if !open && l.app.TakesUSB && !l.usbAgreed {
+	if !open && l.takesUSB() && !l.usbAgreed {
 		c.ask(l, false, "")
 		return nil
 	}
@@ -68,6 +72,8 @@ func (c *connection) startOrAsk(ctx context.Context, l *launch, open bool, name 
 	switch {
 	case !open:
 		return c.start(ctx, l)
+	case c.isTheOpenApp(l.app, name) && l.lend: // it can't start again with "lend"
+		c.fail(l, msgReaderOpen(l.app.Name))
 	case c.isTheOpenApp(l.app, name):
 		c.finish(l, Event{Type: EventFocusRemote})
 	default:
@@ -163,12 +169,15 @@ func (c *connection) start(ctx context.Context, l *launch) error {
 		return err // after hours nobody waits for the app any more
 	}
 	c.update(func(state *State) { state.Launch = l.progress(StepStarting) })
-	lost, err := c.load(ctx, l.app)
+	lost, err := c.load(ctx, l.app, l.args())
 	switch {
 	case lost:
 		return err
 	case err == nil:
 		c.update(func(state *State) { state.AppOpen, state.AppName = true, l.app.Name })
+		if l.lend {
+			return c.handOver(ctx, l)
+		}
 		c.finish(l, Event{Type: EventFocusRemote})
 	case errors.Is(err, session.ErrAppOpen) && !l.again: // somebody was faster
 		l.again = true
@@ -181,6 +190,8 @@ func (c *connection) start(ctx context.Context, l *launch) error {
 		c.fail(l, msgNoMemory(l.app.Name, err))
 	case errors.Is(err, console.ErrCantStart):
 		c.fail(l, msgStartFailed(l.app.Name, err))
+	case l.lend && errors.Is(err, session.ErrAppCantStart):
+		c.fail(l, msgReaderMismatch(l.app.Name, c.about.Firmware, err))
 	default: // the session says no more than that the app can't start
 		c.fail(l, msgStartFailedNoReason(l.app.Name, err))
 	}
@@ -191,13 +202,13 @@ func (c *connection) start(ctx context.Context, l *launch) error {
 // nothing and loses input that doesn't fit into its buffer, so nothing else may
 // be sent. If the app can't start, load tries once more in the console. lost
 // reports whether the connection is over.
-func (c *connection) load(ctx context.Context, app App) (lost bool, err error) {
+func (c *connection) load(ctx context.Context, app App, args string) (lost bool, err error) {
 	c.pauseKeys()
 	limited, cancel := context.WithTimeoutCause(ctx, 15*time.Second, session.ErrNoAnswer)
 	defer cancel()
-	err = c.session.StartApp(limited, app.Path)
+	err = c.session.StartApp(limited, app.Path, args)
 	if app.TakesUSB && (err == nil || errors.Is(err, usb.ErrGone)) {
-		c.usbApp = app.Name
+		c.usbApp = app
 		err = nil // the app can be faster than the answer
 	}
 	if err != nil && (c.session.Err() != nil || limited.Err() != nil) {
@@ -317,9 +328,12 @@ func (c *connection) findMissing(ctx context.Context, l *launch) error {
 	if err := c.readCard(ctx); err != nil {
 		return err
 	}
-	if c.listed {
+	switch {
+	case c.listed && l.lend:
+		c.fail(l, msgReaderMissing(l.app.Name))
+	case c.listed:
 		c.fail(l, msgAppMissing(l.app.Name))
-	} else {
+	default:
 		c.fail(l, msgNoCard())
 	}
 	return nil

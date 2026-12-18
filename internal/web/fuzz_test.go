@@ -27,6 +27,9 @@ func (r *translator) Answer(id string, accept bool) {
 }
 func (r *translator) Retry()       { r.note(map[string]any{"type": "retry"}) }
 func (r *translator) RefreshApps() { r.note(map[string]any{"type": "refresh_apps"}) }
+func (r *translator) Lend()        { r.note(map[string]any{"type": "lend"}) }
+func (r *translator) OpenCard()    { r.note(map[string]any{"type": "open_card"}) }
+func (r *translator) EjectCard()   { r.note(map[string]any{"type": "eject_card"}) }
 
 // A message either does nothing, or exactly what it says and nothing more.
 func FuzzAct(f *testing.F) {
@@ -39,6 +42,9 @@ func FuzzAct(f *testing.F) {
 		`{"type":"answer","id":"7","accept":true}`,
 		`{"type":"retry"}`,
 		`{"type":"refresh_apps"}`,
+		`{"type":"lend"}`,
+		`{"type":"open_card"}`,
+		`{"type":"eject_card"}`,
 		`{"type":"retry","path":null}`,
 		`{"TYPE":"retry"}`,
 		`{"type":"key","key":{},"down":[]}`,

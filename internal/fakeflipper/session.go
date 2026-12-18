@@ -98,7 +98,7 @@ func (l *line) handle(request *flipperpb.Main) []*flipperpb.Main {
 	case *flipperpb.Main_AppStartRequest:
 		path := content.AppStartRequest.GetName()
 		l.f.started = append(l.f.started, path)
-		result, _ := l.f.load(path)
+		result, _ := l.f.load(path, content.AppStartRequest.GetArgs())
 		return status(result)
 	case *flipperpb.Main_AppLockStatusRequest:
 		return []*flipperpb.Main{{Content: &flipperpb.Main_AppLockStatusResponse{
@@ -148,9 +148,9 @@ func (l *line) handle(request *flipperpb.Main) []*flipperpb.Main {
 	return status(flipperpb.CommandStatus_ERROR_NOT_IMPLEMENTED)
 }
 
-// load begins to load an app and returns how that will end. For an app that can't
-// start, it also returns the reason that the loader gives.
-func (f *Flipper) load(path string) (result flipperpb.CommandStatus, reason string) {
+// load begins to load an app with its argument, and returns how that will end.
+// For an app that can't start, it also returns the reason that the loader gives.
+func (f *Flipper) load(path, args string) (result flipperpb.CommandStatus, reason string) {
 	i := slices.IndexFunc(f.apps, func(a App) bool { return a.Path == path })
 	switch {
 	case f.app != nil || f.loading:
@@ -159,6 +159,7 @@ func (f *Flipper) load(path string) (result flipperpb.CommandStatus, reason stri
 		return flipperpb.CommandStatus_ERROR_INVALID_PARAMETERS, ""
 	}
 	app := newOpenApp(f.apps[i])
+	app.args = args
 	_, largest := f.memory()
 	result, reason = app.StartError, "Invalid file"
 	if result == 0 && app.Memory > largest {

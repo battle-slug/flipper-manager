@@ -15,7 +15,7 @@ test.each([['#missing'], ['p']])('names %s when it is missing or something else'
 test('has a heading for each part, for people who move from heading to heading', async () => {
   const manager = await openPage()
   manager.accept()
-  manager.state({ apps: [{ path: '/ext/apps/NFC/nfc.fap', name: 'NFC', category: 'NFC', unavailable: '', hint: '', takesUSB: false }] })
+  manager.state({ apps: [{ path: '/ext/apps/NFC/nfc.fap', name: 'NFC', category: 'NFC', unavailable: '', hint: '', takesUSB: false, lends: false }] })
   const headings = [...document.querySelectorAll('h1, h2, h3')].map(({ tagName, textContent }) => `${tagName} ${textContent}`)
   expect(headings).toEqual(['H1 Testname', 'H2 Screen and buttons', 'H2 Apps', 'H3 NFC'])
 })

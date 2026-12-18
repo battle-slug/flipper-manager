@@ -363,7 +363,7 @@ func TestOpenNameAndCloseAnApp(t *testing.T) {
 		} else if open {
 			t.Error("an app is open before one was started")
 		}
-		if err := l.session.StartApp(t.Context(), path); err != nil {
+		if err := l.session.StartApp(t.Context(), path, ""); err != nil {
 			return err
 		}
 		if open, err := l.session.AppOpen(t.Context()); err != nil {
@@ -420,7 +420,7 @@ func TestAppThatOnlyClosesByHand(t *testing.T) {
 		if err := l.enter(t.Context()); err != nil {
 			return err
 		}
-		if err := l.session.StartApp(t.Context(), "/ext/apps/Games/snake_game.fap"); err != nil {
+		if err := l.session.StartApp(t.Context(), "/ext/apps/Games/snake_game.fap", ""); err != nil {
 			return err
 		}
 		if err := l.leave(t.Context()); err != nil {

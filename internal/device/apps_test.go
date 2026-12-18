@@ -46,6 +46,16 @@ func TestOnlyAppFilesAreListed(t *testing.T) {
 	}
 }
 
+// This project's own app lends the SD card to the Mac. A card that was in a Mac
+// may hold a copy of the file's details next to it.
+func TestSDCardReaderIsKnown(t *testing.T) {
+	got := appList(map[string][]session.Entry{"USB": {{Name: "._sd_card_reader.fap"}, {Name: "sd_card_reader.fap"}}})
+	want := []App{{Path: "/ext/apps/USB/sd_card_reader.fap", Name: "SD Card Reader", Category: "USB", TakesUSB: true, Lends: true}}
+	if !slices.Equal(got, want) {
+		t.Errorf("listed %+v, want %+v", got, want)
+	}
+}
+
 func TestAppsAreSortedByCategoryThenName(t *testing.T) {
 	folders := map[string][]session.Entry{
 		"Sub-GHz":  {{Name: "a.fap"}},

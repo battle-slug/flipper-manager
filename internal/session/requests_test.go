@@ -39,7 +39,7 @@ func TestReplyWithoutTheExpectedContentIsAnError(t *testing.T) {
 func TestPathThatIsNotTextIsAnError(t *testing.T) {
 	for name, request := range map[string]func(*Session) error{
 		"List":     func(s *Session) error { _, err := s.List(context.Background(), "/ext/\xff"); return err },
-		"StartApp": func(s *Session) error { return s.StartApp(context.Background(), "/ext/apps/\xff.fap") },
+		"StartApp": func(s *Session) error { return s.StartApp(context.Background(), "/ext/apps/\xff.fap", "") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -187,8 +187,24 @@ func TestLockedReadsTheStatus(t *testing.T) {
 func TestStartAppSendsThePathWithoutArguments(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f, s := start(t)
-		answer := background(func() (any, error) { return nil, s.StartApp(t.Context(), "/ext/apps/NFC/nfc.fap") })
+		answer := background(func() (any, error) { return nil, s.StartApp(t.Context(), "/ext/apps/NFC/nfc.fap", "") })
 		f.mustGet("\x1c\x08\x02\x82\x01\x17\x0a\x15/ext/apps/NFC/nfc.fap") // field 16 with the name only
+		mustStillWait(t, answer)
+		f.send(message(status(2, flipperpb.CommandStatus_OK)))
+		if _, err := mustReturn(t, answer); err != nil {
+			t.Errorf("StartApp = %v, want nil", err)
+		}
+	})
+}
+
+// The SD Card Reader lends the card at once when it gets "lend".
+func TestStartAppSendsItsArgument(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, s := start(t)
+		answer := background(func() (any, error) {
+			return nil, s.StartApp(t.Context(), "/ext/apps/USB/sd_card_reader.fap", "lend")
+		})
+		f.mustGet("\x2d\x08\x02\x82\x01\x28\x0a\x20/ext/apps/USB/sd_card_reader.fap\x12\x04lend") // field 16 with the name and field 2
 		mustStillWait(t, answer)
 		f.send(message(status(2, flipperpb.CommandStatus_OK)))
 		if _, err := mustReturn(t, answer); err != nil {
@@ -203,7 +219,7 @@ func TestStartAppWaitsAsLongAsItsContextAllows(t *testing.T) {
 		_, s := start(t)
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()
-		answer := background(func() (any, error) { return nil, s.StartApp(ctx, "/ext/apps/NFC/nfc.fap") })
+		answer := background(func() (any, error) { return nil, s.StartApp(ctx, "/ext/apps/NFC/nfc.fap", "") })
 		time.Sleep(time.Minute - time.Millisecond)
 		mustStillWait(t, answer)
 		time.Sleep(time.Millisecond)
@@ -224,7 +240,7 @@ func TestStartAppErrorsThatACallerCanActOn(t *testing.T) {
 		t.Run(answered.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f, s := start(t)
-				answer := background(func() (any, error) { return nil, s.StartApp(t.Context(), "/ext/apps/NFC/nfc.fap") })
+				answer := background(func() (any, error) { return nil, s.StartApp(t.Context(), "/ext/apps/NFC/nfc.fap", "") })
 				synctest.Wait()
 				f.send(message(status(2, answered)))
 				if _, err := mustReturn(t, answer); err != want {

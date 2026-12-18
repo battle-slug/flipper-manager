@@ -15,20 +15,21 @@ const appsFolder = "/ext/apps"
 
 const needsUSB = "Needs the USB connection. Use it on the Flipper with the manager stopped."
 
-// shippedApps are the apps that come with the firmware, by their path below
-// appsFolder. appList fills in the rest.
-var shippedApps = map[string]App{
-	"Sub-GHz/subghz.fap":    {Name: "Sub-GHz"},
-	"RFID/lfrfid.fap":       {Name: "125 kHz RFID"},
-	"NFC/nfc.fap":           {Name: "NFC"},
-	"Infrared/infrared.fap": {Name: "Infrared"},
-	"GPIO/gpio.fap":         {Name: "GPIO", Hint: "Its USB-UART bridge only works with the manager stopped."},
-	"iButton/ibutton.fap":   {Name: "iButton"},
-	"USB/bad_usb.fap":       {Name: "Bad USB", Unavailable: needsUSB},
-	"USB/u2f.fap":           {Name: "U2F", Unavailable: needsUSB},
-	"USB/hid_usb.fap":       {Name: "Remote (USB)", TakesUSB: true, Hint: "Disconnects the manager while it is open."},
-	"Bluetooth/hid_ble.fap": {Name: "Remote (Bluetooth)"},
-	"Games/snake_game.fap":  {Name: "Snake Game"},
+// knownApps are the apps that come with the firmware, and this project's own SD
+// Card Reader, by their path below appsFolder. appList fills in the rest.
+var knownApps = map[string]App{
+	"Sub-GHz/subghz.fap":     {Name: "Sub-GHz"},
+	"RFID/lfrfid.fap":        {Name: "125 kHz RFID"},
+	"NFC/nfc.fap":            {Name: "NFC"},
+	"Infrared/infrared.fap":  {Name: "Infrared"},
+	"GPIO/gpio.fap":          {Name: "GPIO", Hint: "Its USB-UART bridge only works with the manager stopped."},
+	"iButton/ibutton.fap":    {Name: "iButton"},
+	"USB/bad_usb.fap":        {Name: "Bad USB", Unavailable: needsUSB},
+	"USB/u2f.fap":            {Name: "U2F", Unavailable: needsUSB},
+	"USB/hid_usb.fap":        {Name: "Remote (USB)", TakesUSB: true, Hint: "Disconnects the manager while it is open."},
+	"Bluetooth/hid_ble.fap":  {Name: "Remote (Bluetooth)"},
+	"Games/snake_game.fap":   {Name: "Snake Game"},
+	"USB/sd_card_reader.fap": {Name: "SD Card Reader", TakesUSB: true, Lends: true},
 }
 
 // appList returns the apps in the folders below appsFolder, in the order in which
@@ -42,7 +43,7 @@ func appList(folders map[string][]session.Entry) []App {
 				continue
 			}
 			path := category + "/" + file.Name
-			app, known := shippedApps[path]
+			app, known := knownApps[path]
 			if !known {
 				app.Name = nameOfFile(file.Name)
 			}

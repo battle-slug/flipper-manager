@@ -6,6 +6,7 @@ import type { State } from './protocol'
 function connectionOf({ phase, problem }: State): string {
   if (phase === 'ready') return 'Connected'
   if (phase === 'update_needed') return 'Needs an update'
+  if (phase === 'lent') return 'SD card lent'
   return problem ? 'Not connected' : 'Connecting'
 }
 

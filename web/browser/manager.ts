@@ -13,6 +13,8 @@ interface Received {
   keys: string[]
   held: string[]
   streaming: boolean
+  /** The folders that Finder was asked to show. */
+  opened: string[]
 }
 
 /** Every session begins by letting go of all keys, because one could still be down. */

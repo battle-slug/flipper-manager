@@ -2,6 +2,7 @@ import { createApps, progress } from './apps'
 import { connect } from './connection'
 import { createDialog } from './dialog'
 import { createKeys } from './keys'
+import { createLend } from './lend'
 import { createNotice } from './messages'
 import { find, mark, setText } from './page'
 import type { Message, State } from './protocol'
@@ -39,6 +40,7 @@ const nothing: State = {
   locked: false,
   screen: 'off',
   launch: null,
+  card: null,
 }
 
 const stopped: State = {
@@ -55,7 +57,7 @@ const slowStart = setTimeout(() => show(nothing, 'manager'), 500)
 const send = connect({
   message(message) {
     if (message.type === 'state') show(message.state)
-    else showApps(latest) // an answer ends the wait after a click, also one that changes nothing in the state
+    else waitNoLonger() // an answer ends the wait after a click, also one that changes nothing in the state
     if (message.type === 'confirm') dialog.ask(message.confirm)
     if (message.type === 'confirm_closed') dialog.withdraw(message.id)
     if (message.type === 'message') tell(message.message)
@@ -68,6 +70,10 @@ const send = connect({
 
 const showKeys = createKeys(screen, send)
 const showApps = createApps(launch, () => send({ type: 'refresh_apps' }))
+const showLend = createLend((message) => {
+  tell(null)
+  send(message)
+})
 const dialog = createDialog(send)
 // Both buttons go away, Check again once the Flipper is ready. Then the screen gets the keyboard, also in Safari, where a click does not give it to the button.
 for (const button of [retry, dismiss]) button.addEventListener('click', () => (keyboardLost = true))
@@ -80,6 +86,11 @@ followDevicePixels()
 addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && event.repeat) event.preventDefault()
 })
+
+function waitNoLonger(): void {
+  showApps(latest)
+  showLend(latest)
+}
 
 function stop(): void {
   dialog.close()
@@ -118,6 +129,7 @@ function show(state: State, connectingTo = 'Flipper'): void {
   const paused = state.screen === 'paused'
   showStatus(state)
   showApps(state)
+  showLend(state)
   showKeys(state)
   if (!ready && !screen.hidden) drawPicture(canvas, blank)
   screen.toggleAttribute('hidden', !ready)
@@ -133,20 +145,30 @@ function show(state: State, connectingTo = 'Flipper'): void {
   passKeyboardOn(focused)
 }
 
-/** Whether a message says to press Back on the live screen. */
-const pressBackThere = ({ code }: Message) => code === 'locked' || code === 'cannot_close'
+/** Whether a message says to press Back on the live screen. Once the reader has closed, not_lent only says to try again. */
+const pressBackThere = ({ code }: Message) =>
+  code === 'locked' || code === 'cannot_close' || (code === 'not_lent' && latest.appOpen)
 
 /** Whether the new state has made a message untrue. */
 function untrue({ code }: Message, state: State): boolean {
   if (code === 'locked') return latest.locked && !state.locked
   if (code === 'no_card') return state.apps.length > 0
   if (code === 'cannot_close') return !state.appOpen
+  if (code === 'eject_refused' || code === 'open_failed') return cardLeft(state)
+  if (code === 'not_lent') return state.phase === 'lent'
   return false
 }
 
-/** If what had the keyboard is hidden now, the screen gets it, as soon as there is one. */
+/** Whether the lent card has left the Mac. Without a card in the state, it may still be there. */
+const cardLeft = ({ phase, problem }: State) =>
+  phase !== 'lent' || problem?.code === 'returning' || problem?.code === 'left_finder'
+
+/**
+ * If what had the keyboard is hidden now, the screen gets it, as soon as there is one.
+ * Show SD card in Finder goes once the card is lent, and the screen comes back with it.
+ */
 function passKeyboardOn(focused: Element | null): void {
-  if (focused instanceof HTMLElement && focused.closest('#remote [hidden]')) {
+  if (focused instanceof HTMLElement && focused.closest('#remote [hidden], #lend[hidden]')) {
     focused.blur() // Chrome has done this already, Safari would do it later
     keyboardLost = true
   }

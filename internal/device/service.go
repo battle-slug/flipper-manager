@@ -26,7 +26,10 @@ func (s *Service) Run(ctx context.Context) {
 		case s.connect(ctx):
 			continue
 		default:
-			asked, again = nil, time.After(2*time.Second)
+			again = time.After(2 * time.Second)
+			if s.phase() != Lent { // while lent, tabs can open or eject the card
+				asked = nil
+			}
 		}
 		select {
 		case <-asked:
@@ -49,7 +52,13 @@ func (s *Service) connect(ctx context.Context) (atOnce bool) {
 		s.update(func(state *State) { *state = *obstacle })
 		return false
 	}
-	s.update(func(state *State) { state.Phase = Connecting })
+	s.endLend() // the port is back
+	s.update(func(state *State) {
+		if state.Phase == Lent {
+			state.Problem, state.Card = nil, nil
+		}
+		state.Phase = Connecting
+	})
 	conn, err := s.host.Open(port)
 	if errors.Is(err, usb.ErrBusy) && s.stillClosing != nil {
 		err = s.stillClosing // so no other program has the port
@@ -84,10 +93,14 @@ func (s *Service) look(ctx context.Context) (port usb.Port, obstacle *State) {
 	// is running. Its answer counts first, because the Flipper also disappears
 	// while qFlipper updates it.
 	running, checkErr := limited(ctx, s.host.QFlipperRunning)
+	gone := errors.Is(err, usb.ErrGone)
+	if gone { // the Flipper may have lent its card to the Mac
+		s.away(ctx)
+	}
 	switch {
-	case running:
+	case running && !(gone && s.lent.found != nil): // qFlipper can't update a Flipper whose card the Mac shows
 		return port, notReady(Blocked, msgQFlipper())
-	case errors.Is(err, usb.ErrGone):
+	case gone:
 		return port, s.after(err)
 	case err != nil || checkErr != nil:
 		return port, notReady(Blocked, msgCheckFailed(cmp.Or(err, checkErr)))
@@ -143,8 +156,12 @@ func (s *Service) after(reason error) *State {
 	switch {
 	case reason == nil, errors.Is(reason, errAsleep):
 		return notReady(Searching, nil)
-	case errors.Is(reason, usb.ErrGone) && s.usbApp != "":
-		return notReady(Searching, msgUSBTaken(s.usbApp))
+	case reason == errLent, errors.Is(reason, usb.ErrGone) && (s.usbApp.Lends || s.lent.shown):
+		return s.lent.state(time.Now())
+	case errors.Is(reason, usb.ErrGone) && s.usbApp.Name != "":
+		return notReady(Searching, msgUSBTaken(s.usbApp.Name))
+	case s.lent.unsure(time.Now()): // the port has vanished, maybe for a lend that "close that app" would end
+		return notReady(Searching, nil)
 	case errors.Is(reason, usb.ErrGone):
 		return notReady(Searching, msgNotFound())
 	case errors.Is(reason, usb.ErrBusy): // by a program that the Mac does not list
@@ -197,7 +214,7 @@ func (c *connection) use(ctx context.Context) (ready bool, reason error) {
 	if err := c.goLive(ctx, shell); err != nil {
 		return false, err
 	}
-	c.usbApp = ""
+	c.usbApp = App{}
 	c.update(func(state *State) {
 		*state = State{Phase: Ready, Note: note, Device: c.about, AppsLoading: true, Screen: ScreenLive}
 	})
@@ -400,7 +417,7 @@ func (c *connection) check(ctx context.Context) (open, locked bool, err error) {
 		}
 	})
 	if !open {
-		c.usbApp = ""
+		c.usbApp = App{}
 	}
 	c.checkDue = time.Now().Add(2 * time.Second)
 	return open, locked, nil
@@ -523,6 +540,9 @@ func (c *connection) listApps(ctx context.Context) ([]App, error) {
 
 // end ends the connection for this reason.
 func (c *connection) end(reason error) {
+	if errors.Is(reason, usb.ErrGone) && c.mayLend() {
+		c.lent.vanished = time.Now()
+	}
 	last := c.after(reason)
 	if reason == errTooOld {
 		last = notReady(UpdateNeeded, msgOldFirmware(c.about.Firmware))
@@ -533,7 +553,11 @@ func (c *connection) end(reason error) {
 	// that it doesn't go on with the next connection.
 	c.withdraw()
 	for _, l := range []*launch{c.cutOff, c.take().launch} {
-		if l != nil {
+		switch {
+		case l == nil:
+		case l.lend:
+			c.fail(l, msgLendInterrupted(l.app.Name, reason))
+		default:
 			c.fail(l, msgLaunchInterrupted(l.app.Name, reason))
 		}
 	}

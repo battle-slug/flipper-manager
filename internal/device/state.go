@@ -11,6 +11,7 @@ const (
 	Connecting   Phase = "connecting"    // opening the port and starting a session
 	UpdateNeeded Phase = "update_needed" // firmware too old; the port stays closed until Retry
 	Ready        Phase = "ready"
+	Lent         Phase = "lent" // the Flipper has lent its SD card to the Mac; the port is away until it is back
 )
 
 // Screen says whether the picture is current.
@@ -39,6 +40,13 @@ type State struct {
 	Locked      bool      `json:"locked"`  // keypad lock
 	Screen      Screen    `json:"screen"`
 	Launch      *Progress `json:"launch"` // the launch in progress
+	Card        *Card     `json:"card"`   // the lent SD card while the Mac shows it, nil otherwise
+}
+
+// Card is the SD card that the Flipper lends to the Mac, while the Mac shows it.
+// The page offers to eject it, and to open it in Finder if Finder can show it.
+type Card struct {
+	Open bool `json:"open"` // Finder can show its files
 }
 
 type Info struct {
@@ -67,6 +75,8 @@ type App struct {
 	Hint string `json:"hint"`
 	// TakesUSB means the connection drops until the app is closed on the Flipper.
 	TakesUSB bool `json:"takesUSB"`
+	// Lends means the app lends the SD card to the Mac. Tab.Lend starts it.
+	Lends bool `json:"lends"`
 }
 
 type Step string
@@ -115,6 +125,7 @@ type Confirm struct {
 	CloseApp bool   `json:"closeApp"` // an app is open and would be closed
 	OpenName string `json:"openName"` // its name; empty when the Flipper does not say
 	TakesUSB bool   `json:"takesUSB"` // the target drops the connection
+	Lends    bool   `json:"lends"`    // the target lends the SD card: the live screen and the apps stop until the eject
 }
 
 // Update is what is new for a tab. A slow tab skips pictures and states, but

@@ -154,7 +154,7 @@ describe('a message about something this page asked for', () => {
     next: 'Press Back on the live screen until it closes.',
     detail: 'loader close: has to be closed manually',
   }
-  const snake = { path: '/ext/apps/Games/snake_game.fap', name: 'Snake Game', category: 'Games', unavailable: '', hint: '', takesUSB: false }
+  const snake = { path: '/ext/apps/Games/snake_game.fap', name: 'Snake Game', category: 'Games', unavailable: '', hint: '', takesUSB: false, lends: false }
   const snakeOpen = { apps: [snake], appOpen: true, appName: 'Snake Game' }
   let manager: FakeManager
 

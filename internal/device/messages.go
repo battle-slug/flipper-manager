@@ -67,6 +67,109 @@ func msgUSBTaken(app string) *Message {
 	}
 }
 
+func msgLending() *Message {
+	return &Message{
+		Code: "lending",
+		Text: "Your Flipper is handing its SD card to your Mac.",
+		Next: "This takes a few seconds.",
+	}
+}
+
+// msgInFinder is for the lent card that the Mac shows. Its name comes from the
+// card, so it goes into this text and nowhere else.
+func msgInFinder(volume string) *Message {
+	return &Message{
+		Code: "in_finder",
+		Text: fmt.Sprintf("Your Flipper's SD card is in Finder as %.100s.", volume),
+		Next: "Eject it in Finder or here when you're done. The Flipper takes it back, and this page connects again by itself.",
+	}
+}
+
+func msgNotShown() *Message {
+	return &Message{
+		Code: "not_shown",
+		Text: "Your Mac hasn't shown the card yet.",
+		Next: "If your Mac asks whether to allow the accessory, choose Allow. If not, press Back on the Flipper.",
+	}
+}
+
+// msgNotMounted is for a lent card that the Mac has, but whose files it doesn't
+// show. It may not be able to read the card, and offer to initialize it.
+func msgNotMounted() *Message {
+	return &Message{
+		Code: "not_mounted",
+		Text: "Your Mac has the card but doesn't show its files.",
+		Next: "If your Mac says that it can't read the card, choose Eject, never Initialize.",
+	}
+}
+
+// msgReturning is for the lent card that has just left the Mac, before the
+// Flipper is back. After an eject that takes a moment.
+func msgReturning() *Message {
+	return &Message{
+		Code: "returning",
+		Text: "Your Flipper is taking its SD card back.",
+		Next: "This takes a few seconds.",
+	}
+}
+
+// msgLeftFinder is for the lent card that left the Mac a while ago, while the
+// Flipper hasn't come back. The cable was pulled, and the SD Card Reader waits for
+// it with the card.
+func msgLeftFinder() *Message {
+	return &Message{
+		Code: "left_finder",
+		Text: "The card left Finder without being ejected.",
+		Next: "Plug the Flipper in again. If the card shows up in Finder, eject it there.",
+	}
+}
+
+// msgOpenFailed is for Finder failing to show the lent card.
+func msgOpenFailed(err error) *Message {
+	return &Message{
+		Code:   "open_failed",
+		Text:   "Finder didn't show the card.",
+		Next:   "Look for it in the Finder sidebar, under Locations.",
+		Detail: detail(err),
+	}
+}
+
+// msgEjectRefused is for an eject that the Mac refused, usually because a program
+// uses a file on the card.
+func msgEjectRefused(err error) *Message {
+	return &Message{
+		Code:   "eject_refused",
+		Text:   "Your Mac can't eject the card while a program uses a file on it.",
+		Next:   "Close that file, then try again.",
+		Detail: detail(err),
+	}
+}
+
+// msgNotLent is for a lend that the SD Card Reader didn't carry out. While it is
+// open, its screen says why.
+func msgNotLent(open bool) *Message {
+	next := "Try again."
+	if open {
+		next = "Its screen says why. Press Back there, then try again."
+	}
+	return &Message{
+		Code: "not_lent",
+		Text: "The Flipper didn't hand over its SD card.",
+		Next: next,
+	}
+}
+
+// msgReaderOpen is for a lend that found the SD Card Reader open already, so it
+// couldn't start it to lend the card. Its screen decides: the start screen asks
+// whether to lend the card, others say why it didn't.
+func msgReaderOpen(app string) *Message {
+	return &Message{
+		Code: "not_lent",
+		Text: fmt.Sprintf("%.100s is already open on the Flipper.", app),
+		Next: "If its screen asks whether to show the card on the computer, press OK there. If not, press Back there, then try again.",
+	}
+}
+
 func msgUntestedFirmware(version string) *Message {
 	return &Message{
 		Code: "untested_firmware",
@@ -108,6 +211,16 @@ func msgLocked(app string) *Message {
 	}
 }
 
+// msgLockedBeforeLend is msgLocked for a lend. Opening the SD Card Reader from the
+// list wouldn't lend the card.
+func msgLockedBeforeLend() *Message {
+	return &Message{
+		Code: "locked",
+		Text: "The Flipper is locked.",
+		Next: "Press Back three times quickly on the live screen, then try again.",
+	}
+}
+
 func msgCannotClose(openName string) *Message {
 	return &Message{
 		Code: "cannot_close",
@@ -136,6 +249,17 @@ func msgStartFailedNoReason(app string, err error) *Message {
 		Code:   "start_failed",
 		Text:   fmt.Sprintf("%.100s couldn't start.", app),
 		Next:   "Restart the Flipper to free working memory: " + restart + ". If that fails, stop the manager, update the app or the firmware, then start the manager again.",
+		Detail: detail(err),
+	}
+}
+
+// msgReaderMismatch is for an SD Card Reader that can't start. It needs little
+// memory, so it was built for other firmware.
+func msgReaderMismatch(app, firmware string, err error) *Message {
+	return &Message{
+		Code:   "start_failed",
+		Text:   fmt.Sprintf("%.100s doesn't match the Flipper's firmware.", app),
+		Next:   fmt.Sprintf("Rebuild it for firmware %.100s, install it again, then try again.", firmware),
 		Detail: detail(err),
 	}
 }
@@ -174,6 +298,16 @@ func msgAppMissing(app string) *Message {
 	}
 }
 
+// msgReaderMissing is msgAppMissing for a lend. The SD Card Reader doesn't come
+// with the firmware.
+func msgReaderMissing(app string) *Message {
+	return &Message{
+		Code: "app_missing",
+		Text: fmt.Sprintf("The %.100s app isn't on the Flipper's SD card.", app),
+		Next: "Install it as the setup guide says, then try again.",
+	}
+}
+
 func msgBusy(app string) *Message {
 	return &Message{
 		Code: "busy",
@@ -191,6 +325,15 @@ func msgLaunchInterrupted(app string, err error) *Message {
 		Next:   fmt.Sprintf("If %.100s isn't open when the Flipper is back, open it again.", app),
 		Detail: detail(err),
 	}
+}
+
+// msgLendInterrupted is msgLaunchInterrupted for a lend. The page lends the card
+// with its own button, and the SD Card Reader opened from the list only shows its
+// start screen.
+func msgLendInterrupted(app string, err error) *Message {
+	message := msgLaunchInterrupted(app, err)
+	message.Next = "If the card isn't in Finder once the Flipper is back, try again."
+	return message
 }
 
 func msgUnexpected(err error) *Message {

@@ -19,6 +19,7 @@ const ready: State = {
   locked: false,
   screen: 'live',
   launch: null,
+  card: null,
 }
 
 /** Stands in for the manager at the other end of the page's WebSocket. */

@@ -27,6 +27,9 @@ type Tab interface {
 	Answer(id string, accept bool)
 	Retry()
 	RefreshApps()
+	Lend()
+	OpenCard()
+	EjectCard()
 	Close()
 }
 

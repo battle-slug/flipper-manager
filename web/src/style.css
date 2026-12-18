@@ -78,10 +78,12 @@ dialog button:focus {
   outline-offset: 2px;
 }
 
-/* Small actions: Refresh, Check again, Dismiss and the answers in a dialog. */
+/* Small actions: Refresh, Check again, Dismiss, the SD card's and the answers in a dialog. */
 #refresh,
 #retry,
 #dismiss,
+#lend,
+#card-actions button,
 dialog button {
   padding: 5px 12px;
   border: 1px solid var(--line);
@@ -347,6 +349,22 @@ canvas {
   }
 }
 
+/* Open in Finder and Eject, below what the page says about the lent card. */
+#card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+
+  & button {
+    margin-top: 18px;
+  }
+
+  /* The Mac writes what it still holds for the card before it lets it go. */
+  & [aria-busy="true"] {
+    opacity: 0.5;
+  }
+}
+
 #caption {
   container-type: inline-size;
   width: calc(132 * var(--dot) + var(--beside));
@@ -524,10 +542,26 @@ canvas {
 }
 
 #open-app,
+#lend,
 #no-apps,
 #apps-problem,
 #list {
   grid-column: 1 / -1;
+}
+
+/* Lends the SD card to the Mac. It waits while an app opens, and shows the lend at work. */
+#lend {
+  justify-self: start;
+  margin-bottom: 14px;
+
+  &[aria-disabled="true"] {
+    color: var(--soft);
+    cursor: default;
+  }
+
+  &[aria-busy="true"] {
+    opacity: 0.5;
+  }
 }
 
 #open-app,

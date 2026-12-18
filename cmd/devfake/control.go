@@ -40,7 +40,16 @@ func control(in io.Reader, out io.Writer, fake *fakeflipper.Flipper) {
 		"qflipper": set(fake.SetQFlipper),
 		"open":     fake.OpenApp,
 		"exit":     func(string) { fake.ExitApp() },
+		"reader":   set(fake.SetReader),
+		"refuse":   set(fake.RefuseLend),
+		"eject":    func(string) { fake.Eject() },
 		"firmware": fake.SetFirmware,
+		// What the Mac makes of the lent card: its name in Finder, kept from the Mac
+		// as while macOS asks about the accessory, unreadable, or in use by a program.
+		"name":       fake.NameCard,
+		"hide":       set(fake.HideCard),
+		"unreadable": set(fake.SetCardUnreadable),
+		"inuse":      set(fake.UseCard),
 		"load": func(value string) {
 			takes, _ := time.ParseDuration(value)
 			fake.SetLoadTime(takes)
@@ -76,6 +85,7 @@ type received struct {
 	Keys      []string `json:"keys"`    // all key events, such as "OK PRESS"
 	Held      []string `json:"held"`    // the keys it takes for pressed
 	Streaming bool     `json:"streaming"`
+	Opened    []string `json:"opened"` // the folders that Finder was asked to show
 }
 
 func look(fake *fakeflipper.Flipper) received {
@@ -85,6 +95,7 @@ func look(fake *fakeflipper.Flipper) received {
 		Keys:      []string{},
 		Held:      []string{},
 		Streaming: fake.Streaming(),
+		Opened:    append([]string{}, fake.Opened()...),
 	}
 	for _, event := range fake.KeyEvents() {
 		now.Keys = append(now.Keys, fmt.Sprint(event.Key, " ", event.Type))

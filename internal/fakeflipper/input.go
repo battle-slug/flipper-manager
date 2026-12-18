@@ -55,14 +55,16 @@ func (f *Flipper) react(key flipperpb.InputKey, kind flipperpb.InputType) {
 		case move && (key == flipperpb.InputKey_UP || key == flipperpb.InputKey_DOWN):
 			f.menuMoved = !f.menuMoved
 		case click && key == flipperpb.InputKey_OK && f.menuMoved:
-			f.load("/ext/apps/RFID/lfrfid.fap")
+			f.load("/ext/apps/RFID/lfrfid.fap", "")
 		case click && key == flipperpb.InputKey_OK:
-			f.load("/ext/apps/Sub-GHz/subghz.fap") // the real one also shows why it cannot
+			f.load("/ext/apps/Sub-GHz/subghz.fap", "") // the real one also shows why it cannot
 		}
 	default:
 		switch {
 		case leave:
 			f.app = nil
+		case click && key == flipperpb.InputKey_OK && f.app.Lends:
+			f.lend(f.app)
 		case move:
 			f.app.move(key)
 		}

@@ -60,4 +60,21 @@ type Host interface {
 	// Open opens the port exclusively. It returns ErrBusy if another program
 	// has claimed it and ErrGone if it no longer exists.
 	Open(p Port) (Conn, error)
+	// LentCard finds the SD card that a Flipper lends to the Mac. It returns nil
+	// if the Mac shows none, and an error if the Mac's answer can't be understood
+	// or shows more than one.
+	LentCard(ctx context.Context) (*Card, error)
+	// OpenCard shows the files of a card from LentCard in Finder.
+	OpenCard(ctx context.Context, card Card) error
+	// EjectCard ejects a card from LentCard, as Finder does. It fails if a
+	// program on the Mac uses a file on the card. It touches no other disk.
+	EjectCard(ctx context.Context, card Card) error
+}
+
+// Card is the Flipper's SD card as the Mac shows it while the SD Card Reader
+// lends it.
+type Card struct {
+	Disk       string // the whole disk, such as disk4
+	Volume     string // the name that Finder shows. Empty while the Mac hasn't mounted it
+	MountPoint string // where Finder shows its files. Empty while Open in Finder can't
 }
