@@ -265,8 +265,8 @@ Other programs run by the same Mac user are out of scope, because they can alrea
 ### Phase 1: Prove the connection
 
 - [x] Create the Go module, pinned `proto/` files and generated code
-- [ ] Build `internal/usb`, `internal/console` and `internal/session`
-- [ ] Write a small test command that connects, reads status and counts frames
+- [x] Build `internal/usb`, `internal/console` and `internal/session` (commit 1a6106a; tests in internal/usb/stream_test.go, internal/console/console_test.go, internal/session/session_test.go)
+- [x] Write a small test command that connects, reads status and counts frames (cmd/probe, commit 55f7e4a; TestPrintsWhatItFinds and TestCountsThePicturesOfThreeSeconds in cmd/probe/main_test.go)
 - [x] With the user's go-ahead, measure on the updated Flipper, using only the main menu
 
 **Gate:** at least 95% of menu presses show a new frame within 100 ms, and leaving and re-entering a session works 20 times in a row. These targets are our own choice. If they are missed, stop and review before building the page.
@@ -275,30 +275,30 @@ Other programs run by the same Mac user are out of scope, because they can alrea
 
 ### Phase 2: Device service
 
-- [ ] Build `internal/fakeflipper` with prompt, session, frames, app states and forced disconnects
-- [ ] Build connection states, queue, keys, health check and idle release
-- [ ] Detect qFlipper and port holders. Confirm qFlipper's process name once it is installed
-- [ ] Test: unplugging in every state, silent port, busy port, qFlipper running, PIN lock, sleep
-- [ ] Test: a key held during a tab close, a disconnect and an app switch always ends in `RELEASE`
-- [ ] Run all tests with Go's race detector
+- [x] Build `internal/fakeflipper` with prompt, session, frames, app states and forced disconnects (commit 1a6106a; TestTwentyRoundsBetweenConsoleAndSession, TestPicturesFollowTheKeys, TestOpenNameAndCloseAnApp and TestSessionEndsWithTheCableAndWorksAgainAfterReplugging in internal/fakeflipper/integration_test.go)
+- [x] Build connection states, queue, keys, health check and idle release (commits 1a6106a, 3eb4ac1; TestLastTabCloses and TestFlipperFallsSilentWhileReady in internal/device/service_test.go, TestKeysHeldKeyRepeats in internal/device/keys_test.go)
+- [ ] Detect qFlipper and port holders. Confirm qFlipper's process name once it is installed (partly: detection in TestQFlipperRunningWithTheRealPgrep and TestHoldersWithTheRealPrograms, internal/machost/programs_test.go; process name not confirmed)
+- [x] Test: unplugging in every state, silent port, busy port, qFlipper running, PIN lock, sleep (TestCableIsPulled*, TestSilentFlipperIsPluggedInAgain, TestPortInUse, TestQFlipperKeepsThePortClosed, TestLockWithPIN* and TestWakingFromSleepConnectsAgain in internal/device/service_test.go; TestCableIsPulledDuringALaunch in internal/device/launch_test.go; TestRandomUse in internal/device/random_test.go)
+- [x] Test: a key held during a tab close, a disconnect and an app switch always ends in `RELEASE` (TestNoKeyStaysPressed in internal/device/launch_test.go)
+- [x] Run all tests with Go's race detector (the pre-commit gate runs go test -race ./..., internal/gate/code.go; passed again on 2026-12-17 with one real-Mac test skipped)
 
 ### Phase 3: Page with live remote and status
 
-- [ ] Build `internal/web` with the security rules and tests for each
-- [ ] Build the screen, buttons, keyboard control with a visible focus state, status and messages
-- [ ] Test frame drawing in all four orientations
-- [ ] Test two tabs, a slow tab and a page left open after the program stops
+- [x] Build `internal/web` with the security rules and tests for each (commit 3eb4ac1; TestRefusesOtherHosts, TestOnlyAnswersGetAndHead, TestProtectsEveryAnswer and TestRefusesWhatOtherWebsitesAskFor in internal/web/server_test.go; TestOnlyItsOwnPageMayConnect in internal/web/socket_test.go; TestListensOnlyOnThisMac in internal/manager/manager_test.go)
+- [x] Build the screen, buttons, keyboard control with a visible focus state, status and messages (commit 0cad2bc; web/src/screen.test.ts, keys.test.ts, status.test.ts and messages.test.ts; focus styles in web/src/style.css)
+- [x] Test frame drawing in all four orientations ('draws a horizontal picture as it is on the panel' and the three tests after it in web/src/screen.test.ts)
+- [x] Test two tabs, a slow tab and a page left open after the program stops ('two tabs show the same' in web/browser/tabs.test.ts; TestSlowTabGetsOnlyTheNewestState in internal/device/tabs_test.go; 'says that the manager has stopped, and comes back with it' in web/browser/connection.test.ts)
 
 ### Phase 4: App launcher
 
-- [ ] List apps with labels, plus the missing SD card and missing app messages
-- [ ] Build the launch and switch flow with the confirmation dialog
-- [ ] Test every branch of step 6 in "Launching an App", plus double clicks, a failed start and a disconnect while the dialog is open
+- [x] List apps with labels, plus the missing SD card and missing app messages (TestShippedApps in internal/device/apps_test.go; TestSDCardIsMissing and TestSDCardWithoutApps in internal/device/service_test.go; all 11 apps with the right labels on the real Flipper, 2026-12-17)
+- [x] Build the launch and switch flow with the confirmation dialog (commits 3eb4ac1, 0cad2bc; TestYesClosesTheAppAndStartsTheOther in internal/device/launch_test.go; web/src/dialog.test.ts; NFC opened from the page on the real Flipper, 2026-12-17)
+- [x] Test every branch of step 6 in "Launching an App", plus double clicks, a failed start and a disconnect while the dialog is open (TestYesClosesTheAppAndStartsTheOther, TestYesDoesNotCountForAnotherApp, TestOpenAppIsClosedOnTheFlipperDuringTheQuestion, TestAppCannotBeClosed and TestAppFailsToStart in internal/device/launch_test.go; TestOnlyOneLaunchAtATime in internal/device/tabs_test.go; 'takes a question back when the Flipper is unplugged, and changes nothing' in web/browser/launch.test.ts)
 
 ### Phase 5: Finish
 
-- [ ] Package as one Apple Silicon file and check whether macOS shows any approval prompt
-- [ ] Write `docs/setup.md`: first start, firmware update, common problems. Include "stop the manager before updating"
+- [ ] Package as one Apple Silicon file and check whether macOS shows any approval prompt (partly: one file with the page inside, "Build it" in docs/setup.md and TestFilesIsTheContentOfDist in web/page_test.go; approval prompt not checked)
+- [x] Write `docs/setup.md`: first start, firmware update, common problems. Include "stop the manager before updating" (commit 21face5; sections "Start it", "Update the Flipper's firmware" and "If something doesn't work")
 - [ ] Complete the device checklist with the user
 
 **Device checklist:** follow the setup guide from scratch, use Sub-GHz, NFC and Infrared without touching the Flipper, play Snake, switch from Sub-GHz to NFC, unplug and reconnect, lock and unlock with a PIN, sleep and wake the Mac, open qFlipper while the manager is running.
@@ -307,26 +307,26 @@ Other programs run by the same Mac user are out of scope, because they can alrea
 
 ### Functional
 
-- [ ] R1, R2: one command opens the page and connects without choosing a port
-- [ ] R3: unplugging, restarting or a PIN lock shows the right message, and the page reconnects by itself
-- [ ] R4: a busy port names the program when macOS reveals it, and connects once it is free
-- [ ] R5: two tabs show the same state, and their actions do not conflict
-- [ ] R6: requests with a foreign Host or Origin, or no Origin on the WebSocket, or from another website, are refused
-- [ ] R7, R8, R9: live screen, six buttons, long presses and clear keyboard focus all work
-- [ ] R10: every `.fap` file under `/ext/apps/<category>/` is listed with the right label
-- [ ] R11, R12, R13: no app is ever closed without a confirmation naming that same app, or saying its name is unknown
-- [ ] R14, R15: all status items are shown, and every blocked action gives a reason and next step
-- [ ] R16, R17: the setup guide works from scratch, and every message matches the table above
+- [x] R1, R2: one command opens the page and connects without choosing a port (real Flipper at 78c6194: connected by itself with one command, 2026-12-17; TestRunsUntilItIsStopped in internal/manager/manager_test.go)
+- [ ] R3: unplugging, restarting or a PIN lock shows the right message, and the page reconnects by itself (partly: simulated Flipper only, TestCableIsPulledWhileReady and TestLockWithPINWhileReady in internal/device/service_test.go and the PIN-lock flow on 2026-12-17; unplugging and PIN lock on the real Flipper not done)
+- [x] R4: a busy port names the program when macOS reveals it, and connects once it is free (TestPortInUse in internal/device/service_test.go; TestHoldersWithTheRealPrograms in internal/machost/programs_test.go)
+- [x] R5: two tabs show the same state, and their actions do not conflict (the three tests in web/browser/tabs.test.ts; TestRandomUse in internal/device/random_test.go)
+- [x] R6: requests with a foreign Host or Origin, or no Origin on the WebSocket, or from another website, are refused (TestRefusesOtherHosts and TestRefusesWhatOtherWebsitesAskFor in internal/web/server_test.go; TestOnlyItsOwnPageMayConnect in internal/web/socket_test.go)
+- [x] R7, R8, R9: live screen, six buttons, long presses and clear keyboard focus all work (real Flipper 2026-12-17: live picture at 78c6194, 1,200 presses through the page on earlier code; all six keys and long presses in web/browser/keys.test.ts, with the simulated Flipper; 'says in words whether the keyboard controls the Flipper' in web/src/keys.test.ts)
+- [x] R10: every `.fap` file under `/ext/apps/<category>/` is listed with the right label (all 11 apps with the right labels on the real Flipper, 2026-12-17; TestShippedApps and TestOnlyAppFilesAreListed in internal/device/apps_test.go)
+- [x] R11, R12, R13: no app is ever closed without a confirmation naming that same app, or saying its name is unknown (checkAgreement in internal/device/bench_test.go checks every close in the device tests; TestYesDoesNotCountForAnotherApp and TestOpenAppWithoutAName in internal/device/launch_test.go)
+- [x] R14, R15: all status items are shown, and every blocked action gives a reason and next step (real Flipper 2026-12-17: firmware, battery and SD card shown; 'shows the name, firmware, battery and SD card of the Flipper' in web/src/status.test.ts; TestMessages in internal/device/messages_test.go; NFC failing for lack of memory gets the general "couldn't start" message until the NFC message change is merged)
+- [ ] R16, R17: the setup guide works from scratch, and every message matches the table above (partly: messages match the table, TestMessages in internal/device/messages_test.go; the guide not yet followed from scratch)
 
 ### Non-functional
 
-- [ ] The Phase 1 speed target still holds in the finished page
-- [ ] No key stays stuck after any tested failure
-- [ ] The manager never opens the port while qFlipper is running
+- [ ] The Phase 1 speed target still holds in the finished page (partly: 1,200 presses through the page on the real Flipper, none over 32 ms, 2026-12-17, but on code before 78c6194, which changed how internal/device handles keys and checks; not measured since)
+- [x] No key stays stuck after any tested failure (TestNoKeyStaysPressed in internal/device/launch_test.go; TestKeysRandomUseNeverLeavesAKeyStuck in internal/device/keys_test.go)
+- [ ] The manager never opens the port while qFlipper is running (partly: TestQFlipperKeepsThePortClosed and TestQFlipperUpdatesTheFlipper in internal/device/service_test.go; qFlipper's process name not yet confirmed)
 
 ### Quality
 
-- [ ] Go and page tests pass, including the race detector, and run at least 98% of the code
+- [x] Go and page tests pass, including the race detector, and run at least 98% of the code (2026-12-17 at dcba52f: go test -race ./... passed with TestNewAsksTheRealMac skipped, every package 99.3% or more apart from generated code; the page's 220 tests at 100%; 46 browser tests passed)
 - [ ] The device checklist is completed on the real Flipper
 
 ## Dependencies and Risks
