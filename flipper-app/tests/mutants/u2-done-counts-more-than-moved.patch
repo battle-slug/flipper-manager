@@ -1,0 +1,13 @@
+U2: let Done count more bytes than were moved (BOT 6.6.2).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -205,8 +205,7 @@
+         // host's data for those blocks reaches the card.
+         return bot->stage == StageReceive && (uint64_t)step.count * BOT_BLOCK_SIZE == bot->step;
+     case BotStepDone:
+-        return (step.status == BotStatusPassed || step.status == BotStatusFailed) &&
+-               step.processed <= bot->moved;
++        return step.status == BotStatusPassed || step.status == BotStatusFailed;
+     }
+     return false;
+ }

@@ -1,0 +1,12 @@
+U1: check only the LUN's reserved bits, so LUN 1 passes though Get Max LUN says 0 (BOT 6.2.2).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -35,7 +35,7 @@
+     if(cbw->length > 0) cbw->data = (flags & 0x80) ? BotDataIn : BotDataOut;
+     // Bits 5 to 0 of the flags and the high bits of the LUN and the CB length
+     // are reserved. Bit 6 of the flags is obsolete, which isn't reserved.
+-    if((flags & 0x3f) != 0 || lun != 0 || cb_length < 1 || cb_length > BOT_CB_SIZE) {
++    if((flags & 0x3f) != 0 || (lun & 0xf0) != 0 || cb_length < 1 || cb_length > BOT_CB_SIZE) {
+         return BotCbwNotMeaningful;
+     }
+     cbw->cb_length = cb_length;

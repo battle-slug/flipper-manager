@@ -1,0 +1,11 @@
+U3: pass a WRITE before its last blocks are written (durability, D4).
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -391,6 +391,7 @@
+         return blocks(scsi, PhaseRead, BotStepRead);
+     case PhaseReceive:
+         if(scsi->removed) return stop(scsi, NotPresent); // as in blocks()
++        if(scsi->left == scsi->chunk) return done(BotStatusPassed, scsi->processed + scsi->chunk * BOT_BLOCK_SIZE);
+         scsi->phase = PhaseWrite;
+         return (BotStep){.kind = BotStepWrite, .lba = scsi->lba, .count = scsi->chunk};
+     case PhaseWrite:

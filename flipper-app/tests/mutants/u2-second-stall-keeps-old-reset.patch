@@ -1,0 +1,11 @@
+U2: a second stall keeps the reset of an earlier recovery (BOT 5.3.4).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -97,7 +97,6 @@
+ static void stall(Bot* bot, Out* out) {
+     bot->stage = StageRecovery;
+     bot->halt_in = bot->halt_out = true;
+-    bot->reset_seen = false;
+     act(out, (BotAction){.kind = BotActionStallIn});
+     act(out, (BotAction){.kind = BotActionStallOut});
+ }

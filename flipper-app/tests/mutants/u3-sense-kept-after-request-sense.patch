@@ -1,0 +1,11 @@
+U3: keep the sense data after REQUEST SENSE reported it.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -360,7 +360,6 @@
+     case OpRequestSense:
+         put_sense(scsi->buffer, scsi->attention ? Changed : scsi->sense);
+         scsi->attention = false;
+-        scsi->sense = NoSense;
+         return send(scsi, decision.plan.length);
+     case OpPreventAllow:
+         // Bit 0 of the PREVENT field: 01b prevents, as does 11b, which SPC-3

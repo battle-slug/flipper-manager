@@ -1,0 +1,12 @@
+U2: allow a string descriptor of 256 bytes (USB 2.0 9.6.7: bLength is one byte).
+--- a/core/descriptors.c
++++ b/core/descriptors.c
+@@ -56,7 +56,7 @@
+ 
+ size_t descriptors_string(uint8_t* descriptor, size_t size, const char* text) {
+     size_t length = 2 + 2 * strlen(text);
+-    if(length > size || length > 0xff) return 0;
++    if(length > size || length > 0x100) return 0;
+     descriptor[0] = (uint8_t)length;
+     descriptor[1] = 0x03; // STRING
+     for(size_t i = 2; i < length; i += 2) {

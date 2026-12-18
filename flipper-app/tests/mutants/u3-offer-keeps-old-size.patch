@@ -1,0 +1,12 @@
+U3: a card offered again keeps the first card's size.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -481,7 +481,7 @@
+     }
+     scsi->attention = scsi->offered;
+     scsi->offered = scsi->present = true;
+-    scsi->blocks = blocks;
++    if(!scsi->attention) scsi->blocks = blocks;
+     scsi->read_only = read_only;
+ }
+ 

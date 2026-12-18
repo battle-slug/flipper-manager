@@ -1,0 +1,12 @@
+U2: write the partial last block in case 13 (BOT 6.7.3).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -263,7 +263,7 @@
+ static bool phase_error(const BotCbw* cbw, BotPlan plan) {
+     if(plan.data == BotDataNone) return false; // Dn: cases 1, 4 and 9
+     if(cbw->data != plan.data) return true; // 2, 3, 8 and 10
+-    return plan.length > cbw->length; // 7 and 13; otherwise 5, 6, 11 and 12
++    return plan.data == BotDataIn && plan.length > cbw->length;
+ }
+ 
+ // command checks the packet that came as a CBW (6.2), then runs it, unless

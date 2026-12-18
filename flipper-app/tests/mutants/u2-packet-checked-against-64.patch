@@ -1,0 +1,12 @@
+U2: check a Data-Out packet against 64 bytes, not what was asked (USB 2.0 5.8.3).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -318,7 +318,7 @@
+ // than asked for breaks the glue's rule: an internal error (6.6.2).
+ static void received(Bot* bot, Out* out, uint32_t size) {
+     if(bot->stage != StageCommand && bot->stage != StageReceive && bot->stage != StageDrop) return;
+-    if(size > bot->asked) {
++    if(size > DESCRIPTORS_PACKET_SIZE) {
+         internal_error(bot, out);
+         return;
+     }

@@ -1,0 +1,11 @@
+U3: a card offered again lets the command under way go on.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -481,6 +481,7 @@
+     }
+     scsi->attention = scsi->offered;
+     scsi->offered = scsi->present = true;
++    scsi->removed = false;
+     scsi->blocks = blocks;
+     scsi->read_only = read_only;
+ }

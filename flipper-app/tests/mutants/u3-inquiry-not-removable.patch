@@ -1,0 +1,12 @@
+U3: INQUIRY says the medium isn't removable.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -203,7 +203,7 @@
+ 
+ static void put_inquiry(uint8_t* data) {
+     memset(data, 0, SCSI_INQUIRY_SIZE);
+-    data[1] = 0x80; // RMB: removable
++    data[1] = 0x00; // RMB: removable
+     // VERSION 00h claims no standard: SPC-3 and SPC-4 make REPORT LUNS and
+     // the Device Identification VPD page mandatory, and the plan serves
+     // neither.

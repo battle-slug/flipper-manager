@@ -1,0 +1,11 @@
+U2: a new configuration doesn't reset the command layer.
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -348,7 +348,6 @@
+     Out out = {actions, 0};
+     switch(event.kind) {
+     case BotEventConfigured:
+-        bot->commands.reset(bot->commands.context);
+         ask_cbw(bot, &out);
+         break;
+     case BotEventBusReset:

@@ -1,0 +1,12 @@
+U2: answer Get Max LUN for any wLength from 1 (BOT 3.2: wLength 1).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -59,7 +59,7 @@
+     // Class, interface, host to device; no data.
+     if(setup[0] == 0x21 && setup[1] == 0xff && length == 0) return BotRequestReset;
+     // Class, interface, device to host; one byte.
+-    if(setup[0] == 0xa1 && setup[1] == 0xfe && length == 1) return BotRequestMaxLun;
++    if(setup[0] == 0xa1 && setup[1] == 0xfe && length >= 1) return BotRequestMaxLun;
+     return BotRequestStall;
+ }
+ 

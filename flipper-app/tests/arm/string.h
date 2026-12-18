@@ -1,0 +1,12 @@
+// A stand-in for the C library's string.h in make arm, which compiles the
+// core for the Flipper's Cortex-M4 without its SDK: a freestanding build has
+// stddef.h and stdint.h but no string.h. It declares what the core uses,
+// as C11 7.24 does.
+
+#pragma once
+
+#include <stddef.h>
+
+void* memcpy(void* restrict to, const void* restrict from, size_t size);
+void* memset(void* to, int value, size_t size);
+size_t strlen(const char* text);

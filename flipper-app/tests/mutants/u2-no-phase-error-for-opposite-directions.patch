@@ -1,0 +1,12 @@
+U2: no phase error when host and device disagree on the direction (BOT 6.7 cases 8, 10).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -262,7 +262,7 @@
+ // that the command mustn't run: cases 2, 3, 7, 8, 10 and 13 (6.7).
+ static bool phase_error(const BotCbw* cbw, BotPlan plan) {
+     if(plan.data == BotDataNone) return false; // Dn: cases 1, 4 and 9
+-    if(cbw->data != plan.data) return true; // 2, 3, 8 and 10
++    if(cbw->data != plan.data) return false; // 2, 3, 8 and 10
+     return plan.length > cbw->length; // 7 and 13; otherwise 5, 6, 11 and 12
+ }
+ 

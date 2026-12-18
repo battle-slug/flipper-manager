@@ -1,0 +1,11 @@
+U2: don't tell the command layer of an internal error (BOT 6.6.2).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -215,7 +215,6 @@
+ // layer, for which the plan reports the medium gone (6.6.2).
+ static void internal_error(Bot* bot, Out* out) {
+     stall(bot, out);
+-    bot->commands.fault(bot->commands.context);
+ }
+ 
+ // apply carries out a step of the command layer, or stalls if it breaks the

@@ -1,0 +1,11 @@
+U2: pad a short Data-In with whatever the packet held (BOT 6.7.2).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -161,7 +161,6 @@
+         return;
+     }
+     bot->stage = StagePad;
+-    memset(bot->packet, 0, PACKET);
+     pad(bot, out);
+ }
+ 

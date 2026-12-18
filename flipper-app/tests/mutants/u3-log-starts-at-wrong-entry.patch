@@ -1,0 +1,12 @@
+U3: the log's lines start at the wrong entry.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -508,7 +508,7 @@
+         return;
+     }
+     // The oldest kept entry is log_count entries before the next.
+-    uint64_t at = (uint64_t)scsi->log_next + scsi->log_size - scsi->log_count + i;
++    uint64_t at = (uint64_t)scsi->log_next + i;
+     const ScsiLogEntry* entry = &scsi->log[at % scsi->log_size];
+     char* text = put_hex(line, entry->op, 2);
+     *text++ = ' ';

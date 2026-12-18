@@ -1,0 +1,12 @@
+U2: end the data stage by the device's direction, not the host's (BOT 6.7).
+--- a/core/bot.c
++++ b/core/bot.c
+@@ -155,7 +155,7 @@
+ 
+ // finish ends the data stage as the host's direction asks, then the CSW.
+ static void finish(Bot* bot, Out* out) {
+-    if(bot->cbw.data == BotDataOut) {
++    if(bot->plan.data == BotDataOut) {
+         bot->stage = StageDrop;
+         drop(bot, out);
+         return;

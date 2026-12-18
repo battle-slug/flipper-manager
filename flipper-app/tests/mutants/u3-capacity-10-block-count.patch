@@ -1,0 +1,12 @@
+U3: READ CAPACITY (10) gives the block count as the last LBA (Seagate 3.23).
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -341,7 +341,7 @@
+         scsi->buffer[3] = scsi->read_only ? WRITE_PROTECT : 0;
+         return send(scsi, decision.plan.length);
+     case OpReadCapacity10:
+-        put_be32(scsi->buffer, scsi->blocks - 1); // the last LBA
++        put_be32(scsi->buffer, scsi->blocks); // the last LBA
+         put_be32(scsi->buffer + 4, BOT_BLOCK_SIZE);
+         return send(scsi, decision.plan.length);
+     case OpServiceActionIn16:

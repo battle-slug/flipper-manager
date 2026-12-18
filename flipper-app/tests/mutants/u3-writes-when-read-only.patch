@@ -1,0 +1,12 @@
+U3: writes in read-only mode.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -116,7 +116,7 @@
+ // mode, in which the card sees no write call (the plan's table).
+ static Decision writable(const Scsi* scsi, const uint8_t* cdb) {
+     Decision decision = transfer(scsi, cdb, BotDataOut);
+-    return !decision.refuse.key && scsi->read_only ? refuse(Protected) : decision;
++    return !decision.refuse.key && scsi->read_only && false ? refuse(Protected) : decision;
+ }
+ 
+ // unload says whether a START STOP UNIT unloads the medium: POWER CONDITION

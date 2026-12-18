@@ -1,0 +1,10 @@
+A sample for the check itself: a mistake that the sample's test catches.
+--- a/core/sample.c
++++ b/core/sample.c
+@@ -4,5 +4,5 @@
+ int sample(void);
+ 
+ int sample(void) {
+-    return 1;
++    return 2;
+ }

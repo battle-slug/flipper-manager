@@ -1,0 +1,12 @@
+U3: a card call that finds no card reports a medium error.
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -304,7 +304,7 @@
+ // is gone takes the medium away; otherwise a medium error names the call's
+ // first block. The bytes moved before that call count as processed.
+ static BotStep failed(Scsi* scsi, BotCard card, uint8_t asc) {
+-    if(card != BotCardRemoved) {
++    if(card != BotCardOk) {
+         return stop(scsi, (ScsiSense){.key = MEDIUM_ERROR, .asc = asc, .valid = true, .information = scsi->lba});
+     }
+     scsi->present = false;

@@ -1,0 +1,12 @@
+U3: eject on START STOP UNIT with a non-zero POWER CONDITION (Seagate 3.49).
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -123,7 +123,7 @@
+ // (byte 4, bits 7-4) 0, LOEJ 1 and START 0. Any other POWER CONDITION
+ // ignores LOEJ and START (SBC-3; Seagate 3.49).
+ static bool unload(const uint8_t* cdb) {
+-    return (cdb[4] & 0xf3) == 0x02;
++    return (cdb[4] & 0x03) == 0x02;
+ }
+ 
+ // quiet says whether a command neither reports nor clears a unit attention:

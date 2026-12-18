@@ -1,0 +1,12 @@
+U3: leave the write-protect bit clear in read-only mode, MODE SENSE (10) (SBC-3).
+--- a/core/scsi.c
++++ b/core/scsi.c
+@@ -338,7 +338,7 @@
+     case OpModeSense10:
+         memset(scsi->buffer, 0, MODE_SENSE_10_SIZE);
+         scsi->buffer[1] = MODE_SENSE_10_SIZE - 2; // MODE DATA LENGTH
+-        scsi->buffer[3] = scsi->read_only ? WRITE_PROTECT : 0;
++        scsi->buffer[3] = 0;
+         return send(scsi, decision.plan.length);
+     case OpReadCapacity10:
+         put_be32(scsi->buffer, scsi->blocks - 1); // the last LBA
