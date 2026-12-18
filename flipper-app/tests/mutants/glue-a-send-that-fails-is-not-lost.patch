@@ -1,0 +1,12 @@
+Reader.h: a Send that the endpoint can't take reaches the reader as ReaderEventLost.
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -38,7 +38,7 @@
+         glue_usb_receive(app, action->data, action->size);
+         break;
+     case ReaderActionSend:
+-        if(!glue_usb_send(app, action->data, action->size)) glue_queue_push(app, (ReaderEvent){.kind = ReaderEventLost});
++        glue_usb_send(app, action->data, action->size);
+         break;
+     case ReaderActionStallIn:
+         glue_usb_stall(app, DESCRIPTORS_ENDPOINT_IN);

@@ -1,0 +1,12 @@
+Notes B6: GET_MAX_LUN answers one byte, 0: the app has one logical unit.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -78,7 +78,7 @@
+     switch(reader_setup(setup)) {
+     case ReaderSetupMaxLun:
+         // The library offers its whole buffer until told less (B6).
+-        req->data[0] = BOT_MAX_LUN;
++        req->data[0] = BOT_MAX_LUN + 1;
+         dev->status.data_count = 1;
+         return usbd_ack;
+     case ReaderSetupReset:

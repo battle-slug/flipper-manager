@@ -1,0 +1,12 @@
+D9, rule 6: the way out's mount checks the pin before each storage call.
+--- a/flipper/sd_card_reader.c
++++ b/flipper/sd_card_reader.c
+@@ -220,7 +220,7 @@
+ }
+ 
+ void glue_mount_back(App* app) {
+-    if(card_in() && storage_sd_status(app->storage) != FSE_OK && card_in()) storage_sd_mount(app->storage);
++    if(storage_sd_status(app->storage) != FSE_OK) storage_sd_mount(app->storage);
+ }
+ 
+ void glue_open(App* app, const char* argument) {

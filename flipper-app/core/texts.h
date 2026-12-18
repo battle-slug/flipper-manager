@@ -6,10 +6,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// The screen is 128x64 pixels. Until U5 sets these from the screen's font and
-// U6 checks them on the Flipper, they stand for it: every screen, wrapped at
-// its spaces, fits in TEXTS_LINES lines of at most TEXTS_LINE_CHARS characters.
-#define TEXTS_LINE_CHARS 26
+// The screen is 128x64 pixels, in FontSecondary (firmware notes E): rows 9
+// pixels apart fit 7, and its lowercase averages 4.7 pixels, so about 27
+// characters fill a row. Every screen, wrapped at its spaces, fits in
+// TEXTS_LINES lines of at most TEXTS_LINE_CHARS characters. The glue wraps by
+// the font's real widths, and its own test checks each screen in those;
+// U6 checks them on the Flipper.
+#define TEXTS_LINE_CHARS 27
 #define TEXTS_LINES      7
 
 typedef enum {

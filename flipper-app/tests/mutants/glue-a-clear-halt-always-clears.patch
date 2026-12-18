@@ -1,0 +1,12 @@
+BOT 5.3.4, 6.6.1: the halt of a reset recovery stays through a Clear Feature HALT until the Bulk-Only reset.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -66,7 +66,7 @@
+ // an unread Bulk-Out packet going with it (B5). Either way the worker hears of
+ // it, so that the transport can halt the endpoint again.
+ static usbd_respond usb_clear_halt(usbd_device* dev, uint8_t ep, uint32_t flag) {
+-    if(!GLUE_LIVE(usb_app->session) || usb_app->recovery != usb_app->session) {
++    {
+         usbd_ep_unstall(dev, ep);
+         if(ep == DESCRIPTORS_ENDPOINT_OUT) usb_app->rx_session = 0;
+     }

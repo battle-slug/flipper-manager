@@ -1,0 +1,11 @@
+Brief, part 2 (A8): the endpoint callback raises a flag with a word; the worker reads the packet.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -53,6 +53,7 @@
+     if(event == usbd_evt_eprx) {
+         usb_app->rx_session = usb_app->session;
+         usb_flag(GlueFlagReceived);
++        usbd_ep_read(dev, ep, usb_app->packet, sizeof usb_app->packet);
+     } else {
+         usb_app->tx_count++;
+         usb_flag(GlueFlagSent);

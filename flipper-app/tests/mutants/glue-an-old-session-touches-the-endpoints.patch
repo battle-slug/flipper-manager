@@ -1,0 +1,12 @@
+Brief, part 2: from the deinit until the worker gave the next configuration, no endpoint is touched.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -197,7 +197,7 @@
+ // the transport asked for before belongs to a command that is over: it would
+ // halt, answer or eat the host's next one (reader.h).
+ static bool usable(const App* app) {
+-    return GLUE_LIVE(app->session) && app->session == app->session_seen && app->resets == app->resets_seen;
++    return GLUE_LIVE(app->session) && app->resets == app->resets_seen;
+ }
+ 
+ void glue_usb_session(App* app) {

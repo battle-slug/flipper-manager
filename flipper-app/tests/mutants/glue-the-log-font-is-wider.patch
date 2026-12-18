@@ -1,0 +1,12 @@
+Brief, part 2: a page of the SCSI log fits the screen, 4 pixels a character.
+--- a/flipper/sd_card_reader.c
++++ b/flipper/sd_card_reader.c
+@@ -56,7 +56,7 @@
+ // is left blank.
+ #define LOG_TOP     2
+ #define LOG_LEADING 10
+-#define LOG_PITCH   4
++#define LOG_PITCH   5
+ #define LOG_CHARS   (GLUE_SCREEN_WIDTH / LOG_PITCH)
+ static const struct {
+     char glyph;

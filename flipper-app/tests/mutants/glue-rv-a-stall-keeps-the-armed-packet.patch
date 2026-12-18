@@ -1,0 +1,11 @@
+A stall of Bulk-In drops the armed packet, so that the Bulk-Only reset keeps the halt (BOT 5.3.4).
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -263,7 +263,6 @@
+         app->recovery = app->session;
+         if(ep == DESCRIPTORS_ENDPOINT_OUT) app->rx_session = 0;
+         // The queued packet never goes, and the next reset keeps the halt.
+-        if(ep == DESCRIPTORS_ENDPOINT_IN) app->tx_armed = false;
+     }
+     FURI_CRITICAL_EXIT();
+ }

@@ -1,0 +1,12 @@
+Notes A3: a save while USB runs the app's own mode keeps the mode saved before.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -258,7 +258,7 @@
+ 
+ void glue_usb_save(App* app) {
+     FuriHalUsbInterface* mode = furi_hal_usb_get_config();
+-    if(mode != &glue_usb) app->saved = mode;
++    app->saved = mode;
+ }
+ 
+ bool glue_usb_switch(App* app) {

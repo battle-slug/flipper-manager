@@ -1,0 +1,12 @@
+Notes A3, F2: a switch back that a lock refused is tried once more after an unlock.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -290,8 +290,6 @@
+ // usb_back switches to the saved mode; a lock refuses it, so a refusal is
+ // followed by an unlock and one more try (notes A3).
+ static void usb_back(App* app) {
+-    if(furi_hal_usb_set_config(app->saved, NULL)) return;
+-    furi_hal_usb_unlock();
+     furi_hal_usb_set_config(app->saved, NULL);
+ }
+ 

@@ -1,0 +1,12 @@
+Notes E: FontSecondary's rows are 9 pixels apart, 7 of them on the screen.
+--- a/flipper/sd_card_reader.c
++++ b/flipper/sd_card_reader.c
+@@ -13,7 +13,7 @@
+ // The screen: FontSecondary, a row every 9 pixels, its minimum leading, so
+ // that TEXTS_LINES rows fit the 64 (notes E).
+ #define ROW_FIRST   7 // the first row's baseline
+-#define ROW_LEADING 9
++#define ROW_LEADING 8
+ 
+ size_t glue_wrap(const char* text, GlueWidth width, void* context, GlueRow* rows, size_t max) {
+     size_t count = 0;

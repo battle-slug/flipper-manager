@@ -1,0 +1,11 @@
+Reader.h: right before each card call the pin is checked, and with no card no call is made.
+--- a/flipper/card.c
++++ b/flipper/card.c
+@@ -8,7 +8,6 @@
+ // One HAL call per action: the HAL itself moves one block per SD command.
+ // Right before it the pin is checked; with no card no call is made (reader.h).
+ BotCard glue_card_io(const ReaderAction* action) {
+-    if(!furi_hal_sd_is_present()) return BotCardRemoved;
+     // The block buffer is 32-bit aligned, and each action's data starts at
+     // a block in it.
+     uint32_t* blocks = (uint32_t*)(void*)action->data;

@@ -1,0 +1,14 @@
+Notes B8: each endpoint call of the worker is inside a critical section.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -257,9 +257,9 @@
+ }
+ 
+ void glue_usb_stall(App* app, uint8_t ep) {
++    if(usable(app)) usbd_ep_stall(app->dev, ep);
+     FURI_CRITICAL_ENTER();
+     if(usable(app)) {
+-        usbd_ep_stall(app->dev, ep);
+         app->recovery = app->session;
+         if(ep == DESCRIPTORS_ENDPOINT_OUT) app->rx_session = 0;
+         // The queued packet never goes, and the next reset keeps the halt.

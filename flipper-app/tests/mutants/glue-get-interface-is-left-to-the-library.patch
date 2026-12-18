@@ -1,0 +1,12 @@
+Brief, part 2: GET_INTERFACE is answered 0, since the library stalls it.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -95,7 +95,7 @@
+     }
+     // GET_INTERFACE, which the library stalls: once configured, the one
+     // interface's only setting (notes B6; USB 2.0 9.4.4).
+-    if(GLUE_LIVE(usb_app->session) && memcmp(setup, (uint8_t[]){0x81, USB_STD_GET_INTERFACE, 0, 0, 0, 0, 1, 0}, 8) == 0) {
++    if(!GLUE_LIVE(usb_app->session) && memcmp(setup, (uint8_t[]){0x81, USB_STD_GET_INTERFACE, 0, 0, 0, 0, 1, 0}, 8) == 0) {
+         req->data[0] = 0;
+         dev->status.data_count = 1;
+         return usbd_ack;

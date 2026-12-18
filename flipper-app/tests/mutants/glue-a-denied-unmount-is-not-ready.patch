@@ -1,0 +1,11 @@
+Notes C3: an unmount refused while a file is open is LendUnmountDenied.
+--- a/flipper/sd_card_reader.c
++++ b/flipper/sd_card_reader.c
+@@ -196,7 +196,6 @@
+     if(!card_in()) return (ReaderEvent){.kind = ReaderEventUnmount, .no_card = true};
+     ReaderEvent answer = {.kind = ReaderEventUnmount, .unmount = LendUnmountNotReady};
+     FS_Error error = storage_sd_unmount(app->storage);
+-    if(error == FSE_DENIED) answer.unmount = LendUnmountDenied;
+     if(error == FSE_OK) {
+         answer.blocks = glue_card_blocks();
+         if(answer.blocks > 0) answer.unmount = LendUnmountDone;

@@ -1,0 +1,12 @@
+Reader.h: the state callback's suspend comes as ReaderEventSuspend.
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -133,7 +133,7 @@
+     if(flags & GlueFlagClearIn) give(app, (ReaderEvent){.kind = ReaderEventClearHaltIn});
+     if(flags & GlueFlagClearOut) give(app, (ReaderEvent){.kind = ReaderEventClearHaltOut});
+     if(glue_usb_sent(app)) give(app, (ReaderEvent){.kind = ReaderEventSent});
+-    if(flags & GlueFlagSleep) give(app, (ReaderEvent){.kind = app->asleep ? ReaderEventSuspend : ReaderEventResume});
++    if(flags & GlueFlagSleep) give(app, (ReaderEvent){.kind = ReaderEventResume});
+ }
+ 
+ // The buttons. A press and a release of one key in one wake come in the

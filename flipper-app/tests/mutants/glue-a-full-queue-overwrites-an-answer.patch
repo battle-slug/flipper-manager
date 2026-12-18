@@ -1,0 +1,14 @@
+Reader.h: an answer that finds the queue full is lost, and the reader hears ReaderEventLost.
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -11,10 +11,6 @@
+ // The queue of answers. A full queue loses the answer, and the reader hears
+ // ReaderEventLost: a signal that the glue couldn't post (reader.h).
+ void glue_queue_push(App* app, ReaderEvent event) {
+-    if(app->queue_count == GLUE_QUEUE) {
+-        app->queue_lost = true;
+-        return;
+-    }
+     event.now = furi_get_tick();
+     app->queue[(app->queue_first + app->queue_count++) % GLUE_QUEUE] = event;
+ }

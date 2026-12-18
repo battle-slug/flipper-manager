@@ -1,0 +1,11 @@
+Brief, part 2: the reader's Tick comes every 100 ms.
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -181,7 +181,6 @@
+         app->polled = now;
+         presence(app);
+         give(app, (ReaderEvent){.kind = ReaderEventCable, .plugged = furi_hal_power_get_usb_voltage() > GLUE_VBUS_VOLTS});
+-        give(app, (ReaderEvent){.kind = ReaderEventTick});
+     }
+     // Last, once any halt is cleared: the Bulk-Out packet, with the card's
+     // pin polled right before it (reader.h).

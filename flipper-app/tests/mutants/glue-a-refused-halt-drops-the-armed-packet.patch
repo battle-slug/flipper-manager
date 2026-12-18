@@ -1,0 +1,17 @@
+Reader.h: a halt that the worker didn't make leaves the armed packet for the Bulk-Only reset to clear.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -262,10 +262,9 @@
+         usbd_ep_stall(app->dev, ep);
+         app->recovery = app->session;
+         if(ep == DESCRIPTORS_ENDPOINT_OUT) app->rx_session = 0;
+-        // The queued packet never goes, and the next reset keeps the halt.
+-        if(ep == DESCRIPTORS_ENDPOINT_IN) app->tx_armed = false;
+-    }
+-    FURI_CRITICAL_EXIT();
++    }
++    FURI_CRITICAL_EXIT();
++    if(ep == DESCRIPTORS_ENDPOINT_IN) app->tx_armed = false;
+ }
+ 
+ void glue_usb_unstall(App* app, uint8_t ep) {

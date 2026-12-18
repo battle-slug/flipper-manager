@@ -1,0 +1,11 @@
+Brief, part 2: a packet that waited when Bulk-Out was halted is never read.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -261,7 +261,6 @@
+     if(usable(app)) {
+         usbd_ep_stall(app->dev, ep);
+         app->recovery = app->session;
+-        if(ep == DESCRIPTORS_ENDPOINT_OUT) app->rx_session = 0;
+         // The queued packet never goes, and the next reset keeps the halt.
+         if(ep == DESCRIPTORS_ENDPOINT_IN) app->tx_armed = false;
+     }

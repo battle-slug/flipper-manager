@@ -1,0 +1,11 @@
+D9, rule 6: right before each storage call the pin is checked, the folder of the empty files included.
+--- a/flipper/sd_card_reader.c
++++ b/flipper/sd_card_reader.c
+@@ -181,7 +181,6 @@
+     }
+     if(!card_in()) return answer;
+     if(!storage_common_exists(app->storage, EXT_PATH(".fseventsd/no_log"))) {
+-        if(!card_in()) return answer;
+         storage_common_mkdir(app->storage, EXT_PATH(".fseventsd"));
+         if(!make_file(app, EXT_PATH(".fseventsd/no_log"))) return answer;
+     }

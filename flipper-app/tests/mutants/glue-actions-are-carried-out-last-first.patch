@@ -1,0 +1,12 @@
+Reader.h: the glue carries out the reader's actions in order.
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -90,7 +90,7 @@
+ }
+ 
+ static void carry_out(App* app, const ReaderActions* actions) {
+-    for(size_t i = 0; i < actions->count; i++) glue_act(app, &actions->action[i]);
++    for(size_t i = actions->count; i-- > 0;) glue_act(app, &actions->action[i]);
+ }
+ 
+ // drain hands the reader the answers that wait, each in turn, carrying out

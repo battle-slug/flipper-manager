@@ -1,0 +1,12 @@
+D9, rule 4: after a refused mount, the answer is ok only if the card ended up mounted.
+--- a/flipper/sd_card_reader.c
++++ b/flipper/sd_card_reader.c
+@@ -215,7 +215,7 @@
+     if(!card_in()) return gone;
+     if(storage_sd_mount(app->storage) == FSE_OK) return answer;
+     if(!card_in()) return gone;
+-    answer.ok = storage_sd_status(app->storage) == FSE_OK;
++    storage_sd_status(app->storage);
+     return answer;
+ }
+ 

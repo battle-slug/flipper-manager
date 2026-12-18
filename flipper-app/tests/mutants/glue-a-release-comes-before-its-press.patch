@@ -1,0 +1,13 @@
+A press and a release of one key in one wake leave the reader with the key as it is now: a tap ends up.
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -144,7 +144,8 @@
+     for(uint32_t button = LendButtonOk; button <= LendButtonDown; button++) {
+         bool press = flags & ((uint32_t)GlueFlagPress << button);
+         bool release = flags & ((uint32_t)GlueFlagRelease << button);
+-        bool held = down & (1u << button);
++        bool held = true;
++        (void)down;
+         if(release && held) give(app, (ReaderEvent){.kind = ReaderEventRelease, .button = (LendButton)button});
+         if(press) give(app, (ReaderEvent){.kind = ReaderEventPress, .button = (LendButton)button});
+         if(release && !held) give(app, (ReaderEvent){.kind = ReaderEventRelease, .button = (LendButton)button});

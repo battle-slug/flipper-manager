@@ -1,0 +1,12 @@
+Brief, part 2: the worker waits on its flags for 100 ms, the reader's Tick, not a second.
+--- a/flipper/worker.c
++++ b/flipper/worker.c
+@@ -211,7 +211,7 @@
+     App* app = context;
+     glue_start(app);
+     while(!app->exit) {
+-        uint32_t flags = furi_thread_flags_wait(GLUE_FLAGS, FuriFlagWaitAny, GLUE_TICK_MS);
++        uint32_t flags = furi_thread_flags_wait(GLUE_FLAGS, FuriFlagWaitAny, 1000);
+         // An error other than the timeout ends the worker, through the same
+         // way out as an exit (brief, part 2: the crash path).
+         if(flags == (uint32_t)FuriFlagErrorTimeout) flags = 0;

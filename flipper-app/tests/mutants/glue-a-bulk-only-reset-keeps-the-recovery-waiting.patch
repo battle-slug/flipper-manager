@@ -1,0 +1,11 @@
+Notes Q1: after the Bulk-Only reset, reset recovery's Clear Feature HALTs really take the halt off.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -97,7 +97,6 @@
+         dev->status.data_count = 1;
+         return usbd_ack;
+     case ReaderSetupReset:
+-        usb_app->recovery = 0;
+         usb_app->resets++;
+         usb_flag(GlueFlagReset);
+         return usbd_ack;

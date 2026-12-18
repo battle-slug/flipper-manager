@@ -1,0 +1,11 @@
+Reader.h: a Bulk-Only reset drops the Bulk-In packet that is armed but not yet sent.
+--- a/flipper/usb.c
++++ b/flipper/usb.c
+@@ -207,7 +207,6 @@
+ 
+ void glue_usb_reset(App* app) {
+     app->resets_seen = app->resets;
+-    if(app->tx_armed) glue_usb_unstall(app, DESCRIPTORS_ENDPOINT_IN);
+ }
+ 
+ void glue_usb_receive(App* app, uint8_t* data, uint32_t size) {

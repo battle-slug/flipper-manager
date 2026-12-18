@@ -1,0 +1,11 @@
+Notes F2, step 6: the way out mounts the card unless the storage service has it mounted.
+--- a/flipper/sd_card_reader.c
++++ b/flipper/sd_card_reader.c
+@@ -235,7 +235,6 @@
+ }
+ 
+ void glue_close(App* app) {
+-    glue_mount_back(app);
+     view_port_free(app->view_port);
+     furi_record_close(RECORD_STORAGE);
+     furi_record_close(RECORD_GUI);
