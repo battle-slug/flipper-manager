@@ -613,6 +613,23 @@ Every unit is test first: write the test, watch it fail, then write the code. Th
   - If it doesn't: format the card on the Flipper (Settings → Storage → Format SD Card), which names it "FLIPPER SD" (fact 10). Then write every file back and check every MD5. The owner approved this only for a card that a test damaged (decision 7). The next read-write lend names the card "Flipper_SD" again.
   - 5.1 MiB at about 120 KiB/s is under a minute of data; with 1,089 files, a full restore takes a few minutes.
 - Verification: every line of the checklist is ticked. Results go into this plan without IDs, and without volume names other than the app's own "Flipper_SD", as in Before Building.
+- Results of steps 1-4 and 6 (2026-12-18, firmware 1.5.1, macOS 26, the owner's 32 GB card with one FAT32 partition in an MBR). Steps 1-4 and 6 passed; step 5 and the restore drill wait for the owner's OK:
+  - The backup, made again right before the first lend: 1,089 files, 5.1 MiB, each checked against the MD5 the Flipper computed. The comparison without a lend found one file in `/ext/.int` that changes by itself.
+  - The debug build, 41,412 B, was sent with the SDK's `storage.py`. The Flipper's MD5 of it equals the build's.
+  - Read-only lend from the console (`lend-ro`). macOS mounted the card after 18.7 to 26.3 s: read-only medium and volume, FAT32 through FSKit, with the old name. All 1,089 files read through the Mac have the MD5 that the Flipper computed. Small files read at 187 KiB/s. The mount never needed a click on the Mac.
+  - The mount time is mostly macOS reading the whole FAT: the log shows READ(10)s of 24 blocks in sequence, and at 190 to 250 KiB/s that takes most of the 18 s. Two buffers, so that card and USB transfers overlap, would shorten it.
+  - The eject. `diskutil eject` takes 0.5 to 0.7 s, and the console is back 1.3 to 1.7 s after it. The Flipper has its card mounted 3.3 s after it. The manager is connected again with its app list within about 5 s (SR6: met).
+  - macOS ejects with PREVENT ALLOW MEDIUM REMOVAL (allow), then START STOP UNIT with LoEj, both answered GOOD. Every logged command was answered GOOD. While the card sat unused for 8 s, macOS sent no TEST UNIT READY. The mount's first commands (INQUIRY, the first PREVENT, READ FORMAT CAPACITIES, any VERIFY) fall outside the log, which keeps the last 256 commands, because the FAT read alone is longer.
+  - Read-write lend from the page's app list, an RPC start without an argument. The start screen asks "Show this SD card on the computer?" with "Read and write" chosen, and OK starts the lend. macOS mounted the card after 18.4 to 18.6 s as "Flipper_SD", writable; the name was written in the partition's volume. The manager's RPC session didn't stop the lend.
+  - Copying both ways. Writing a 4 MiB file took 24.8 s (165 KiB/s with sync), and 20 files of 16 KiB went at 57 KiB/s. Reading them back cold went at 253 and 245 KiB/s. All 21 test files have the same MD5 on the Mac and on the Flipper.
+  - Hidden files. macOS wrote none. The root holds only `.fseventsd` with `no_log`, `.metadata_never_index`, and the Flipper's own `.int`: no `.Spotlight-V100`, `.Trashes`, `.DS_Store` or `._` files.
+  - The clean-shutdown bit. After every eject, the app showed no unchecked-card text, so the bit was set again. The raw read of the FAT while the card was lent wasn't possible, because only root and the operator group may read the raw device.
+  - The second read-write lend deleted the test files. After it, the card equals the manifest apart from the app and the two opt-out files.
+  - Memory, with the manager stopped:
+    - Free heap after the app ends is 112,248 B, against 112,528 B before. About 200 to 280 B are held once by the firmware, and the amount doesn't grow over runs.
+    - The lowest free heap during the lends was 63,048 B, above 20,000 B.
+    - The worker uses at most about 2,090 B of its 3,068 B stack (lowest free: 980 B read-only, 996 B read-write).
+    - The app's thread uses about 250 B of its 2,044 B.
 
 ### Phase 2: the manager
 
