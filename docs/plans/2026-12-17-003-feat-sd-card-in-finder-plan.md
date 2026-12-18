@@ -1,7 +1,7 @@
 ---
 title: "feat: SD card in Finder: the Flipper lends its microSD card to the Mac over USB"
 type: feat
-status: active
+status: completed
 date: 2026-12-17
 origin: "Owner, 2026-12-17: \"I need Flipper to work as a regular card reader. Research and plan how to do that: is that better to code as an app or make it part of the current project.\" Clarified: \"I mean I need an SD card reader. So when the Flipper is connected via USB, it's seen in the Finder as an SD card.\" Later the same day: \"I don't want the app that someone developed, I need you to develop an app from scratch, and have it covered with tests from the very beginning.\""
 replaces: docs/plans/2026-12-17-002-feat-card-reader-plan.md
@@ -724,6 +724,16 @@ Every unit is test first: write the test, watch it fail, then write the code. Th
 ### Phase 3: together on the device
 
 **M7. Device checklist with the owner** (after U6, on the owner's card, with a fresh backup first)
+- Status on 2026-12-18:
+  - U6 passed steps 1-4 and 6, and the restore drill, with the owner's OK: a firmware resource file from the backup was written to a scratch folder, its MD5 on the Flipper equalled the manifest, and the folder was deleted. The owner chose to skip step 5.
+  - The release build is installed. A dry run of this checklist through the manager, as the page drives it, passed:
+    - Show SD card in Finder asks first, and Flipper_SD is mounted 18.5 s after the yes.
+    - Open in Finder is accepted. The test build of the manager opens nothing.
+    - A copy there and back is equal.
+    - Eject in the page: the apps are listed again 3.4 s after the eject. Eject in Finder: 2.8 s after it (SR6).
+    - A manager restarted while the card is lent shows the lent text, and the card stays mounted. The apps are listed 3.1 s after the eject.
+  - Not run: sleep and unplug while lent, which the owner skipped with step 5. Also not run on the device: "app missing" and "built for other firmware", which would delete or replace the app. The manager's tests cover both.
+  - Follow-up, by the owner's choice: two buffers, so that card and USB transfers overlap. They should cut the mount's 18 s, which is mostly macOS reading the whole FAT, and speed up copies.
 - The whole flow from the page: Show SD card in Finder, Open in Finder, copy, Eject in the page, Eject in Finder.
 - Every message in the table, including "app missing" and "built for other firmware".
 - Restart the manager while the card is lent. Sleep the Mac while lent. Unplug while lent.

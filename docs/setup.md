@@ -71,7 +71,7 @@ SD Card Reader is built for firmware 1.5.1. After a firmware update, build it fo
 ### Lend the card
 
 1. Choose **Show SD card in Finder** on the page. The page asks first, because the live screen and the Flipper's apps stop until you eject the card: the apps live on it.
-2. Choose **Show it**. A few seconds later Finder shows the card as **Flipper_SD**, and the page offers **Open in Finder** and **Eject**.
+2. Choose **Show it**. About 20 seconds later Finder shows the card as **Flipper_SD**, and the page offers **Open in Finder** and **Eject**. The wait is macOS reading the card's whole file table before it shows the card: on a 32 GB card that takes about 18 seconds.
 3. When you're done, **eject the card before you unplug the Flipper**: in Finder, or with **Eject** on the page. The Flipper takes its card back, and the page connects again by itself and lists your apps.
 
 The first time, a Mac laptop may ask whether to allow the accessory. Choose **Allow**.
