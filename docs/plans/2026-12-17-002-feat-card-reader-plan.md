@@ -1,12 +1,15 @@
 ---
 title: "feat: Card reader: read cards in the manager; a PC/SC reader only as a separate Flipper app"
 type: feat
-status: draft
+status: superseded
+superseded_by: docs/plans/2026-12-17-003-feat-sd-card-in-finder-plan.md
 date: 2026-12-17
 origin: owner request of 2026-12-17 ("I need Flipper to work as a regular card reader"), ideation idea 4 "Card desk"
 ---
 
 # feat: Card reader (V2, draft)
+
+> **Superseded.** The owner meant an SD card reader: the Flipper's microSD card in the Finder. See [the SD card plan](2026-12-17-003-feat-sd-card-in-finder-plan.md). This plan, for reading NFC and 125 kHz cards, is kept for reference and won't be built unless asked for.
 
 ## Overview
 
