@@ -9,6 +9,7 @@ It is written from scratch for this project, from the USB and SCSI specification
 Foundation only. It doesn't lend the card yet.
 
 - `core/`: portable C11 that includes no Flipper header and is tested on the Mac. So far it reads and writes the wrappers of Bulk-Only Transport 1.0: the command block wrapper (CBW, sections 5.1 and 6.2) and the command status wrapper (CSW, 5.2).
+- `core/fat32.c`: finds the card's FAT32 volume, from block 0 or behind a legacy MBR with one partition, writes the name `Flipper_SD` into its root directory's label entry, and reads its clean-shutdown bit. It follows Microsoft's FAT32 specification 1.03 and UEFI 2.10 section 5.2.1. Its tests build their own card images (`tests/fat_image.c`); none comes from a real card.
 - `flipper/`: the code that only runs on the Flipper. For now it shows the app's name and ends on Back.
 - `tests/`: our own small test harness (`check.h`, `run.c`) and the tests of the core.
 

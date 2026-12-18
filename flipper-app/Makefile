@@ -52,6 +52,8 @@ run = $(LIMIT) $(1) > $(1).txt; status=$$?; cat $(1).txt; \
 
 CORE = $(wildcard core/*.c)
 TESTS = $(wildcard tests/*_test.c) tests/run.c
+# The card images that the FAT32 module's tests build.
+TESTS += tests/fat_image.c
 
 # The app is built against the SDK of firmware 1.5.1 for the f7, API 88.2.
 UFBT = ufbt
