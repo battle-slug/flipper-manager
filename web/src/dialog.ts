@@ -82,8 +82,10 @@ export function createDialog(send: (message: ToManager) => void): Dialog {
   }
 }
 
-function wording({ target, closeApp, openName, takesUSB }: Confirm): { title: string; text: string; action: string } {
+function wording({ target, closeApp, openName, takesUSB, lends }: Confirm): { title: string; text: string; action: string } {
   const app = named(target, 'the app')
+  const stops = "the live screen and the Flipper's apps until you eject the card."
+  if (!closeApp && lends) return { title: 'Show the SD card in Finder?', text: `This stops ${stops}`, action: 'Show it' }
   if (!closeApp) {
     return { title: `Open ${app}?`, text: `This disconnects the manager until you close ${app} on the Flipper.`, action: 'Open it' }
   }
@@ -92,6 +94,7 @@ function wording({ target, closeApp, openName, takesUSB }: Confirm): { title: st
     open ? `${open} is open on the Flipper.` : "An app is open on the Flipper, but it doesn't say which one.",
     "Anything you haven't saved there will be lost.",
   ]
-  if (takesUSB) texts.push(`Opening ${app} disconnects the manager until you close it on the Flipper.`)
+  if (lends) texts.push(`Showing the SD card in Finder stops ${stops}`)
+  else if (takesUSB) texts.push(`Opening ${app} disconnects the manager until you close it on the Flipper.`)
   return { title: `Close ${open || 'the open app'}?`, text: texts.join(' '), action: 'Close it and continue' }
 }

@@ -53,6 +53,53 @@ To stop, press Control-C in the Terminal window or close it. The app that is ope
 
 If the manager says that another program uses its port, start it with another number: `bin/flipper-manager --port 47801`.
 
+## See the SD card in Finder
+
+SD Card Reader, an app that comes with this project, lends the Flipper's SD card to your Mac. Finder then shows the card like a USB stick, and you can copy files to it and from it.
+
+### Install SD Card Reader
+
+You do this once, and again after every update of the Flipper's firmware, because the app runs only on the firmware it was built for. You need ufbt and the SDK it builds with, as [the development guide](development.md#the-flipper-apps-c-code) says.
+
+1. Build it: `make -C flipper-app fap`
+2. Stop the manager, because ufbt uses the Flipper's USB connection.
+3. Install it: `cd flipper-app/build/fap && ufbt launch`. ufbt puts it on the Flipper's SD card, under Apps → USB, and opens it. Press Back on the Flipper to close it.
+4. Start the manager again. The page now offers **Show SD card in Finder**.
+
+SD Card Reader is built for firmware 1.5.1. After a firmware update, build it for the new firmware and install it again, as above. Until then the page says that it doesn't match the Flipper's firmware.
+
+### Lend the card
+
+1. Choose **Show SD card in Finder** on the page. The page asks first, because the live screen and the Flipper's apps stop until you eject the card: the apps live on it.
+2. Choose **Show it**. A few seconds later Finder shows the card as **Flipper_SD**, and the page offers **Open in Finder** and **Eject**.
+3. When you're done, **eject the card before you unplug the Flipper**: in Finder, or with **Eject** on the page. The Flipper takes its card back, and the page connects again by itself and lists your apps.
+
+The first time, a Mac laptop may ask whether to allow the accessory. Choose **Allow**.
+
+You can also open SD Card Reader on the Flipper, under Apps → USB, or from the page's list. Its screen asks whether to show the card on the computer: press OK. There you can also choose to lend it read-only, so that your Mac can read the card but change nothing on it. The page shows the card as soon as your Mac does. This works without the manager too.
+
+### Good to know
+
+- **It's slow.** At best, reading 100 MB takes about 5 minutes, and writing it 7 to 8. For large copies and backups, put the card in your Mac's SD slot, with an adapter, or in a USB card reader.
+- **Never erase or initialize the card on your Mac.** If macOS says that it can't read the card, choose **Eject**.
+- **Give files plain names:** English letters, digits, spaces, hyphens and underscores. The Flipper shows other characters wrongly, and the manager can't see some of those files.
+- **Empty the Trash before you eject**, or delete files at once with Option-Command-Delete. Files in the Trash can stay on the card, in a hidden folder, and keep their space.
+- **macOS adds hidden files** to the card, such as `.fseventsd`, `.Spotlight-V100`, `.Trashes`, `.DS_Store`, and a `._` file next to each file you copy. They do no harm. To delete the `._` files before you eject, run `dot_clean -m /Volumes/Flipper_SD`.
+- **Your Mac sees the hidden folder `.int`**, where the Flipper keeps its settings and Bluetooth keys. Finder hides it. Leave it as it is.
+- **The card's name:** SD Card Reader names the card Flipper_SD the first time it lends it read-write. Until then Finder shows the card's old name, often NO NAME. A read-only lend writes nothing to the card, not even its name. On a card whose layout it doesn't know, the app leaves the name as it is and says so on its screen.
+- **If the Flipper says that your Mac didn't finish with the card,** for example because you unplugged it without ejecting, lend the card to your Mac again and eject it. macOS checks the card before Finder shows it.
+
+| The page says | What to do |
+|---|---|
+| The SD Card Reader app isn't on the Flipper's SD card | Install it as described above |
+| SD Card Reader doesn't match the Flipper's firmware | Build it for the firmware on your Flipper and install it again, as described above |
+| The Flipper didn't hand over its SD card | Its screen says why. Press Back there, then try again |
+| SD Card Reader is already open on the Flipper | If its screen asks whether to show the card on the computer, press OK there. If not, press Back there, then try again |
+| Your Mac hasn't shown the card yet | If your Mac asks whether to allow the accessory, choose Allow. If not, press Back on the Flipper |
+| Your Mac has the card but doesn't show its files | If your Mac says that it can't read the card, choose Eject, never Initialize |
+| Your Mac can't eject the card while a program uses a file on it | Close that file, then try again |
+| The card left Finder without being ejected | Plug the Flipper in again. If the card shows up in Finder, eject it there |
+
 ## What doesn't work from the browser
 
 Some apps need the USB connection for themselves:
@@ -60,6 +107,7 @@ Some apps need the USB connection for themselves:
 - **Bad USB** and **U2F:** use them on the Flipper with the manager stopped.
 - **Remote (USB):** the page loses the Flipper while this app is open, and connects again when you close it on the Flipper.
 - **GPIO:** its USB-UART bridge only works with the manager stopped. Everything else in this app works.
+- **SD Card Reader:** while it lends the card, the page has no live screen and no apps. It connects again by itself after the eject.
 
 ## Privacy
 

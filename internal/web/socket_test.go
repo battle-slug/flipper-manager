@@ -40,6 +40,9 @@ func (idleTab) Launch(string)                {}
 func (idleTab) Answer(string, bool)          {}
 func (idleTab) Retry()                       {}
 func (idleTab) RefreshApps()                 {}
+func (idleTab) Lend()                        {}
+func (idleTab) OpenCard()                    {}
+func (idleTab) EjectCard()                   {}
 func (idleTab) Close()                       {}
 
 // upgrade is the end of a request for a WebSocket, with the key that its standard
@@ -107,6 +110,7 @@ func TestShowsTheState(t *testing.T) {
 			AppOpen:     true, AppName: "NFC", Locked: true,
 			Screen: device.ScreenPaused,
 			Launch: &device.Progress{Path: "/ext/apps/USB/hid_usb.fap", Name: "Remote (USB)", Step: device.StepChecking},
+			Card:   &device.Card{Open: true},
 		}}
 		page.wantText(`{"type": "state", "state": {
 			"phase": "ready",
@@ -117,12 +121,13 @@ func TestShowsTheState(t *testing.T) {
 			"storage": {"total": 31000000000, "free": 12000000000},
 			"apps": [{
 				"path": "/ext/apps/USB/hid_usb.fap", "name": "Remote (USB)", "category": "USB", "unavailable": "",
-				"hint": "Disconnects the manager while it is open.", "takesUSB": true
+				"hint": "Disconnects the manager while it is open.", "takesUSB": true, "lends": false
 			}],
 			"appsProblem": null, "appsLoading": true,
 			"appOpen": true, "appName": "NFC", "locked": true,
 			"screen": "paused",
-			"launch": {"path": "/ext/apps/USB/hid_usb.fap", "name": "Remote (USB)", "step": "checking"}
+			"launch": {"path": "/ext/apps/USB/hid_usb.fap", "name": "Remote (USB)", "step": "checking"},
+			"card": {"open": true}
 		}}`)
 	})
 }
@@ -147,10 +152,10 @@ func TestSendsEventsAfterTheStateAndThePictureLast(t *testing.T) {
 		}
 		page.wantText(`{"type": "state", "state": {
 			"phase": "ready", "problem": null, "note": null, "device": null, "battery": null, "storage": null,
-			"apps": [], "appsProblem": null, "appsLoading": false, "appOpen": false, "appName": "", "locked": false, "screen": "live", "launch": null
+			"apps": [], "appsProblem": null, "appsLoading": false, "appOpen": false, "appName": "", "locked": false, "screen": "live", "launch": null, "card": null
 		}}`)
 		page.wantText(`{"type": "confirm_closed", "id": "6"}`)
-		page.wantText(`{"type": "confirm", "confirm": {"id": "7", "target": "Remote (USB)", "closeApp": true, "openName": "NFC", "takesUSB": true}}`)
+		page.wantText(`{"type": "confirm", "confirm": {"id": "7", "target": "Remote (USB)", "closeApp": true, "openName": "NFC", "takesUSB": true, "lends": false}}`)
 		page.wantText(`{"type": "message", "message": {
 			"code": "busy", "text": "The Flipper is busy and can't open NFC now.", "next": "Wait a moment, then try again.", "detail": "session: the app is busy"
 		}}`)
@@ -253,6 +258,9 @@ func TestPassesOnWhatThePageAsksFor(t *testing.T) {
 			`{"type":"answer","id":"8","accept":false}`,
 			`{"type":"retry"}`,
 			`{"type":"refresh_apps"}`,
+			`{"type":"lend"}`,
+			`{"type":"open_card"}`,
+			`{"type":"eject_card"}`,
 			` { "down" : false , "key" : "ok" , "type" : "key" } `, // the order and spaces mean nothing
 		} {
 			if err := page.Write(t.Context(), websocket.MessageText, []byte(message)); err != nil {
@@ -273,12 +281,15 @@ func TestPassesOnWhatThePageAsksFor(t *testing.T) {
 			`Answer("8", false)`,
 			"Retry()",
 			"RefreshApps()",
+			"Lend()",
+			"OpenCard()",
+			"EjectCard()",
 			"Key(OK, false)",
 		)
 	})
 }
 
-// Only the six messages of docs/protocol.md, exactly. Anything else means that
+// Only the nine messages of docs/protocol.md, exactly. Anything else means that
 // something other than the page is talking, or a page of another version.
 func TestClosesTheConnectionAfterAWrongMessage(t *testing.T) {
 	text, binary := websocket.MessageText, websocket.MessageBinary
@@ -324,6 +335,10 @@ func TestClosesTheConnectionAfterAWrongMessage(t *testing.T) {
 		"launch without a path":     {text, `{"type":"launch"}`},
 		"the path is a list":        {text, `{"type":"launch","path":["/ext/apps/NFC/nfc.fap"]}`},
 		"launch with arguments":     {text, `{"type":"launch","path":"/ext/apps/NFC/nfc.fap","args":"x"}`},
+		"lend with a path":          {text, `{"type":"lend","path":"/ext/apps/USB/sd_card_reader.fap"}`},
+		"eject_card with a disk":    {text, `{"type":"eject_card","disk":"disk2"}`},
+		"open_card with a folder":   {text, `{"type":"open_card","path":"/Applications"}`},
+		"lend read-only":            {text, `{"type":"lend","readOnly":true}`},
 		"an answer without an id":   {text, `{"type":"answer","accept":true}`},
 		"an answer without accept":  {text, `{"type":"answer","id":"7"}`},
 		"the id is a number":        {text, `{"type":"answer","id":7,"accept":true}`},

@@ -3,6 +3,7 @@ package fakeflipper
 import (
 	"bytes"
 	_ "embed"
+	"time"
 
 	"flippermanager/internal/flipperpb"
 )
@@ -73,8 +74,10 @@ func (f *Flipper) picture() []byte {
 // openApp is an app that runs. It shows a block that the arrow keys move.
 type openApp struct {
 	App
-	ready bool // it has its screen, and the USB port if it takes that
-	x, y  int  // where the block is, in steps of 8 pixels
+	args    string // what it was started with
+	ready   bool   // it has its screen, and the USB port if it takes that
+	lending bool   // it has the SD card and the USB port
+	x, y    int    // where the block is, in steps of 8 pixels
 }
 
 func newOpenApp(app App) *openApp { return &openApp{App: app, x: 7, y: 3} }
@@ -83,6 +86,17 @@ func newOpenApp(app App) *openApp { return &openApp{App: app, x: 7, y: 3} }
 func (f *Flipper) setUp(app *openApp) {
 	app.ready = true
 	app.TakesUSB = app.TakesUSB || app.TakesFreeUSB && !f.inSession()
+	if app.Lends && app.args == "lend" {
+		f.lend(app)
+	}
+}
+
+// lend lets the SD Card Reader take the card and the USB port, unless it refuses.
+// Then it says why on its screen.
+func (f *Flipper) lend(app *openApp) {
+	if !f.refuseLend {
+		f.unmounted, app.lending, f.offered = true, true, time.Now()
+	}
 }
 
 func (a *openApp) picture() []byte {

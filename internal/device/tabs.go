@@ -28,7 +28,10 @@ type Service struct {
 	asked chan struct{}
 	// usbApp is an app that Run has started and that takes the USB connection. It
 	// explains why no Flipper is there. Only Run uses it.
-	usbApp string
+	usbApp App
+	// lent is what Run knows of the SD card that the Flipper lends to the Mac. Only
+	// Run uses it.
+	lent lentCard
 	// unheard is true while the Flipper has not answered the last reset of the port.
 	// Only Run uses it.
 	unheard bool
@@ -57,6 +60,23 @@ type launch struct {
 	closedName string
 	again      bool // it has started over, because another app was open after all
 	usbAgreed  bool // a person agreed that the app takes the USB connection
+	lend       bool // the app is the SD Card Reader, started with "lend"
+}
+
+// args is what the app gets when it starts. "lend" makes the SD Card Reader lend
+// the card at once.
+func (l *launch) args() string {
+	if l.lend {
+		return "lend"
+	}
+	return ""
+}
+
+// takesUSB reports whether the app takes the USB connection as soon as it starts.
+// An app that lends the card takes it at once only for a lend. Opened from the
+// list, the SD Card Reader shows its start screen, and only OK there lends the card.
+func (l *launch) takesUSB() bool {
+	return l.app.TakesUSB && (l.lend || !l.app.Lends)
 }
 
 // progress is what the state shows of a launch.
@@ -78,6 +98,8 @@ type requests struct {
 	launch  *launch   // the state shows it already
 	yes     *question // the one that this launch was waiting for, nil for a new launch
 	refresh bool
+	open    *Tab // wants to see the lent card in Finder
+	eject   *Tab // wants it ejected
 }
 
 // New returns a service that has not started yet.
@@ -166,7 +188,8 @@ func (s *Service) ask(l *launch, closeApp bool, loaderName string) {
 		Target:   l.app.Name,
 		CloseApp: closeApp,
 		OpenName: short(shownName(loaderName)),
-		TakesUSB: l.app.TakesUSB,
+		TakesUSB: l.takesUSB(),
+		Lends:    l.lend,
 	}}
 	s.sendLocked(l.tab, Event{Type: EventConfirm, Confirm: copyOf(&s.question.Confirm)})
 }
@@ -313,18 +336,52 @@ func (t *Tab) ReleaseKeys() { t.service.keys.ReleaseOwner(t.owner) }
 // Launch opens an app from the list, unless it is unavailable or another launch
 // is under way. It withdraws a question that waits for its answer.
 func (t *Tab) Launch(path string) {
+	t.start(func(app App) bool { return app.Path == path && app.Unavailable == "" }, false)
+}
+
+// Lend lends the SD card to the Mac: after a yes from this tab, the SD Card Reader
+// from the list starts with "lend". Otherwise it is a launch like the others.
+func (t *Tab) Lend() { t.start(func(app App) bool { return app.Lends }, true) }
+
+// start launches the first app in the list that fits, unless the tab is closed
+// or another launch is under way. It withdraws a question that waits for its
+// answer.
+func (t *Tab) start(fits func(App) bool, lend bool) {
 	s := t.service
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	i := slices.IndexFunc(s.state.Apps, func(app App) bool { return app.Path == path })
-	if t.closed || s.state.Launch != nil || i < 0 || s.state.Apps[i].Unavailable != "" {
+	i := slices.IndexFunc(s.state.Apps, fits)
+	if t.closed || s.state.Launch != nil || i < 0 {
 		return
 	}
 	s.withdrawLocked()
-	s.requests.launch = &launch{tab: t, app: s.state.Apps[i]}
+	s.requests.launch = &launch{tab: t, app: s.state.Apps[i], lend: lend}
 	s.state.Launch = s.requests.launch.progress(StepChecking)
 	s.wake()
 	s.signal()
+}
+
+// OpenCard shows the lent SD card's files in Finder, while the state offers that.
+func (t *Tab) OpenCard() {
+	s := t.service
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !t.closed && s.state.Card != nil && s.state.Card.Open {
+		s.requests.open = t
+		s.signal()
+	}
+}
+
+// EjectCard ejects the lent SD card, so that the Flipper takes it back, while the
+// state shows the card.
+func (t *Tab) EjectCard() {
+	s := t.service
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !t.closed && s.state.Card != nil {
+		s.requests.eject = t
+		s.signal()
+	}
 }
 
 // Answer answers the question with this ID. It counts only once, and only from

@@ -3,6 +3,7 @@ package fakeflipper
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"flippermanager/internal/flipperpb"
 )
@@ -12,7 +13,7 @@ func (f *Flipper) checkCard(path string) flipperpb.CommandStatus {
 	switch {
 	case path != "/ext" && !strings.HasPrefix(path, "/ext/"):
 		return flipperpb.CommandStatus_ERROR_STORAGE_INVALID_NAME
-	case f.noCard:
+	case f.noCard || f.unmounted:
 		return flipperpb.CommandStatus_ERROR_STORAGE_NOT_READY
 	}
 	return flipperpb.CommandStatus_OK
@@ -42,6 +43,10 @@ var shippedApps = []App{
 	{Path: "/ext/apps/Bluetooth/hid_ble.fap", Name: "Remote"},
 	{Path: "/ext/apps/Games/snake_game.fap", Name: "Snake Game", Manual: true},
 }
+
+// sdCardReader is the SD Card Reader that this project builds. Like the real one,
+// it takes about 0.3 seconds to mount the card again. See SetReader.
+var sdCardReader = App{Path: "/ext/apps/USB/sd_card_reader.fap", Name: "SD Card Reader", Lends: true, MountTakes: 300 * time.Millisecond}
 
 // scripts come with the apps. They are no apps themselves.
 var scripts = []string{

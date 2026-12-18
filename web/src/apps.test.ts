@@ -10,7 +10,7 @@ beforeEach(async () => {
 })
 
 const app = (path: string, name: string, category: string, more: Partial<App> = {}): App => ({
-  path: `/ext/apps/${path}`, name, category, unavailable: '', hint: '', takesUSB: false, ...more,
+  path: `/ext/apps/${path}`, name, category, unavailable: '', hint: '', takesUSB: false, lends: false, ...more,
 })
 
 const bluetooth = app('Bluetooth/hid_ble.fap', 'Remote', 'Bluetooth')
@@ -143,7 +143,7 @@ test.each([
   [
     'only a question, which is cancelled',
     () => {
-      manager.send({ type: 'confirm', confirm: { id: 'q1', target: 'GPIO', closeApp: true, openName: '', takesUSB: false } })
+      manager.send({ type: 'confirm', confirm: { id: 'q1', target: 'GPIO', closeApp: true, openName: '', takesUSB: false, lends: false } })
       button('Cancel').click()
     },
   ],

@@ -35,7 +35,9 @@ export function createApps(launch: (path: string) => void, refreshList: () => vo
     const ready = state.phase === 'ready'
     idle = ready && state.launch === null
     const open = state.appOpen ? named(state.appName, 'An app') : 'No app'
-    const wait = ready ? 'Reading your apps' : 'Your apps appear here once the Flipper is connected.'
+    const wait = ready
+      ? 'Reading your apps'
+      : `Your apps appear here once the Flipper ${state.phase === 'lent' ? 'has its SD card back' : 'is connected'}.`
     refresh.toggleAttribute('hidden', !ready)
     mark(refresh, 'aria-busy', state.appsLoading)
     setText(openApp, ready ? `${open} is open` : '')

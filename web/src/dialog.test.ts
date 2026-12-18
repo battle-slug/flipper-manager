@@ -11,10 +11,12 @@ beforeEach(async () => {
 })
 
 const ask = (more: Partial<Confirm> = {}) =>
-  manager.send({ type: 'confirm', confirm: { id: 'q1', target: 'NFC', closeApp: true, openName: 'Sub-GHz', takesUSB: false, ...more } })
+  manager.send({ type: 'confirm', confirm: { id: 'q1', target: 'NFC', closeApp: true, openName: 'Sub-GHz', takesUSB: false, lends: false, ...more } })
 
 const closing = "Sub-GHz is open on the Flipper. Anything you haven't saved there will be lost."
 const leaving = 'This disconnects the manager until you close Remote (USB) on the Flipper.'
+const lend = { target: 'SD Card Reader', takesUSB: true, lends: true }
+const stopping = "This stops the live screen and the Flipper's apps until you eject the card."
 
 test.each([
   ['an open app with a name', {}, 'Close Sub-GHz?', closing, 'Close it and continue'],
@@ -52,6 +54,14 @@ test.each([
     { target: 'Remote (USB)', takesUSB: true },
     'Close Sub-GHz?',
     `${closing} Opening Remote (USB) disconnects the manager until you close it on the Flipper.`,
+    'Close it and continue',
+  ],
+  ['a lend of the SD card', { ...lend, closeApp: false, openName: '' }, 'Show the SD card in Finder?', stopping, 'Show it'],
+  [
+    'a lend of the SD card while an app is open',
+    lend,
+    'Close Sub-GHz?',
+    `${closing} Showing the SD card in Finder stops the live screen and the Flipper's apps until you eject the card.`,
     'Close it and continue',
   ],
 ])('asks before a launch that meets %s', (_, question, title, text, action) => {
@@ -143,7 +153,7 @@ test.each([
   expect(manager.received()).toEqual([answer(true, 'q2')])
 })
 
-const nfc = { path: '/ext/apps/NFC/nfc.fap', name: 'NFC', category: 'NFC', unavailable: '', hint: '', takesUSB: false }
+const nfc = { path: '/ext/apps/NFC/nfc.fap', name: 'NFC', category: 'NFC', unavailable: '', hint: '', takesUSB: false, lends: false }
 
 test.each([
   ['an answer', () => button('Cancel').click()],

@@ -34,6 +34,12 @@ type App struct {
 	TakesUSB, TakesFreeUSB bool
 	// Memory is the size of the block of free memory that the app needs to load.
 	Memory int
+	// Lends makes the app lend the SD card to the Mac, as the SD Card Reader does.
+	// Started with "lend", it unmounts the card and takes the USB port until the
+	// Mac ejects the card. Then it gives the port back first, mounts the card after
+	// MountTakes and closes.
+	Lends      bool
+	MountTakes time.Duration
 }
 
 const (
@@ -59,15 +65,23 @@ type Flipper struct {
 	mu      sync.Mutex    // held only briefly, never while waiting
 	changed chan struct{} // closed and replaced whenever something changes
 
-	firmware     string
-	charge       int // percent
-	chargeState  string
-	noCard       bool
-	apps         []App
-	freeHeap     int // all free memory while no session runs and no app is open
-	largestBlock int // the largest block of it
-	qFlipper     bool
-	holders      []usb.Holder
+	firmware       string
+	charge         int // percent
+	chargeState    string
+	noCard         bool
+	unmounted      bool      // the SD Card Reader has the card
+	offered        time.Time // when the SD Card Reader last offered it to the Mac
+	cardName       string    // the lent card's name in Finder
+	cardHidden     bool      // the Mac doesn't show the lent card
+	cardUnreadable bool      // the Mac can't read it
+	cardInUse      bool      // a program on the Mac uses a file on it
+	opened         []string  // the folders that Finder was asked to show
+	refuseLend     bool      // the SD Card Reader can't take the card
+	apps           []App
+	freeHeap       int // all free memory while no session runs and no app is open
+	largestBlock   int // the largest block of it
+	qFlipper       bool
+	holders        []usb.Holder
 
 	unplugged bool
 	callsLeft int // until the cable is pulled. Below 1 it stays in
@@ -102,6 +116,7 @@ func New() *Flipper {
 	return &Flipper{
 		changed:      make(chan struct{}),
 		firmware:     "1.5.1",
+		cardName:     "Flipper_SD",
 		charge:       80,
 		chargeState:  "discharging",
 		apps:         shippedApps,
@@ -174,11 +189,19 @@ func (f *Flipper) inSession() bool {
 
 // gone reports whether the Mac sees no Flipper.
 func (f *Flipper) gone() bool {
-	return f.unplugged || f.pinLocked && !f.portStays || f.app != nil && f.app.ready && f.app.TakesUSB
+	return f.unplugged || f.pinLocked && !f.portStays || f.app != nil && (f.app.ready && f.app.TakesUSB || f.app.lending)
 }
 
-// Plug connects the Flipper again after Unplug.
-func (f *Flipper) Plug() { f.update(func() { f.unplugged = false }) }
+// Plug connects the Flipper again after Unplug. An SD Card Reader that lends the
+// card offers it to the Mac again.
+func (f *Flipper) Plug() {
+	f.update(func() {
+		if f.unplugged {
+			f.offered = time.Now()
+		}
+		f.unplugged = false
+	})
+}
 
 // Unplug makes the port disappear. The open app stays open.
 func (f *Flipper) Unplug() { f.update(func() { f.unplugged = true }) }
@@ -269,6 +292,16 @@ func (f *Flipper) SetApps(apps []App) {
 	f.update(func() { f.apps = slices.Clone(apps) })
 }
 
+// SetReader puts this project's SD Card Reader on the SD card, or takes it away.
+func (f *Flipper) SetReader(on bool) {
+	f.update(func() {
+		f.apps = slices.DeleteFunc(slices.Clone(f.apps), func(app App) bool { return app.Path == sdCardReader.Path })
+		if on {
+			f.apps = append(f.apps, sdCardReader)
+		}
+	})
+}
+
 // SetLoadTime makes every app on the SD card take this long to load.
 func (f *Flipper) SetLoadTime(takes time.Duration) {
 	f.update(func() {
@@ -301,7 +334,32 @@ func (f *Flipper) OpenApp(name string) {
 
 // LoadApp starts an app from the SD card by its path, as the Flipper's own menu
 // does: it loads first, and it does not start while another app is open.
-func (f *Flipper) LoadApp(path string) { f.update(func() { f.load(path) }) }
+func (f *Flipper) LoadApp(path string) { f.update(func() { f.load(path, "") }) }
+
+// RefuseLend makes the SD Card Reader refuse to lend the card, as the real one
+// does when the Flipper won't let go of it. It stays open and keeps the port.
+func (f *Flipper) RefuseLend(refuse bool) { f.update(func() { f.refuseLend = refuse }) }
+
+// Eject ejects the lent SD card, as Finder does. The SD Card Reader gives the USB
+// port back at once, mounts the card again after its MountTakes and closes.
+func (f *Flipper) Eject() { f.update(f.eject) }
+
+func (f *Flipper) eject() {
+	app := f.app
+	if app == nil || !app.lending {
+		return
+	}
+	app.lending = false
+	f.after(app.MountTakes, func() {
+		f.unmounted, f.app = false, nil
+	})
+}
+
+// Click presses a button on the Flipper itself, as a person does, so the Mac
+// doesn't send it. What is in front does what a short press means there.
+func (f *Flipper) Click(key flipperpb.InputKey) {
+	f.update(func() { f.react(key, flipperpb.InputType_SHORT) })
+}
 
 // ExitApp closes the open app as if someone did it on the Flipper.
 func (f *Flipper) ExitApp() { f.update(func() { f.app = nil }) }

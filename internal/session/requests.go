@@ -89,10 +89,11 @@ func (s *Session) Locked(ctx context.Context) (bool, error) {
 	return err == nil, err
 }
 
-// StartApp starts the app in a file on the SD card. Loading can take seconds, so
-// only ctx limits the wait. Meanwhile the Flipper answers no other request.
-func (s *Session) StartApp(ctx context.Context, path string) error {
-	_, err := s.exchange(ctx, "start an app", &flipperpb.Main{Content: &flipperpb.Main_AppStartRequest{AppStartRequest: &flipperpb.StartRequest{Name: path}}})
+// StartApp starts the app in a file on the SD card, with args as its argument, or
+// none if args is empty. Loading can take seconds, so only ctx limits the wait.
+// Meanwhile the Flipper answers no other request.
+func (s *Session) StartApp(ctx context.Context, path, args string) error {
+	_, err := s.exchange(ctx, "start an app", &flipperpb.Main{Content: &flipperpb.Main_AppStartRequest{AppStartRequest: &flipperpb.StartRequest{Name: path, Args: args}}})
 	switch statusOf(err) {
 	case flipperpb.CommandStatus_ERROR_APP_SYSTEM_LOCKED:
 		return ErrAppOpen

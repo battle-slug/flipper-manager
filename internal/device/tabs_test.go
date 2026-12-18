@@ -538,20 +538,21 @@ var (
 	nfc    = App{Path: "/ext/apps/NFC/nfc.fap", Name: "NFC"}
 	remote = App{Path: "/ext/apps/USB/hid_usb.fap", Name: "Remote (USB)", TakesUSB: true}
 	u2f    = App{Path: "/ext/apps/USB/u2f.fap", Name: "U2F", Unavailable: "Needs the USB connection."}
+	reader = App{Path: "/ext/apps/USB/sd_card_reader.fap", Name: "SD Card Reader", TakesUSB: true, Lends: true}
 )
 
-// newReady returns a service that is connected and has three apps.
+// newReady returns a service that is connected and has four apps.
 func newReady() *Service {
 	s := New(nil)
 	s.update(func(state *State) {
-		*state = State{Phase: Ready, Screen: ScreenLive, Apps: []App{nfc, remote, u2f}}
+		*state = State{Phase: Ready, Screen: ScreenLive, Apps: []App{nfc, remote, u2f, reader}}
 	})
 	return s
 }
 
 // readyState is what a tab of newReady shows during a launch, or without one.
 func readyState(progress *Progress) *State {
-	return &State{Phase: Ready, Screen: ScreenLive, Apps: []App{nfc, remote, u2f}, Launch: progress}
+	return &State{Phase: Ready, Screen: ScreenLive, Apps: []App{nfc, remote, u2f, reader}, Launch: progress}
 }
 
 func TestLaunchIsShownToAllTabsAndTakenOnce(t *testing.T) {
@@ -781,6 +782,50 @@ func TestNewLaunchWithdrawsTheQuestion(t *testing.T) {
 	})
 }
 
+func TestLendWithdrawsTheQuestion(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, tab := asked(t, nfc, true, "Sub-GHz")
+		other := s.Open()
+		next(t, other)
+		other.Lend()
+		checking := readyState(&Progress{Path: reader.Path, Name: "SD Card Reader", Step: StepChecking})
+		mustGet(t, tab, Update{State: checking, Events: []Event{{Type: EventConfirmClosed, ID: "1"}}})
+		mustGet(t, other, Update{State: checking})
+		tab.Answer("1", true)
+		if got := s.take(); got.yes != nil || got.launch == nil || got.launch.tab != other || !got.launch.lend {
+			t.Errorf("take = %+v, want only the lend of the other tab", got)
+		}
+	})
+}
+
+// A lend needs the SD Card Reader in the list, and no other launch under way.
+func TestLendsThatDoNotCount(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newReady()
+		tab := s.Open()
+		mustAsk(t, s)
+		s.update(func(state *State) { state.Apps = []App{nfc, remote, u2f} })
+		next(t, tab)
+		tab.Lend()
+		mustWait(t, tab)
+		mustNotAsk(t, s)
+		if got := s.take(); got.launch != nil {
+			t.Errorf("the worker got a lend without the reader: %+v", got.launch)
+		}
+
+		s.update(func(state *State) { state.Apps = []App{nfc, remote, u2f, reader} })
+		tab.Launch(nfc.Path)
+		mustAsk(t, s)
+		next(t, tab)
+		tab.Lend()
+		mustWait(t, tab)
+		mustNotAsk(t, s)
+		if got := s.take(); got.launch == nil || got.launch.app != nfc || got.launch.lend {
+			t.Errorf("take = %+v, want the launch of NFC alone", got)
+		}
+	})
+}
+
 func TestWorkerWithdrawsTheQuestion(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, tab := asked(t, nfc, true, "Sub-GHz")
@@ -815,6 +860,7 @@ func TestClosingATabDropsItsQuestion(t *testing.T) {
 func TestClosedTabAsksForNothing(t *testing.T) {
 	for name, ask := range map[string]func(tab *Tab){
 		"launch":       func(tab *Tab) { tab.Launch(nfc.Path) },
+		"lend":         (*Tab).Lend,
 		"refresh apps": (*Tab).RefreshApps,
 		"retry": func(tab *Tab) {
 			tab.service.update(func(state *State) { state.Phase = UpdateNeeded })

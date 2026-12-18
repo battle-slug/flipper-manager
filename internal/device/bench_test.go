@@ -43,22 +43,9 @@ type bench struct {
 
 // start runs a service in a synctest bubble until the test ends.
 func start(t *testing.T) *bench {
-	b := &bench{t: t, flipper: fakeflipper.New(), ended: make(chan struct{})}
+	b := &bench{t: t, flipper: fakeflipper.New()}
 	b.mac = &mac{Host: b.flipper.Host(), t: t, flipper: b.flipper, agreed: noAgreement}
-	b.service = device.New(b.mac)
-	b.service.SetWallClock(func() time.Time { return time.Now().Round(0).Add(time.Duration(b.slept.Load())) })
-	ctx, cancel := context.WithCancel(context.Background())
-	b.cancel = cancel
-	go func() {
-		defer close(b.ended)
-		b.service.Run(ctx)
-		b.endedAt = time.Now()
-	}()
-	b.stop = func() {
-		cancel()
-		<-b.ended
-		synctest.Wait()
-	}
+	b.run()
 	t.Cleanup(func() {
 		b.stop()
 		if b.flipper.Crashed() && !b.mayRestart {
@@ -66,6 +53,32 @@ func start(t *testing.T) *bench {
 		}
 	})
 	return b
+}
+
+// run starts a service with the bench's Flipper and Mac.
+func (b *bench) run() {
+	b.service = device.New(b.mac)
+	b.service.SetWallClock(func() time.Time { return time.Now().Round(0).Add(time.Duration(b.slept.Load())) })
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	b.cancel, b.ended = cancel, ended
+	go func() {
+		defer close(ended)
+		b.service.Run(ctx)
+		b.endedAt = time.Now()
+	}()
+	b.stop = func() {
+		cancel()
+		<-ended
+		synctest.Wait()
+	}
+}
+
+// restart stops the service and starts another one with the same Flipper and Mac,
+// as people do with the manager. Tabs of the first one get nothing more.
+func (b *bench) restart() {
+	b.stop()
+	b.run()
 }
 
 // ready starts a service and returns a tab whose app list is there.
@@ -176,6 +189,7 @@ type mac struct {
 	agreed    string                // the open app that a person agreed to close, or noAgreement
 	wanted    string                // the path of the app that a person wants to launch
 	wantName  string                // its name in the list
+	wantArgs  string                // its argument: "lend" for a lend
 	usbAgreed bool                  // a person agreed to lose the USB connection to it
 	unheard   bool                  // the port was reset, and the Flipper has sent nothing since
 	unchanged bool                  // the port was opened, and nothing has happened since
@@ -185,6 +199,9 @@ type mac struct {
 	rewrite      func([]byte) // changes what the Flipper sends after it
 
 	repeatable bool // the same happens again with the same seed
+
+	lastCard  *usb.Card // what the last look for the lent card found
+	cardNames []string  // every volume name and mount point that a look found
 
 	drips    atomic.Bool // the Flipper takes one byte every 2.9 seconds
 	trickles atomic.Bool // the Flipper sends 64 bytes every 20 milliseconds
@@ -202,7 +219,15 @@ type faults struct {
 	onHolders     func() // what happens while the Mac lists other programs
 	holdersHang   bool   // the check answers only when its context ends
 	qFlipperHangs bool
-	secondFlipper bool // the Mac finds another one after the first, and another program uses it
+	secondFlipper bool   // the Mac finds another one after the first, and another program uses it
+	onEject       func() // what happens while the Mac ejects the lent card
+	afterEject    func() // what happens right after it ejected the card
+	ejectError    error  // what ejecting it returns
+	ejectHangs    bool   // the eject answers only when its context ends
+	finderError   error  // what showing the lent card in Finder returns
+	finderHangs   bool   // that answers only when its context ends
+	cardError     error  // what looking for it returns
+	cardHangs     bool
 }
 
 // otherFlipper is the second Flipper with secondFlipper.
@@ -282,6 +307,71 @@ func (m *mac) QFlipperRunning(ctx context.Context) (bool, error) {
 		m.news(false)
 	}
 	return running, err
+}
+
+func (m *mac) LentCard(ctx context.Context) (*usb.Card, error) {
+	now := m.now()
+	if now.cardHangs {
+		<-ctx.Done()
+	}
+	if now.cardError != nil {
+		return nil, now.cardError
+	}
+	card, err := m.Host.LentCard(ctx)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.lastCard = card
+	if card != nil {
+		for _, name := range []string{card.Volume, card.MountPoint} {
+			if name != "" && !slices.Contains(m.cardNames, name) {
+				m.cardNames = append(m.cardNames, name)
+			}
+		}
+	}
+	return card, err
+}
+
+// checkCard checks that the manager opens or ejects only the card that its last
+// look found, as it launches only listed apps.
+func (m *mac) checkCard(card usb.Card) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.lastCard == nil || *m.lastCard != card {
+		m.t.Errorf("the manager used the card %+v, but its last look found %+v", card, m.lastCard)
+	}
+}
+
+func (m *mac) OpenCard(ctx context.Context, card usb.Card) error {
+	m.checkCard(card)
+	now := m.now()
+	if now.finderHangs {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if now.finderError != nil {
+		return now.finderError
+	}
+	return m.Host.OpenCard(ctx, card)
+}
+
+func (m *mac) EjectCard(ctx context.Context, card usb.Card) error {
+	m.checkCard(card)
+	now := m.now()
+	if now.onEject != nil {
+		now.onEject()
+	}
+	if now.ejectHangs {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if now.ejectError != nil {
+		return now.ejectError
+	}
+	err := m.Host.EjectCard(ctx, card)
+	if err == nil && now.afterEject != nil {
+		now.afterEject()
+	}
+	return err
 }
 
 func (m *mac) Open(p usb.Port) (usb.Conn, error) {
@@ -460,7 +550,7 @@ func (p *port) Write(b []byte) (int, error) {
 // look deals with a whole message for the session or the console.
 func (p *port) look(message []byte) {
 	p.mac.mu.Lock()
-	onRequest, onCommand, wanted, usbAgreed := p.mac.onRequest, p.mac.onCommand, p.mac.wanted, p.mac.usbAgreed
+	onRequest, onCommand, wanted, wantArgs, usbAgreed := p.mac.onRequest, p.mac.onCommand, p.mac.wanted, p.mac.wantArgs, p.mac.usbAgreed
 	p.mac.mu.Unlock()
 	request := new(flipperpb.Main)
 	if err := protodelim.UnmarshalFrom(bytes.NewReader(message), request); err != nil {
@@ -488,10 +578,12 @@ func (p *port) look(message []byte) {
 		}
 	}
 	if start := request.GetAppStartRequest(); start != nil {
-		if start.Name != wanted {
-			p.mac.t.Errorf("the manager starts %q, but people want %q", start.Name, wanted)
+		if start.Name != wanted || start.Args != wantArgs {
+			p.mac.t.Errorf("the manager starts %q with %q, but people want %q with %q", start.Name, start.Args, wanted, wantArgs)
 		}
-		if start.Name == remoteUSBPath && !usbAgreed {
+		// Without "lend" the reader shows its start screen, and only OK there takes
+		// the USB connection.
+		if (start.Name == remoteUSBPath || (start.Name == readerPath && start.Args == "lend")) && !usbAgreed {
 			p.mac.t.Error("the manager starts an app that takes the USB connection, but nobody agreed to that")
 		}
 	}
@@ -571,6 +663,8 @@ type seen struct {
 
 	question     *device.Confirm // waits for an answer
 	begun, ended int             // how many launches of this tab there were
+	cardAsks     int             // how often it asked to open or eject the lent card
+	cardAnswers  int             // how many messages it got about that
 }
 
 type timedState struct {
@@ -610,6 +704,7 @@ func (v *viewer) read() {
 		for _, event := range update.Events {
 			v.checkEvent(event)
 		}
+		v.checkPrivate(update)
 		v.mu.Unlock()
 	}
 }
@@ -626,6 +721,8 @@ func (v *viewer) checkState() {
 		return
 	case device.UpdateNeeded:
 		want.Device = state.Device
+	case device.Lent: // only then can the Mac show the card
+		want.Card = state.Card
 	}
 	if !reflect.DeepEqual(state, want) {
 		v.t.Errorf("the tab is not ready, but shows\n\t%s", stateText(state))
@@ -635,6 +732,12 @@ func (v *viewer) checkState() {
 // checkEvent checks that an event belongs to a launch of this tab. One launch can
 // have several questions, but it ends only once.
 func (v *viewer) checkEvent(event device.Event) {
+	if event.Type == device.EventMessage && slices.Contains([]string{"eject_refused", "open_failed"}, event.Message.Code) {
+		if v.seen.cardAnswers++; v.seen.cardAnswers > v.seen.cardAsks {
+			v.t.Errorf("the tab got %s, but asked only %d times to open or eject the card", event.Message.Code, v.seen.cardAsks)
+		}
+		return
+	}
 	switch event.Type {
 	case device.EventConfirm:
 		v.seen.question = event.Confirm
@@ -652,6 +755,39 @@ func (v *viewer) checkEvent(event device.Event) {
 	}
 }
 
+// checkPrivate checks that the lent card's name and folder, as the Mac showed
+// them, appear only in the text that says where the card is. Everything else in
+// states and events, details included, can end up in bug reports (SR12). A name
+// is looked for by its first 20 characters, so that one cut short is found too.
+func (v *viewer) checkPrivate(update device.Update) {
+	state := update.State
+	if state != nil && state.Problem != nil && state.Problem.Code == "in_finder" {
+		where, problem := *state, *state.Problem
+		problem.Text = ""
+		where.Problem = &problem
+		state = &where
+	}
+	text := plainJSON([]any{state, update.Events})
+	v.b.mac.mu.Lock()
+	names := slices.Clone(v.b.mac.cardNames)
+	v.b.mac.mu.Unlock()
+	for _, name := range names {
+		start := []rune(name)[:min(len([]rune(name)), 20)]
+		if quoted := plainJSON(string(start)); strings.Contains(text, quoted[1:len(quoted)-1]) {
+			v.t.Errorf("the card's name or folder %q shows outside the text that says where the card is:\n\t%s", name, text)
+		}
+	}
+}
+
+// plainJSON returns v as JSON, with <, > and & as they are.
+func plainJSON(v any) string {
+	var text strings.Builder
+	encoder := json.NewEncoder(&text)
+	encoder.SetEscapeHTML(false)
+	_ = encoder.Encode(v) // states and events always can be
+	return strings.TrimSuffix(text.String(), "\n")
+}
+
 // Launch notes which app may be started now. It works out by itself whether the
 // click counts, so call it when nothing else is going on.
 func (v *viewer) Launch(path string) {
@@ -661,11 +797,43 @@ func (v *viewer) Launch(path string) {
 	if i >= 0 && state.Apps[i].Unavailable == "" && state.Launch == nil {
 		v.seen.begun++
 		v.b.mac.mu.Lock()
-		v.b.mac.wanted, v.b.mac.wantName, v.b.mac.usbAgreed = path, state.Apps[i].Name, false
+		v.b.mac.wanted, v.b.mac.wantName, v.b.mac.wantArgs, v.b.mac.usbAgreed = path, state.Apps[i].Name, "", false
 		v.b.mac.mu.Unlock()
 	}
 	v.mu.Unlock()
 	v.Tab.Launch(path)
+}
+
+// Lend notes that the SD Card Reader may be started with "lend" now, as Launch
+// does for other apps.
+func (v *viewer) Lend() {
+	v.mu.Lock()
+	state := v.seen.state
+	i := slices.IndexFunc(state.Apps, func(app device.App) bool { return app.Lends })
+	if i >= 0 && state.Launch == nil {
+		v.seen.begun++
+		v.b.mac.mu.Lock()
+		v.b.mac.wanted, v.b.mac.wantName, v.b.mac.wantArgs, v.b.mac.usbAgreed = state.Apps[i].Path, state.Apps[i].Name, "lend", false
+		v.b.mac.mu.Unlock()
+	}
+	v.mu.Unlock()
+	v.Tab.Lend()
+}
+
+// OpenCard notes that the tab may hear about the lent card.
+func (v *viewer) OpenCard() {
+	v.mu.Lock()
+	v.seen.cardAsks++
+	v.mu.Unlock()
+	v.Tab.OpenCard()
+}
+
+// EjectCard notes that the tab may hear about the lent card.
+func (v *viewer) EjectCard() {
+	v.mu.Lock()
+	v.seen.cardAsks++
+	v.mu.Unlock()
+	v.Tab.EjectCard()
 }
 
 // Answer notes which app may be closed now.
@@ -857,7 +1025,10 @@ const (
 	subGHzPath = "/ext/apps/Sub-GHz/subghz.fap"
 )
 
-const remoteUSBPath = "/ext/apps/USB/hid_usb.fap"
+const (
+	remoteUSBPath = "/ext/apps/USB/hid_usb.fap"
+	readerPath    = "/ext/apps/USB/sd_card_reader.fap"
+)
 
 // shippedApps are the apps of firmware 1.5.1 in the order in which people see
 // them.

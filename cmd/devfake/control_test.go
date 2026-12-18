@@ -137,7 +137,7 @@ func TestCommandsChangeTheFlipper(t *testing.T) {
 func TestUnknownCommandListsTheKnownOnes(t *testing.T) {
 	fake := fakeflipper.New()
 	got := do(fake, "dance", "plug off")
-	if want := "Commands: battery, card, exit, firmware, holder, load, lock, open, pin, plug, qflipper, show, silent\n"; got != want {
+	if want := "Commands: battery, card, eject, exit, firmware, hide, holder, inuse, load, lock, name, open, pin, plug, qflipper, reader, refuse, show, silent, unreadable\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	if plugged(t, fake) {
@@ -145,7 +145,116 @@ func TestUnknownCommandListsTheKnownOnes(t *testing.T) {
 	}
 }
 
+// lend starts the SD Card Reader with "lend" and closes the port again. Unless the
+// reader refuses, it takes the port.
+func lend(t *testing.T, fake *fakeflipper.Flipper) error {
+	t.Helper()
+	ports, _ := fake.Host().Find(t.Context())
+	conn, err := fake.Host().Open(ports[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream := usb.NewStream(conn)
+	defer stream.Close()
+	text, err := console.Open(t.Context(), stream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := text.StartSession(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	flipper, err := session.Start(t.Context(), stream, func(session.Frame) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer flipper.Stop()
+	err = flipper.StartApp(t.Context(), "/ext/apps/USB/sd_card_reader.fap", "lend")
+	time.Sleep(time.Second) // the app sets itself up
+	synctest.Wait()
+	return err
+}
+
+// Browser tests lend the SD card, and eject it as Finder does.
+func TestCommandsLendTheSDCard(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fake := fakeflipper.New()
+		do(fake, "reader", "refuse")
+		if err := lend(t, fake); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := seen(t, fake), "1.5.1, 80% discharging, SD Card Reader is open"; got != want {
+			t.Errorf("after a refusal: got %q, want %q", got, want)
+		}
+		do(fake, "exit", "refuse off")
+		if err := lend(t, fake); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := seen(t, fake), "no Flipper"; got != want {
+			t.Errorf("while lent: got %q, want %q", got, want)
+		}
+		do(fake, "eject")
+		if got, want := seen(t, fake), "1.5.1, 80% discharging, no card, SD Card Reader is open"; got != want {
+			t.Errorf("right after the eject: got %q, want %q", got, want)
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if got, want := seen(t, fake), "1.5.1, 80% discharging"; got != want {
+			t.Errorf("a second after the eject: got %q, want %q", got, want)
+		}
+		do(fake, "reader off")
+		if err := lend(t, fake); !errors.Is(err, session.ErrNotFound) {
+			t.Errorf("without the reader the start gave %v, want session.ErrNotFound", err)
+		}
+	})
+}
+
 // Browser tests need the time to pull the cable while an app is loading.
+// Browser tests and checks by hand change what the Mac makes of the lent card.
+func TestCommandsChangeWhatTheMacMakesOfTheCard(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fake := fakeflipper.New()
+		host := fake.Host()
+		shown := func() *usb.Card {
+			t.Helper()
+			card, err := host.LentCard(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			return card
+		}
+		do(fake, "reader", "name Zebra 7", "hide")
+		if err := lend(t, fake); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Second) // the Mac takes a moment to show the card
+		if card := shown(); card != nil {
+			t.Errorf("hidden, the Mac shows %+v", *card)
+		}
+		do(fake, "hide off", "unreadable")
+		if card := shown(); card == nil || *card != (usb.Card{Disk: "disk4"}) {
+			t.Errorf("unreadable, the Mac shows %v, want only the disk", card)
+		}
+		do(fake, "unreadable off", "inuse")
+		want := usb.Card{Disk: "disk4", Volume: "Zebra 7", MountPoint: "/Volumes/Zebra 7"}
+		if card := shown(); card == nil || *card != want {
+			t.Fatalf("the Mac shows %v, want %+v", card, want)
+		}
+		if err := host.EjectCard(t.Context(), want); err == nil {
+			t.Error("the Mac ejected a card that a program uses")
+		}
+		do(fake, "inuse off")
+		if err := host.OpenCard(t.Context(), want); err != nil {
+			t.Fatal(err)
+		}
+		if err := host.EjectCard(t.Context(), want); err != nil {
+			t.Fatal(err)
+		}
+		if got := do(fake, "show"); !strings.Contains(got, `"opened":["/Volumes/Zebra 7"]`) {
+			t.Errorf("show says %s, want the folder that Finder opened", got)
+		}
+	})
+}
+
 func TestLoadSaysHowLongAppsTakeToLoad(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := fakeflipper.New()
@@ -170,7 +279,7 @@ func TestLoadSaysHowLongAppsTakeToLoad(t *testing.T) {
 		}
 		defer flipper.Stop()
 		start := time.Now()
-		if err := flipper.StartApp(t.Context(), "/ext/apps/NFC/nfc.fap"); err != nil {
+		if err := flipper.StartApp(t.Context(), "/ext/apps/NFC/nfc.fap", ""); err != nil {
 			t.Fatal(err)
 		}
 		if took := time.Since(start); took != 3*time.Second {
@@ -182,7 +291,7 @@ func TestLoadSaysHowLongAppsTakeToLoad(t *testing.T) {
 func TestShowTellsWhatTheFlipperReceived(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := fakeflipper.New()
-		nothing := `{"open":"","started":[],"keys":[],"held":[],"streaming":false}` + "\n"
+		nothing := `{"open":"","started":[],"keys":[],"held":[],"streaming":false,"opened":[]}` + "\n"
 		if got := do(fake, "show"); got != nothing {
 			t.Errorf("at the start: got %s, want %s", got, nothing)
 		}
@@ -205,7 +314,7 @@ func TestShowTellsWhatTheFlipperReceived(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer flipper.Stop()
-		if err := flipper.StartApp(t.Context(), "/ext/apps/NFC/nfc.fap"); err != nil {
+		if err := flipper.StartApp(t.Context(), "/ext/apps/NFC/nfc.fap", ""); err != nil {
 			t.Fatal(err)
 		}
 		if err := flipper.StartScreen(t.Context()); err != nil {
@@ -215,7 +324,7 @@ func TestShowTellsWhatTheFlipperReceived(t *testing.T) {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		want := `{"open":"NFC","started":["/ext/apps/NFC/nfc.fap"],"keys":["OK PRESS"],"held":["OK"],"streaming":true}` + "\n"
+		want := `{"open":"NFC","started":["/ext/apps/NFC/nfc.fap"],"keys":["OK PRESS"],"held":["OK"],"streaming":true,"opened":[]}` + "\n"
 		if got := do(fake, "show"); got != want {
 			t.Errorf("got %s, want %s", got, want)
 		}

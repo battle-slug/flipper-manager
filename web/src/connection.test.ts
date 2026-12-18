@@ -149,7 +149,7 @@ test('takes a question away as soon as the manager announces that it is stopping
   const manager = await openPage()
   manager.accept()
   manager.state()
-  manager.send({ type: 'confirm', confirm: { id: 'q1', target: 'NFC', closeApp: true, openName: '', takesUSB: false } })
+  manager.send({ type: 'confirm', confirm: { id: 'q1', target: 'NFC', closeApp: true, openName: '', takesUSB: false, lends: false } })
   manager.send({ type: 'stopping' })
   expect(document.querySelector('dialog')).toBeNull()
 })

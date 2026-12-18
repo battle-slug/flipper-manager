@@ -82,7 +82,7 @@ func FuzzInput(f *testing.F) {
 				func(ctx context.Context) error { _, err := s.Battery(ctx); return err },
 				func(ctx context.Context) error { _, err := s.Storage(ctx); return err },
 				func(ctx context.Context) error { _, err := s.List(ctx, "/ext"); return err },
-				func(ctx context.Context) error { return s.StartApp(ctx, "/ext/apps/a.fap") },
+				func(ctx context.Context) error { return s.StartApp(ctx, "/ext/apps/a.fap", "") },
 			} {
 				answers = append(answers, background(func() (any, error) { return nil, request(t.Context()) }))
 				synctest.Wait() // so that their command_ids are 2 to 7 in this order

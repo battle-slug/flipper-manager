@@ -96,6 +96,9 @@ func (s *scriptedTab) Launch(path string)                    { s.note("Launch(%q
 func (s *scriptedTab) Answer(id string, accept bool)         { s.note("Answer(%q, %v)", id, accept) }
 func (s *scriptedTab) Retry()                                { s.note("Retry()") }
 func (s *scriptedTab) RefreshApps()                          { s.note("RefreshApps()") }
+func (s *scriptedTab) Lend()                                 { s.note("Lend()") }
+func (s *scriptedTab) OpenCard()                             { s.note("OpenCard()") }
+func (s *scriptedTab) EjectCard()                            { s.note("EjectCard()") }
 
 func (s *scriptedTab) Close() {
 	s.note("Close()")

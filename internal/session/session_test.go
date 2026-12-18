@@ -447,7 +447,7 @@ func longPart() string {
 func TestEndlessReplyEndsTheSession(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f, s := start(t)
-		answer := background(func() (any, error) { return nil, s.StartApp(t.Context(), "/ext/apps/NFC/nfc.fap") })
+		answer := background(func() (any, error) { return nil, s.StartApp(t.Context(), "/ext/apps/NFC/nfc.fap", "") })
 		synctest.Wait()
 		for range 17 {
 			f.send(longPart())
@@ -600,7 +600,7 @@ func TestRequestCancelledBeforeItsTurnIsNotSent(t *testing.T) {
 		f.mustGet("\x05\x08\x02\xba\x01\x00")
 
 		ctx, cancel := context.WithCancel(t.Context())
-		answer := background(func() (any, error) { return nil, s.StartApp(ctx, "/ext/apps/NFC/nfc.fap") })
+		answer := background(func() (any, error) { return nil, s.StartApp(ctx, "/ext/apps/NFC/nfc.fap", "") })
 		mustStillWait(t, answer)
 		cancel()
 		if _, err := mustReturn(t, answer); err != context.Canceled {
@@ -670,7 +670,7 @@ func TestStopEndsWaitingRequests(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		_, s := start(t)
 		asked := background(func() (bool, error) { return s.AppOpen(t.Context()) })
-		started := background(func() (any, error) { return nil, s.StartApp(t.Context(), "/ext/apps/NFC/nfc.fap") })
+		started := background(func() (any, error) { return nil, s.StartApp(t.Context(), "/ext/apps/NFC/nfc.fap", "") })
 		mustStillWait(t, asked)
 		mustStillWait(t, started)
 		s.Stop()

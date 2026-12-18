@@ -129,7 +129,7 @@ func (f *Flipper) open(args string) string {
 		name, _, _ = strings.Cut(quoted, `"`)
 	}
 	f.started = append(f.started, name)
-	result, reason := f.load(name)
+	result, reason := f.load(name, "")
 	switch result {
 	case flipperpb.CommandStatus_OK:
 		return ""

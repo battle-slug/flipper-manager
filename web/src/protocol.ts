@@ -18,11 +18,14 @@ export interface App {
   unavailable: string
   hint: string
   takesUSB: boolean
+  /** The app lends the SD card to the Mac. */
+  lends: boolean
 }
 
 /** Everything the page shows except the picture. Always complete. */
 export interface State {
-  phase: 'searching' | 'blocked' | 'connecting' | 'update_needed' | 'ready'
+  /** While lent, the Flipper has lent its SD card to the Mac, and problem says how far that is. */
+  phase: 'searching' | 'blocked' | 'connecting' | 'update_needed' | 'ready' | 'lent'
   problem: Message | null
   note: Message | null
   device: { name: string; firmware: string } | null
@@ -38,6 +41,8 @@ export interface State {
   locked: boolean
   screen: 'off' | 'live' | 'paused'
   launch: { path: string; name: string; step: 'checking' | 'closing' | 'starting' } | null
+  /** The lent SD card while the Mac shows it. open: Finder can show its files. */
+  card: { open: boolean } | null
 }
 
 /** Asks before a launch that closes an app or drops the connection. */
@@ -48,6 +53,8 @@ export interface Confirm {
   /** Empty when the Flipper doesn't say which app is open. */
   openName: string
   takesUSB: boolean
+  /** The target lends the SD card: the live screen and the Flipper's apps stop until the eject. */
+  lends: boolean
 }
 
 export type FromManager =
@@ -65,3 +72,6 @@ export type ToManager =
   | { type: 'answer'; id: string; accept: boolean }
   | { type: 'retry' }
   | { type: 'refresh_apps' }
+  | { type: 'lend' }
+  | { type: 'open_card' }
+  | { type: 'eject_card' }

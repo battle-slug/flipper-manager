@@ -855,6 +855,12 @@ Question 5, about a spare card, was answered on 2026-12-17: you have none, so th
 
 ## Changes
 
+### 2026-12-17: the manager's side, as built (M1 to M5)
+
+1. A lend that works sends no message: the lent phase is the answer. A lend that fails ends with one message: not_lent, launch_interrupted, locked, app_missing or start_failed (docs/protocol.md).
+2. When the port vanishes while an app that may be the reader is open, the page shows a neutral "Connecting to the Flipper" for up to 20 s while the manager looks for the reader's disk, instead of "No Flipper found". M7 checks the 20 s on the device, also for a lend started on the Flipper itself.
+3. With another app open, a lend asks one question that covers closing that app and lending the card, not two.
+
 ### 2026-12-17: the coordinator's answers on sources, partition tables and VERIFY
 
 1. Sources: decision 3 now allows the whole USB 2.0 specification, so U2's packets follow 5.8.3. U4b follows fatgen103, and section 5.2.1 of UEFI 2.10 for partition tables. The tests' exFAT boot sector follows section 3.1 of Microsoft's exFAT specification. U4b and U2's packet-size rules are no longer blocked.
