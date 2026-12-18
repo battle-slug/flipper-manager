@@ -1,0 +1,11 @@
+U5: keep our device configured after a bus reset or the interface's deinit.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -181,7 +181,6 @@
+     // configuration until the next bus reset.
+     if(ends_command[event.kind]) reader->bot_waiting = reader->bot_live = false;
+     if(event.kind == BotEventConfigured) reader->configured = true;
+-    if(event.kind == BotEventBusReset) reader->configured = false;
+     BotAction actions[BOT_ACTIONS];
+     size_t count = bot_event(&reader->bot, event, actions);
+     bool finished = false;

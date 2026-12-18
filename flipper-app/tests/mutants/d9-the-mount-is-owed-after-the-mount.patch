@@ -1,0 +1,11 @@
+D9, rule 5: a card that the lend mounted is mounted again when it comes back.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -502,7 +502,6 @@
+         swap_end(lend, TextDistrust, out);
+         return;
+     }
+-    lend->owed = false;
+     if(!event->ok) {
+         stop(lend, TextMountFailed);
+     } else if(lend->card_back) {

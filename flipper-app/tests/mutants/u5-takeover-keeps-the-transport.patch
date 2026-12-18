@@ -1,0 +1,11 @@
+U5: keep the transport running when a check finds that another interface took over.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -328,7 +328,6 @@
+         // Another interface took over: the transport stops where it is, so that
+         // a late card result sends nothing to endpoints that are gone. The lend
+         // then switches back.
+-        if(event->usb == LendUsbOther) bot(reader, (BotEvent){.kind = BotEventBusReset}, event->now, out);
+         answer = (LendEvent){.type = LendEventUsbCheck, .usb = event->usb};
+         break;
+     }

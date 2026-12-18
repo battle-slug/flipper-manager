@@ -1,0 +1,12 @@
+D9, rule 3: the lend's own card call that found no card tells the lend, but the polls that find the card again tell it nothing, so a card that is in is never mounted.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -448,7 +448,7 @@
+             }
+         } else if(answered(reader, ReaderEventCard)) {
+             // A card that is gone makes the read stale: the lend hears that first.
+-            if(event->card == BotCardRemoved) presence(reader, false, event->now, &out);
++            if(event->card == BotCardRemoved) lend(reader, (LendEvent){.type = LendEventCard, .present = false}, event->now, &out);
+             lend(reader, (LendEvent){.type = LendEventBlocks, .ok = event->card == BotCardOk}, event->now, &out);
+         }
+         break;

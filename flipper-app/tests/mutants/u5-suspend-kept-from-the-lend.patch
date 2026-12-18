@@ -1,0 +1,11 @@
+U5: keep USB's suspend from the lend.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -368,7 +368,6 @@
+         if(reader->configured) bot(reader, (BotEvent){.kind = BotEventInternalError}, event->now, &out);
+         break;
+     case ReaderEventSuspend:
+-        lend(reader, (LendEvent){.type = LendEventSuspend}, event->now, &out);
+         break;
+     case ReaderEventResume:
+         lend(reader, (LendEvent){.type = LendEventResume}, event->now, &out);

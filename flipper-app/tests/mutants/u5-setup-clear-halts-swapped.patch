@@ -1,0 +1,14 @@
+U5: tell the reader of Bulk-Out's halt cleared for Bulk-In's, and the other way round.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -280,8 +280,8 @@
+     // 9.4.1 has it.
+     static const uint8_t clear_in[BOT_SETUP_SIZE] = {0x02, 0x01, 0, 0, DESCRIPTORS_ENDPOINT_IN, 0, 0, 0};
+     static const uint8_t clear_out[BOT_SETUP_SIZE] = {0x02, 0x01, 0, 0, DESCRIPTORS_ENDPOINT_OUT, 0, 0, 0};
+-    if(memcmp(setup, clear_in, BOT_SETUP_SIZE) == 0) return ReaderSetupClearHaltIn;
+-    if(memcmp(setup, clear_out, BOT_SETUP_SIZE) == 0) return ReaderSetupClearHaltOut;
++    if(memcmp(setup, clear_in, BOT_SETUP_SIZE) == 0) return ReaderSetupClearHaltOut;
++    if(memcmp(setup, clear_out, BOT_SETUP_SIZE) == 0) return ReaderSetupClearHaltIn;
+     return ReaderSetupOther;
+ }
+ 

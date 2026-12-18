@@ -1,0 +1,13 @@
+U5: take a screen whose error count changed for the screen drawn.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -239,8 +239,7 @@
+ }
+ 
+ static bool same(ReaderScreen a, ReaderScreen b) {
+-    return a.log == b.log && a.first == b.first && a.texts.text == b.texts.text && a.texts.note == b.texts.note &&
+-           a.texts.errors == b.texts.errors;
++    return a.log == b.log && a.first == b.first && a.texts.text == b.texts.text && a.texts.note == b.texts.note;
+ }
+ 
+ // draw asks the glue to draw a screen that changed, unless the last draw was

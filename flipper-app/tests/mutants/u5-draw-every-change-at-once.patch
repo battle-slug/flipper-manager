@@ -1,0 +1,11 @@
+U5: draw every change at once, more often than twice a second.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -248,7 +248,6 @@
+ static void draw(Reader* reader, uint32_t now, ReaderActions* out) {
+     ReaderScreen shown = screen(reader);
+     if(same(shown, reader->drawn)) return;
+-    if((uint32_t)(now - reader->drawn_at) < READER_DRAW_MS) return;
+     reader->drawn = shown;
+     reader->drawn_at = now;
+     act(out, ReaderActionDraw);

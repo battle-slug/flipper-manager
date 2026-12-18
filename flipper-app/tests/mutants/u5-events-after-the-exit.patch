@@ -1,0 +1,11 @@
+U5: take events after the exit.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -337,7 +337,6 @@
+ 
+ ReaderActions reader_event(Reader* reader, const ReaderEvent* event) {
+     ReaderActions out = {0};
+-    if(reader->exited) return out;
+     switch(event->kind) {
+     case ReaderEventConfigured:
+         usb(reader, (BotEvent){.kind = BotEventConfigured}, event->now, &out);

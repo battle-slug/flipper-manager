@@ -1,0 +1,11 @@
+D9, rules 3 and 5: step 2's unmount owes the card no mount.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -239,7 +239,6 @@
+     } else if(event->unmount == LendUnmountNotReady) {
+         stop(lend, TextNotReady);
+     } else {
+-        lend->owed = true;
+         lend->blocks = event->blocks;
+         if(lend->read_only) {
+             take_usb(lend, out);

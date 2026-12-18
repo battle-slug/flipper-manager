@@ -510,8 +510,9 @@ void scsi_log_line(const Scsi* scsi, uint32_t i, char* line) {
     // The oldest kept entry is log_count entries before the next.
     uint64_t at = (uint64_t)scsi->log_next + scsi->log_size - scsi->log_count + i;
     const ScsiLogEntry* entry = &scsi->log[at % scsi->log_size];
+    // The operation code and byte 1 make one group, so that the longest line
+    // fits a row of the screen (texts.h).
     char* text = put_hex(line, entry->op, 2);
-    *text++ = ' ';
     text = put_hex(text, entry->flags, 2);
     *text++ = ' ';
     text = put_hex(text, entry->lba, 8);

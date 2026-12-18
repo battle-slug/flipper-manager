@@ -12,3 +12,4 @@ void* memset(void* to, int value, size_t size);
 size_t strlen(const char* text);
 int memcmp(const void* left, const void* right, size_t size);
 void* memchr(const void* where, int value, size_t size);
+int strcmp(const char* left, const char* right);

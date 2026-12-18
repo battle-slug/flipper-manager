@@ -1,8 +1,8 @@
 U4: the bit gets a capacity too large.
 --- a/core/lend.c
 +++ b/core/lend.c
-@@ -139,7 +139,7 @@
-         stop(lend, TextDistrust);
+@@ -163,7 +163,7 @@
+         swap_end(lend, TextDistrust, out);
      } else {
          lend->state = LendStateBit;
 -        bit_io(lend, fat32_clean(&lend->fat, lend->blocks, lend->buffer), out);

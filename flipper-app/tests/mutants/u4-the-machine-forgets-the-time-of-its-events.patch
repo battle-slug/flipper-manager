@@ -1,11 +1,11 @@
 U4: the machine forgets the time of its events.
 --- a/core/lend.c
 +++ b/core/lend.c
-@@ -532,7 +532,6 @@
+@@ -641,7 +641,6 @@
  
  LendActions lend_step(Lend* lend, const LendEvent* event) {
      LendActions out = {0};
 -    lend->now = event->now;
-     if(event->type == LendEventCard && !event->present) lend->moved = true;
-     // Back's hold counts from its press, in every state (D4).
-     if(pressed(event, LendButtonBack)) {
+     // The card's presence changed: it left, or came back.
+     bool moved = event->type == LendEventCard && event->present == lend->card_out;
+     if(moved) lend->moved = true;

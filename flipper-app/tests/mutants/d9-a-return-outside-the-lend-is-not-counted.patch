@@ -1,0 +1,11 @@
+D9, rule 1: a card that comes back outside the lent state, as on the start screen, is not counted as returned.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -673,7 +673,6 @@
+     if(moved) {
+         lend->since = event->now;
+         lend->card_out = !event->present;
+-        lend->card_back = event->present;
+     }
+     return out;
+ }

@@ -98,6 +98,7 @@ static void offer(Lend* lend, LendActions* out) {
         return;
     }
     lend->offered = true;
+    lend->unoffered = false;
     act(out, LendActionOffer);
 }
 
@@ -127,16 +128,40 @@ static void bit_io(Lend* lend, Fat32Action action, LendActions* out) {
     mount(lend, out);
 }
 
+// settled says whether a card that came back has been back long enough for
+// its first storage call (D9, rule 1): the lend makes none before.
+static bool settled(const Lend* lend, uint32_t now) {
+    return (uint32_t)(now - lend->since) >= LEND_SETTLE_MS;
+}
+
+// settle mounts a card that came back once it has settled, and waits until
+// then (D9, rule 3).
+static void settle(Lend* lend, LendActions* out) {
+    lend->state = LendStateSettle;
+    if(settled(lend, lend->now)) mount(lend, out);
+}
+
+// swap_end ends a lend whose card left: one that is still out isn't mounted,
+// and the screen shows text (D9, rule 5); one that is back is mounted without
+// its bit once it has settled (rule 3).
+static void swap_end(Lend* lend, TextId text, LendActions* out) {
+    if(lend->card_out) {
+        stop(lend, text);
+    } else {
+        lend->card_back = true;
+        settle(lend, out);
+    }
+}
+
 // give_back ends a lend (step 6): the medium goes, USB goes back, then the
-// clean-shutdown bit is read before the mount (D4).
-// A card that left while lent isn't the app's to mount: the Flipper mounts
-// it by itself when it comes back, unchecked.
+// clean-shutdown bit is read before the mount (D4). After a swap, or for a
+// returned card that the Mac never had, the bit isn't read (D9).
 static void give_back(Lend* lend, LendActions* out) {
     withdraw(lend, out);
     act(out, LendActionUsbUnlock);
     act(out, LendActionUsbRestore);
-    if(lend->card_out || lend->card_back) {
-        stop(lend, TextDistrust);
+    if(lend->card_out || lend->card_back || lend->unoffered) {
+        swap_end(lend, TextDistrust, out);
     } else {
         lend->state = LendStateBit;
         bit_io(lend, fat32_clean(&lend->fat, lend->blocks, lend->buffer), out);
@@ -162,30 +187,65 @@ static void asking(Lend* lend, const LendEvent* event, LendActions* out) {
     }
 }
 
-// The hand-over, steps 1 to 3. Back there gives the card back once the answer
-// that is outstanding is in (Back rule): `ending` is set, and each state then
-// gives back what was taken, without asking the card for more.
-static void checking(Lend* lend, const LendEvent* event, LendActions* out) {
-    if(event->type != LendEventChecked) return;
-    if(!event->present || lend->moved) {
-        stop(lend, TextNoCard);
-    } else if(lend->ending) {
-        stop_app(lend, out); // nothing was taken yet
-    } else if(lend->read_only) {
-        unmount_first(lend, event->now, out);
+// begin asks for step 2's first storage call: in a read-write lend the files
+// go first, while the Flipper has the card; otherwise the unmount. A card that
+// came back has settled by then (D9, rule 1).
+static void begin(Lend* lend, LendActions* out) {
+    lend->card_back = false;
+    if(lend->read_only) {
+        unmount_first(lend, lend->now, out);
     } else {
-        // Step 2: the files go first, while the Flipper has the card.
         lend->state = LendStateFiles;
         ask_card(lend, out, LendActionMakeFiles);
     }
 }
 
+// get_ready begins step 2 once a card that came back has settled, and waits
+// until then (D9, rule 1). The card check that came first is no storage call:
+// it asks the card-detect pin.
+static void get_ready(Lend* lend, LendActions* out) {
+    lend->state = LendStateReady;
+    if(!lend->card_back || settled(lend, lend->now)) begin(lend, out);
+}
+
+// The hand-over, steps 1 to 3. Back there gives the card back once the answer
+// that is outstanding is in (Back rule): `ending` is set, and each state then
+// gives back what was taken, without asking the card for more. An answer from
+// before the card left or came back is stale: the card is then as the last
+// card event says.
+static void checking(Lend* lend, const LendEvent* event, LendActions* out) {
+    if(event->type != LendEventChecked) return;
+    if(lend->card_out || (!lend->moved && !event->present)) {
+        stop(lend, TextNoCard);
+    } else if(lend->ending) {
+        stop_app(lend, out); // nothing was taken yet
+    } else {
+        get_ready(lend, out);
+    }
+}
+
+// getting_ready waits until a card that came back has settled, then begins
+// step 2. The card is in while it settles, so a card event says that it left:
+// then there is no card to lend. Back exits, as nothing was taken yet.
+static void getting_ready(Lend* lend, const LendEvent* event, LendActions* out) {
+    if(lend->ending) {
+        stop_app(lend, out);
+    } else if(event->type == LendEventCard) {
+        stop(lend, TextNoCard);
+    } else if(event->type == LendEventTick && settled(lend, event->now)) {
+        begin(lend, out);
+    }
+}
+
 static void making_files(Lend* lend, const LendEvent* event, LendActions* out) {
     if(event->type != LendEventFilesMade) return;
-    if(lend->moved) {
+    if(lend->card_out) {
         stop(lend, TextNoCard);
     } else if(lend->ending) {
         stop_app(lend, out);
+    } else if(lend->moved) {
+        // The card came back: once it has settled, it gets its files.
+        get_ready(lend, out);
     } else {
         unmount_first(lend, event->now, out);
     }
@@ -194,7 +254,10 @@ static void making_files(Lend* lend, const LendEvent* event, LendActions* out) {
 static void unmounting(Lend* lend, const LendEvent* event, LendActions* out) {
     if(event->type != LendEventUnmount) return;
     if(lend->moved) {
-        stop(lend, TextNoCard);
+        // The answer is stale: the unmount may have been made before the
+        // card left.
+        lend->owed = true;
+        swap_end(lend, TextNoCard, out);
     } else if(lend->ending) {
         // A card that the Flipper let go is mounted again.
         if(event->unmount == LendUnmountDone) {
@@ -212,6 +275,7 @@ static void unmounting(Lend* lend, const LendEvent* event, LendActions* out) {
     } else if(event->unmount == LendUnmountNotReady) {
         stop(lend, TextNotReady);
     } else {
+        lend->owed = true;
         lend->blocks = event->blocks;
         if(lend->read_only) {
             take_usb(lend, out);
@@ -237,7 +301,7 @@ static void retrying(Lend* lend, const LendEvent* event, LendActions* out) {
 static void naming(Lend* lend, const LendEvent* event, LendActions* out) {
     if(event->type != LendEventBlocks) return;
     if(lend->moved) {
-        stop(lend, TextNoCard);
+        swap_end(lend, TextNoCard, out);
     } else if(lend->ending) {
         mount(lend, out); // the module's next read or write is never asked
     } else {
@@ -248,10 +312,10 @@ static void naming(Lend* lend, const LendEvent* event, LendActions* out) {
 static void switching(Lend* lend, const LendEvent* event, LendActions* out) {
     if(event->type != LendEventSwitch) return;
     if(lend->moved) {
-        // The card left before the Mac had it: USB goes back, nothing more.
+        // The card left before the Mac had it: USB goes back.
         act(out, LendActionUsbUnlock);
         act(out, LendActionUsbRestore);
-        stop(lend, TextNoCard);
+        swap_end(lend, TextNoCard, out);
     } else if(event->ok && !lend->ending) {
         // Step 4.
         lend->state = LendStateLent;
@@ -278,7 +342,7 @@ static void mac_lost(Lend* lend, LendActions* out) {
 
 // lent_next asks for the next answer while lent, once none is outstanding:
 // the end of the lend first, then the switch back to our device, then USB's
-// check every second, then the unmount of a returned card.
+// check every second, then the unmount of a returned card once it settled.
 static void lent_next(Lend* lend, uint32_t now, LendActions* out) {
     if(lend->wait != LendWaitNone) return;
     if(lend->ending) {
@@ -293,7 +357,7 @@ static void lent_next(Lend* lend, uint32_t now, LendActions* out) {
     } else if((uint32_t)(now - lend->checked) >= LEND_CHECK_MS) {
         lend->wait = LendWaitCheck;
         act(out, LendActionUsbCheck);
-    } else if(lend->card_back) {
+    } else if(lend->card_back && settled(lend, now)) {
         lend->wait = LendWaitUnmount;
         ask_card(lend, out, LendActionUnmount);
     }
@@ -328,7 +392,8 @@ static void lent(Lend* lend, const LendEvent* event, LendActions* out) {
             lend->card_out = false;
             lend->card_back = true;
             lend->since = event->now;
-            // With the cable out, the Flipper keeps the card (events table).
+            // With the cable out, the Flipper keeps the card (events table):
+            // the lend ends, and the card is mounted once it has settled (D9).
             if(lend->unplugged) lend->ending = true;
         }
         break;
@@ -337,15 +402,20 @@ static void lent(Lend* lend, const LendEvent* event, LendActions* out) {
         lend->wait = LendWaitNone;
         // A card that left again since makes the answer stale.
         if(lend->moved) break;
-        // "Not ready": the Flipper hasn't mounted the card yet (fact 5). The
-        // 2 s of step 2 start once it has, after the last of these.
-        if(event->unmount == LendUnmountNotReady) lend->since = event->now;
         if(event->unmount == LendUnmountDone) {
-            // It may be another card.
+            // It may be another card. Until the Mac has it, the lend ends as
+            // after a swap.
             lend->blocks = event->blocks;
             lend->card_back = false;
+            lend->unoffered = true;
             offer(lend, out);
-        } else if((uint32_t)(event->now - lend->since) < LEND_UNMOUNT_MS) {
+        } else if(event->unmount == LendUnmountNotReady) {
+            // The storage service won't mount it: a swap that it didn't see,
+            // or a mount of its own that failed. The lend ends, as with a
+            // held Back (D9, rule 2).
+            lend->ending = true;
+        } else if((uint32_t)(event->now - lend->since) < LEND_SETTLE_MS + LEND_UNMOUNT_MS) {
+            // Refused: D4's 2 s of retries, from the first try once settled.
             lend->wait = LendWaitTick;
         } else {
             lend->ending = true;
@@ -445,20 +515,37 @@ static void lent(Lend* lend, const LendEvent* event, LendActions* out) {
 static void reading_bit(Lend* lend, const LendEvent* event, LendActions* out) {
     if(event->type != LendEventBlocks) return;
     if(lend->moved) {
-        stop(lend, TextDistrust);
+        swap_end(lend, TextDistrust, out);
     } else {
         bit_io(lend, fat32_step(&lend->fat, event->ok), out);
     }
 }
 
+// settling waits until a card that came back has settled, then mounts it
+// (D9, rule 3). The card is in while it settles, so a card event says that it
+// left: then it isn't mounted (rule 5).
+static void settling(Lend* lend, const LendEvent* event, LendActions* out) {
+    if(event->type == LendEventTick && settled(lend, event->now)) {
+        mount(lend, out);
+    } else if(event->type == LendEventCard) {
+        stop(lend, TextDistrust);
+    }
+}
+
 // mounting is step 7: the mount's result, then the clean-shutdown bit says
-// whether the Mac must check the card (Unchecked card).
+// whether the Mac must check the card (Unchecked card). After a swap, nothing
+// checked the card (D9, rule 3).
 static void mounting(Lend* lend, const LendEvent* event, LendActions* out) {
     if(event->type != LendEventMount) return;
     if(lend->moved) {
-        stop(lend, TextDistrust);
-    } else if(!event->ok) {
+        swap_end(lend, TextDistrust, out);
+        return;
+    }
+    lend->owed = false;
+    if(!event->ok) {
         stop(lend, TextMountFailed);
+    } else if(lend->card_back) {
+        stop(lend, TextDistrust);
     } else if(lend->switch_failed) {
         stop(lend, TextSwitchFailed);
     } else if(lend->fat.shutdown == Fat32Clear || (lend->fat.shutdown == Fat32NoVolume && lend->held_end)) {
@@ -468,12 +555,30 @@ static void mounting(Lend* lend, const LendEvent* event, LendActions* out) {
     }
 }
 
+// stopped shows the text the lend ended with, until Back. A card that comes
+// back while the app's unmount may be in force is mounted once it has settled
+// (D9, rule 3); that card is out meanwhile, so Back exits only once it has
+// been out long enough for the storage service's check to have seen it gone,
+// and the service then mounts it when it comes back (rule 5).
 static void stopped(Lend* lend, const LendEvent* event, LendActions* out) {
-    if(pressed(event, LendButtonBack)) {
-        stop_app(lend, out);
+    if(event->type == LendEventCard && event->present && lend->card_out && lend->owed) {
+        lend->card_back = true;
+        lend->since = event->now;
+        lend->leaving = false; // its text shows again, until Back
+        settle(lend, out);
+    } else if(pressed(event, LendButtonBack) || lend->leaving) {
+        lend->leaving = true;
+        if(!lend->owed || settled(lend, event->now)) stop_app(lend, out);
     } else if(pressed(event, LendButtonOk) && lend->stopped == TextMountFailed) {
-        // Lend again, as before, so the Mac can check the card.
-        *lend = (Lend){.read_only = lend->read_only, .unplugged = lend->unplugged, .buffer = lend->buffer};
+        // Lend again, as before, so the Mac can check the card. A card that
+        // came back still settles first (D9, rule 1).
+        *lend = (Lend){
+            .read_only = lend->read_only,
+            .unplugged = lend->unplugged,
+            .card_out = lend->card_out,
+            .card_back = lend->card_back,
+            .since = lend->since,
+            .buffer = lend->buffer};
         check(lend, out);
     }
 }
@@ -489,6 +594,7 @@ typedef void Step(Lend* lend, const LendEvent* event, LendActions* out);
 static Step* const steps[] = {
     [LendStateAsk] = asking,
     [LendStateCheck] = checking,
+    [LendStateReady] = getting_ready,
     [LendStateFiles] = making_files,
     [LendStateUnmount] = unmounting,
     [LendStateRetry] = retrying,
@@ -496,6 +602,7 @@ static Step* const steps[] = {
     [LendStateSwitch] = switching,
     [LendStateLent] = lent,
     [LendStateBit] = reading_bit,
+    [LendStateSettle] = settling,
     [LendStateMount] = mounting,
     [LendStateStopped] = stopped,
     [LendStateExit] = exited,
@@ -504,12 +611,14 @@ static Step* const steps[] = {
 // The screen of each state that shows one text and nothing more.
 static const TextId state_texts[] = {
     [LendStateCheck] = TextHanding,
+    [LendStateReady] = TextHanding,
     [LendStateFiles] = TextHanding,
     [LendStateUnmount] = TextHanding,
     [LendStateRetry] = TextHanding,
     [LendStateName] = TextHanding,
     [LendStateSwitch] = TextHanding,
     [LendStateBit] = TextGivingBack,
+    [LendStateSettle] = TextGivingBack,
     [LendStateMount] = TextGivingBack,
     [LendStateExit] = TextNone,
 };
@@ -533,7 +642,15 @@ LendActions lend_start(Lend* lend, LendHow how, uint8_t buffer[FAT32_BUFFER_SIZE
 LendActions lend_step(Lend* lend, const LendEvent* event) {
     LendActions out = {0};
     lend->now = event->now;
-    if(event->type == LendEventCard && !event->present) lend->moved = true;
+    // The card's presence changed: it left, or came back.
+    bool moved = event->type == LendEventCard && event->present == lend->card_out;
+    if(moved) lend->moved = true;
+    // A storage call's answer that the card's coming or going made stale: the
+    // storage service was busy with that call until now, so its check comes a
+    // quiet second from now at the earliest (D9, rule 1).
+    bool storage = event->type == LendEventFilesMade || event->type == LendEventUnmount ||
+                   event->type == LendEventMount;
+    if(storage && lend->moved) lend->since = event->now;
     // Back's hold counts from its press, in every state (D4).
     if(pressed(event, LendButtonBack)) {
         lend->back_down = true;
@@ -549,6 +666,15 @@ LendActions lend_step(Lend* lend, const LendEvent* event) {
         lend->asleep = false;
     }
     steps[lend->state](lend, event, &out);
+    // Known in every state, after the state's step, which sees what was known
+    // before (the lent state keeps its own, as lent_next needs them at once):
+    // the card's presence settles from now, whether it came back or left (D9,
+    // rules 1 and 5).
+    if(moved) {
+        lend->since = event->now;
+        lend->card_out = !event->present;
+        lend->card_back = event->present;
+    }
     return out;
 }
 

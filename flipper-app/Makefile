@@ -64,7 +64,7 @@ UFBT = ufbt
 API = 88.2
 SDK = https://update.flipperzero.one/builds/firmware/1.5.1/flipper-z-f7-sdk-1.5.1.zip
 
-.PHONY: check test sanitizers coverage arm mutants fap clean
+.PHONY: check test sanitizers coverage arm mutants property fap clean
 
 check: test coverage arm mutants
 
@@ -78,6 +78,17 @@ test: sanitizers
 	@out=$$($(LIMIT) build/test/empty); [ $$? = 1 ] && [ "$$out" = "no tests ran" ] || { echo "test: a run without tests didn't fail"; exit 1; }
 	@$(TEST_CC) $(CFLAGS) $(SANITIZE) -o build/test/tests $(CORE) $(TESTS)
 	@$(call run,build/test/tests,test)
+
+# The property test of tests/reader_test.c runs 200 random lends in make check
+# (PROPERTY_SEEDS). make property runs SEEDS of them, with both sanitizers and
+# no time limit, and prints how often each rule broke: make property SEEDS=500.
+SEEDS = 20000
+property: sanitizers
+	@mkdir -p build/property
+	@$(TEST_CC) $(CFLAGS) $(SANITIZE) -DPROPERTY_SEEDS=$(SEEDS) -DPROPERTY_REPORT -o build/property/tests $(CORE) $(TESTS)
+	@build/property/tests > build/property/tests.txt; status=$$?; \
+	grep -E 'times broken|^[0-9]+ tests, ' build/property/tests.txt; \
+	[ $$status = 0 ] || { echo "property: build/property/tests failed; build/property/tests.txt has its output"; exit 1; }
 
 # Writes to build/test/compiler the first compiler whose sanitizers report
 # both probes: AddressSanitizer a read past an array, UndefinedBehaviorSanitizer

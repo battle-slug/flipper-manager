@@ -1,8 +1,8 @@
 U4: no unchecked-card text for a card without FAT32 after a held button.
 --- a/core/lend.c
 +++ b/core/lend.c
-@@ -461,7 +461,7 @@
-         stop(lend, TextMountFailed);
+@@ -509,7 +509,7 @@
+         stop(lend, TextDistrust);
      } else if(lend->switch_failed) {
          stop(lend, TextSwitchFailed);
 -    } else if(lend->fat.shutdown == Fat32Clear || (lend->fat.shutdown == Fat32NoVolume && lend->held_end)) {

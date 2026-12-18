@@ -1,0 +1,11 @@
+U5: drop the lend's card action that waited for the transport's call.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -417,7 +417,6 @@
+             // The lend's card action that waited for it.
+             if(reader->waiting) {
+                 reader->waiting = false;
+-                lend_action(reader, reader->wait, reader->wait_io, &out);
+             }
+             // The transport's call that waited for it.
+             if(reader->bot_waiting) {

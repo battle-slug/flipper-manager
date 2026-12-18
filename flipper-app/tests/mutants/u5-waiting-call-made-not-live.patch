@@ -1,0 +1,12 @@
+U5: make the transport's waiting card call without counting it as live.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -422,7 +422,7 @@
+             // The transport's call that waited for it.
+             if(reader->bot_waiting) {
+                 reader->bot_waiting = false;
+-                reader->bot_card = reader->bot_live = true;
++                reader->bot_card = true;
+                 reader->bot_id = reader->bot_wait_id;
+                 out.action[out.count++] = reader->bot_wait;
+             }

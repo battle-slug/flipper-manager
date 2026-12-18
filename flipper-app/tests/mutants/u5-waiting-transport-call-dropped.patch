@@ -1,0 +1,11 @@
+U5: drop the transport's card call that waited for the one a reset cut.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -424,7 +424,6 @@
+                 reader->bot_waiting = false;
+                 reader->bot_card = reader->bot_live = true;
+                 reader->bot_id = reader->bot_wait_id;
+-                out.action[out.count++] = reader->bot_wait;
+             }
+         } else if(answered(reader, ReaderEventCard)) {
+             // A card that is gone makes the read stale: the lend hears that first.

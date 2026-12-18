@@ -1,0 +1,12 @@
+D9, rule 1: a returned card's unmount is asked before the card settles.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -321,7 +321,7 @@
+     } else if((uint32_t)(now - lend->checked) >= LEND_CHECK_MS) {
+         lend->wait = LendWaitCheck;
+         act(out, LendActionUsbCheck);
+-    } else if(lend->card_back && settled(lend, now)) {
++    } else if(lend->card_back) {
+         lend->wait = LendWaitUnmount;
+         ask_card(lend, out, LendActionUnmount);
+     }

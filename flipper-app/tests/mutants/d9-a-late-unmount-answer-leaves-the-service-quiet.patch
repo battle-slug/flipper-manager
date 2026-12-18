@@ -1,0 +1,13 @@
+D9, rule 5: a late answer to the unmount, from before the card left, does not restart the quiet second that the exit counts.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -648,8 +648,7 @@
+     // A storage call's answer that the card's coming or going made stale: the
+     // storage service was busy with that call until now, so its check comes a
+     // quiet second from now at the earliest (D9, rule 1).
+-    bool storage = event->type == LendEventFilesMade || event->type == LendEventUnmount ||
+-                   event->type == LendEventMount;
++    bool storage = event->type == LendEventFilesMade || event->type == LendEventMount;
+     if(storage && lend->moved) lend->since = event->now;
+     // Back's hold counts from its press, in every state (D4).
+     if(pressed(event, LendButtonBack)) {

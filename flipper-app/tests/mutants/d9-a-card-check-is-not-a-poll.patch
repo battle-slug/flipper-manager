@@ -1,0 +1,11 @@
+D9, rule 1: a card check that finds the card back before the next poll is not taken as its return.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -342,7 +342,6 @@
+     case ReaderEventChecked:
+         // The check asks the card-detect pin, as a poll does: a change that it
+         // finds reaches the lend first, as from a poll (D9, rule 1).
+-        presence(reader, event->present, event->now, out);
+         answer = (LendEvent){.type = LendEventChecked, .present = event->present};
+         break;
+     case ReaderEventFilesMade:

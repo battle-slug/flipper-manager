@@ -1,0 +1,11 @@
+U5: keep the Bulk-Only Mass Storage Reset from the transport.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -346,7 +346,6 @@
+         usb(reader, (BotEvent){.kind = BotEventBusReset}, event->now, &out);
+         break;
+     case ReaderEventReset:
+-        usb(reader, (BotEvent){.kind = BotEventReset}, event->now, &out);
+         break;
+     case ReaderEventClearHaltIn:
+         usb(reader, (BotEvent){.kind = BotEventClearHaltIn}, event->now, &out);

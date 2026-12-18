@@ -1,12 +1,12 @@
 U4: a stale mount answer is taken after the card left.
 --- a/core/lend.c
 +++ b/core/lend.c
-@@ -455,7 +455,7 @@
- // whether the Mac must check the card (Unchecked card).
- static void mounting(Lend* lend, const LendEvent* event, LendActions* out) {
-     if(event->type != LendEventMount) return;
+@@ -476,7 +476,7 @@
+ 
+ static void reading_bit(Lend* lend, const LendEvent* event, LendActions* out) {
+     if(event->type != LendEventBlocks) return;
 -    if(lend->moved) {
 +    if(false) {
-         stop(lend, TextDistrust);
-     } else if(!event->ok) {
-         stop(lend, TextMountFailed);
+         swap_end(lend, TextDistrust, out);
+     } else {
+         bit_io(lend, fat32_step(&lend->fat, event->ok), out);

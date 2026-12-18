@@ -1,0 +1,11 @@
+U5: leave the transport as it is when USB goes back, so that a late card result sends packets.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -97,7 +97,6 @@
+         // USB no longer runs our device: the transport stops where it is, and a
+         // late card result goes nowhere.
+         reader->usb = false;
+-        bot(reader, (BotEvent){.kind = BotEventBusReset}, reader->lend.now, out);
+         break;
+     default:
+         break;

@@ -1,0 +1,12 @@
+U5: make the next command's card call while the one of a command that a reset cut is still under way.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -198,7 +198,7 @@
+             .block = action->lba,
+             .count = action->count};
+         if(action->kind == BotActionRead || action->kind == BotActionWrite) {
+-            if(reader->bot_card) {
++            if(reader->bot_card && false) {
+                 // A reset cut the command whose card call is still under way.
+                 reader->bot_waiting = true;
+                 reader->bot_wait = glue;

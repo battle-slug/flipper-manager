@@ -1,0 +1,12 @@
+U5: end the lend at the next CSW after an eject, even one of another command.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -156,7 +156,7 @@
+             scsi_offer(&reader->scsi, reader->lend.blocks, reader->lend.read_only);
+         }
+     }
+-    if(finished && reader->eject && reader->bot.id == reader->eject_id) {
++    if(finished && reader->eject) {
+         reader->eject = false;
+         lend(reader, (LendEvent){.type = LendEventEjectSent}, now, out);
+     }

@@ -1082,11 +1082,13 @@ TEST(scsi_an_internal_error_reports_the_medium_gone) {
 
 // The plan's SCSI log (U3): the last N commands, for any N the glue chooses,
 // 0 included, each 12 bytes, and each as one line of screen text: operation
-// code, byte 1, the LBA and the length as the CDB's usual layout places them
-// (SPC-4 4.3: bytes 2-3 and 4 of a 6-byte block, 2-5 and 7-8 of a 10-byte
-// one, the low bytes 6-9 and 12-13 of a 16-byte one), then "ok", the sense
-// key, ASC and ASCQ, "phase" for a command refused for a phase error, which
-// never ran, or "cut" for one that a reset or an internal error cut off.
+// code and byte 1 as one group of four digits, so that a line fits a row of
+// the screen (texts.h), the LBA and the length as the CDB's usual layout
+// places them (SPC-4 4.3: bytes 2-3 and 4 of a 6-byte block, 2-5 and 7-8 of
+// a 10-byte one, the low bytes 6-9 and 12-13 of a 16-byte one), then "ok",
+// the sense key, ASC and ASCQ, "phase" for a command refused for a phase
+// error, which never ran, or "cut" for one that a reset or an internal error
+// cut off.
 static ScsiLogEntry log_entries[4];
 
 static void check_line(uint32_t i, const char* want) {
@@ -1105,18 +1107,18 @@ TEST(scsi_the_log_keeps_the_last_commands) {
     check_line(0, "");
     run(CDB(0x00, 0, 0, 0, 0, 0), 0x00, 0, NULL);
     CHECK_EQ(scsi_log_count(&scsi), 1);
-    check_line(0, "00 00 00000000 0000 ok");
+    check_line(0, "0000 00000000 0000 ok");
     run(CDB(0x12, 0, 0, 0, 36, 0), IN, 36, NULL);
-    check_line(0, "00 00 00000000 0000 ok"); // before the ring is full, the first is the oldest
-    check_line(1, "12 00 00000000 0024 ok");
+    check_line(0, "0000 00000000 0000 ok"); // before the ring is full, the first is the oldest
+    check_line(1, "1200 00000000 0024 ok");
     check_line(2, "");
     read10(0x3e7, 1, 512);
     read10(0x3e8, 1, 512);
     run(CDB(0x23, 0, 0, 0, 0, 0, 0, 0, 0xfc, 0), IN, 252, NULL);
     CHECK_EQ(scsi_log_count(&scsi), 3);
-    check_line(0, "28 00 000003E7 0001 ok");
-    check_line(1, "28 00 000003E8 0001 5/21/00");
-    check_line(2, "23 00 00000000 00FC 5/20/00");
+    check_line(0, "2800 000003E7 0001 ok");
+    check_line(1, "2800 000003E8 0001 5/21/00");
+    check_line(2, "2300 00000000 00FC 5/20/00");
     check_line(3, "");
 }
 
@@ -1129,12 +1131,12 @@ TEST(scsi_the_log_reads_each_layout_and_card_failures) {
     read10(300, 20, 10240);
     run(CDB(0x1e, 0, 0, 0, 0x01, 0), 0x00, 0, NULL);
     CHECK_EQ(scsi_log_count(&scsi), 4);
-    check_line(0, "1A 08 00003F00 00C0 ok");
-    check_line(1, "9E 10 00000000 0020 ok");
-    check_line(2, "28 00 0000012C 0014 3/11/00");
-    check_line(3, "1E 00 00000000 0001 ok");
+    check_line(0, "1A08 00003F00 00C0 ok");
+    check_line(1, "9E10 00000000 0020 ok");
+    check_line(2, "2800 0000012C 0014 3/11/00");
+    check_line(3, "1E00 00000000 0001 ok");
     run(CDB(0x1b, 0, 0, 0, 0x02, 0), 0x00, 0, NULL);
-    check_line(3, "1B 00 00000000 0002 5/53/02");
+    check_line(3, "1B00 00000000 0002 5/53/02");
 }
 
 TEST(scsi_a_log_of_no_entries_keeps_none) {
@@ -1173,9 +1175,9 @@ TEST(scsi_the_log_shows_a_command_that_was_cut_off) {
         rec.hold_card = false;
         recorder_release_card(&rec); // dropped: the command is over
         CHECK_EQ(scsi_log_count(&scsi), 1);
-        check_line(0, "28 00 0000000A 0004 cut");
+        check_line(0, "2800 0000000A 0004 cut");
         run(CDB(0x12, 0, 0, 0, 36, 0), IN, 36, NULL);
-        check_line(1, "12 00 00000000 0024 ok");
+        check_line(1, "1200 00000000 0024 ok");
     }
 }
 
@@ -1189,8 +1191,8 @@ TEST(scsi_the_log_shows_a_phase_error) {
     CHECK_EQ(reply.status, BotStatusPhaseError);
     run(CDB(0x12, 0, 0, 0, 36, 0), 0x00, 0, NULL); // case 2, Hn < Di
     CHECK_EQ(scsi_log_count(&scsi), 2);
-    check_line(0, "28 00 0000000A 0008 phase");
-    check_line(1, "12 00 00000000 0024 phase");
+    check_line(0, "2800 0000000A 0008 phase");
+    check_line(1, "1200 00000000 0024 phase");
     CHECK_EQ(card.reads, 0);
 }
 

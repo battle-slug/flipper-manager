@@ -1,11 +1,11 @@
 U4: a returned card's stale unmount answer taken.
 --- a/core/lend.c
 +++ b/core/lend.c
-@@ -336,7 +336,6 @@
+@@ -401,7 +401,6 @@
          if(lend->wait != LendWaitUnmount) break; // not asked for
          lend->wait = LendWaitNone;
          // A card that left again since makes the answer stale.
 -        if(lend->moved) break;
-         // "Not ready": the Flipper hasn't mounted the card yet (fact 5). The
-         // 2 s of step 2 start once it has, after the last of these.
-         if(event->unmount == LendUnmountNotReady) lend->since = event->now;
+         if(event->unmount == LendUnmountDone) {
+             // It may be another card. Until the Mac has it, the lend ends as
+             // after a swap.

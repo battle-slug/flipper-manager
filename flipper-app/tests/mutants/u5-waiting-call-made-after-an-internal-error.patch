@@ -1,0 +1,12 @@
+U5: make the waiting card call of a command that an internal error cut.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -168,7 +168,7 @@
+     [BotEventConfigured] = true,
+     [BotEventBusReset] = true,
+     [BotEventReset] = true,
+-    [BotEventInternalError] = true,
++    [BotEventInternalError] = false,
+ };
+ 
+ // bot gives the transport an event, and the glue its actions. The lend hears

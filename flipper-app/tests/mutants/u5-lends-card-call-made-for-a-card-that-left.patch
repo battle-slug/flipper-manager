@@ -1,0 +1,12 @@
+U5: make the lend's waiting card call after the card left, perhaps on the card that came back: a change of presence answers only the files, which never wait.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -155,7 +155,7 @@
+     if(present == reader->present) return;
+     reader->present = present;
+     lend(reader, (LendEvent){.type = LendEventCard, .present = present}, now, out);
+-    if(reader->waiting && reader->wait != LendActionExit) {
++    if(reader->waiting && reader->wait == LendActionMakeFiles) {
+         reader->waiting = false;
+         lend(reader, not_made[reader->wait], now, out);
+     }

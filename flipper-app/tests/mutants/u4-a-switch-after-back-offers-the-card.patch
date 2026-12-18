@@ -1,10 +1,10 @@
 U4: a switch after Back offers the card.
 --- a/core/lend.c
 +++ b/core/lend.c
-@@ -252,7 +252,7 @@
+@@ -280,7 +280,7 @@
          act(out, LendActionUsbUnlock);
          act(out, LendActionUsbRestore);
-         stop(lend, TextNoCard);
+         swap_end(lend, TextNoCard, out);
 -    } else if(event->ok && !lend->ending) {
 +    } else if(event->ok) {
          // Step 4.

@@ -17,6 +17,7 @@
 #define RECORDER_BYTES   32768 // Bulk-In and Bulk-Out bytes kept, and card writes
 #define RECORDER_PACKETS 1024
 #define RECORDER_CALLS   64
+#define RECORDER_QUEUE   16 // events that wait for the transport
 
 typedef struct {
     BotActionKind kind; // BotActionRead or BotActionWrite
@@ -76,6 +77,15 @@ typedef struct {
     // fit in their logs above. A test that overflows them tests nothing.
     unsigned overflows;
     uint32_t tag; // the tag of the last recorder_command
+    // The events that wait for the transport, first in first out.
+    BotEvent queue[RECORDER_QUEUE];
+    size_t queue_head, queue_count;
+    // The transport that takes the events: the recorder's own Bot, unless a
+    // test hands in another, such as the reader (reader_test.c). It returns
+    // the actions for the recorder to carry out, at most BOT_ACTIONS; it may
+    // also carry actions out itself with recorder_act.
+    size_t (*transport)(void* context, BotEvent event, BotAction actions[BOT_ACTIONS]);
+    void* transport_context;
 } Recorder;
 
 // What the host got for a command of recorder_command: its Data-In, then a
@@ -118,5 +128,12 @@ RecorderReply recorder_command(
 // recorder_reply is what the host got since the last recorder_command, also
 // after a held packet or card call was released.
 RecorderReply recorder_reply(const Recorder* rec);
+// recorder_act carries out one action as the glue would. The events that
+// follow, a packet sent or a card call's end, wait in the queue for
+// recorder_run, or for the run that is under way.
+void recorder_act(Recorder* rec, const BotAction* action);
+// recorder_run gives the transport the events that wait, and a packet of the
+// host's that a read asked for, until nothing more follows.
+void recorder_run(Recorder* rec);
 // recorder_block_byte is byte at of block lba, as a card read gives it.
 uint8_t recorder_block_byte(uint32_t lba, uint32_t at);

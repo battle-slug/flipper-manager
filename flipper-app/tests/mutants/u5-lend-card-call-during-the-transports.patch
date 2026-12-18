@@ -1,0 +1,12 @@
+U5: let the lend's card calls go out while the transport's is under way.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -74,7 +74,7 @@
+     case LendActionExit:
+         // The card and the block buffer are the transport's until its call
+         // ends, and the app exits only after it.
+-        if(reader->bot_card) {
++        if(reader->bot_card && action == LendActionExit) {
+             reader->waiting = true;
+             reader->wait = action;
+             reader->wait_io = io;

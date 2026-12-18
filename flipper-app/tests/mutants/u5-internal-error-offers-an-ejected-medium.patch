@@ -1,0 +1,12 @@
+U5: offer the medium again after an internal error, even after the Mac's eject.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -179,7 +179,7 @@
+     if(notices & ScsiNoticeGone) {
+         if(removed) {
+             presence(reader, false, now, out);
+-        } else if(!reader->lend.ejected) {
++        } else {
+             // An internal error of the transport (BOT 6.6.2): the card never
+             // left, so it is offered again at once, as a new medium. Not
+             // after the Mac's eject, which took the medium away for good.

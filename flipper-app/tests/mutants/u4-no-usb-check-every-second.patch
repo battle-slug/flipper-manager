@@ -1,7 +1,7 @@
 U4: no USB check every second.
 --- a/core/lend.c
 +++ b/core/lend.c
-@@ -290,7 +290,7 @@
+@@ -318,7 +318,7 @@
          lend->wait = LendWaitSwitch;
          act(out, LendActionUsbUnlock);
          act(out, LendActionUsbSwitch);
@@ -9,4 +9,4 @@ U4: no USB check every second.
 +    } else if(false && (uint32_t)(now - lend->checked) >= LEND_CHECK_MS) {
          lend->wait = LendWaitCheck;
          act(out, LendActionUsbCheck);
-     } else if(lend->card_back) {
+     } else if(lend->card_back && settled(lend, now)) {

@@ -1,0 +1,11 @@
+D9, rule 3: a returned card whose unmount works, but which is never offered again, ends as if the Mac had checked it: its bit is read.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -372,7 +372,6 @@
+             // after a swap.
+             lend->blocks = event->blocks;
+             lend->card_back = false;
+-            lend->unoffered = true;
+             offer(lend, out);
+         } else if(event->unmount == LendUnmountNotReady) {
+             // The storage service won't mount it: a swap that it didn't see,

@@ -1,0 +1,12 @@
+U5: hand the glue the lend's card calls with one block, whatever their count.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -110,7 +110,7 @@
+     if(action == LendActionRead || action == LendActionWrite) {
+         glue.data = io.data;
+         glue.block = io.block;
+-        glue.count = io.count;
++        glue.count = 1;
+     }
+     out->action[out->count++] = glue;
+ }

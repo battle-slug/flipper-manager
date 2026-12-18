@@ -1,0 +1,12 @@
+D9, rule 1: the settle ends before the storage service's check is sure to have run.
+--- a/core/lend.h
++++ b/core/lend.h
+@@ -30,7 +30,7 @@
+ // no storage call of the lend's: the storage service checks the card once a
+ // second passes with no storage call, so by then it has mounted the card if it
+ // saw it gone, and it won't later while the card stays in (D9, rule 1).
+-#define LEND_SETTLE_MS 1500
++#define LEND_SETTLE_MS 900
+ 
+ // A button held this long, from its press, gives the card back unchecked while
+ // lent: Back (D4, "Holding Back stops anyway"), except while the unplugged text

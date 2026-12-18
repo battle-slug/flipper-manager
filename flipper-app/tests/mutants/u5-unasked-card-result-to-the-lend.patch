@@ -1,0 +1,12 @@
+U5: give the lend a card result that it didn't ask for.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -446,7 +446,7 @@
+                 reader->bot_id = reader->bot_wait_id;
+                 out.action[out.count++] = reader->bot_wait;
+             }
+-        } else if(answered(reader, ReaderEventCard)) {
++        } else {
+             // A card that is gone makes the read stale: the lend hears that first.
+             if(event->card == BotCardRemoved) presence(reader, false, event->now, &out);
+             lend(reader, (LendEvent){.type = LendEventBlocks, .ok = event->card == BotCardOk}, event->now, &out);

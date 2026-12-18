@@ -1,0 +1,11 @@
+D9, rule 1: the hand-over goes on with the card still counted as returned, so it is never offered.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -191,7 +191,6 @@
+ // go first, while the Flipper has the card; otherwise the unmount. A card that
+ // came back has settled by then (D9, rule 1).
+ static void begin(Lend* lend, LendActions* out) {
+-    lend->card_back = false;
+     if(lend->read_only) {
+         unmount_first(lend, lend->now, out);
+     } else {

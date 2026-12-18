@@ -1,0 +1,15 @@
+D9, rule 5: Back exits at once with the card out and the app's unmount in force, before any check of the storage service saw the card gone.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -566,9 +566,8 @@
+         lend->since = event->now;
+         lend->leaving = false; // its text shows again, until Back
+         settle(lend, out);
+-    } else if(pressed(event, LendButtonBack) || lend->leaving) {
+-        lend->leaving = true;
+-        if(!lend->owed || settled(lend, event->now)) stop_app(lend, out);
++    } else if(pressed(event, LendButtonBack)) {
++        stop_app(lend, out);
+     } else if(pressed(event, LendButtonOk) && lend->stopped == TextMountFailed) {
+         // Lend again, as before, so the Mac can check the card. A card that
+         // came back still settles first (D9, rule 1).

@@ -1,0 +1,11 @@
+U5: keep the transport's card call outstanding after its result came.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -408,7 +408,6 @@
+         break;
+     case ReaderEventCard:
+         if(reader->bot_card) {
+-            reader->bot_card = false;
+             bool live = reader->bot_live;
+             bot(reader, (BotEvent){.kind = BotEventCard, .id = reader->bot_id, .card = event->card}, event->now, &out);
+             // A medium error for the Mac, counted on the screen; none for the

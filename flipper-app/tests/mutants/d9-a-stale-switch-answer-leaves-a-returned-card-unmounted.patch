@@ -1,0 +1,12 @@
+D9, rule 3: a stale answer to the switch stops the lend with a returned card unmounted.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -279,7 +279,7 @@
+         // The card left before the Mac had it: USB goes back.
+         act(out, LendActionUsbUnlock);
+         act(out, LendActionUsbRestore);
+-        swap_end(lend, TextNoCard, out);
++        stop(lend, TextNoCard);
+     } else if(event->ok && !lend->ending) {
+         // Step 4.
+         lend->state = LendStateLent;

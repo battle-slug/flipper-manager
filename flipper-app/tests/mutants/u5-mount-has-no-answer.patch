@@ -1,0 +1,11 @@
+U5: forget that a mount has an answer, so that the mount's answer counts for nothing.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -34,7 +34,6 @@
+     [LendActionWrite] = ReaderEventCard,
+     [LendActionUsbSwitch] = ReaderEventSwitch,
+     [LendActionUsbCheck] = ReaderEventUsbCheck,
+-    [LendActionMount] = ReaderEventMount,
+     [LendActionExit] = ReaderEventConfigured,
+ };
+ 

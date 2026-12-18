@@ -1,0 +1,12 @@
+U5: keep the transport's card call live when a reset ends its command.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -179,7 +179,7 @@
+     // bytes in the block buffer by then, and the result of one under way goes
+     // nowhere (plan, command ids). The bulk endpoints are there from a
+     // configuration until the next bus reset.
+-    if(ends_command[event.kind]) reader->bot_waiting = reader->bot_live = false;
++    if(ends_command[event.kind]) reader->bot_waiting = false;
+     if(event.kind == BotEventConfigured) reader->configured = true;
+     if(event.kind == BotEventBusReset) reader->configured = false;
+     BotAction actions[BOT_ACTIONS];

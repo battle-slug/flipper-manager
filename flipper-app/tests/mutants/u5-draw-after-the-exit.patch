@@ -1,0 +1,12 @@
+U5: draw a waiting screen after the exit.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -444,7 +444,7 @@
+         if(answered(reader, event->kind)) answer(reader, event, &out);
+         break;
+     }
+-    if(!reader->exited) draw(reader, event->now, &out);
++    draw(reader, event->now, &out);
+     return out;
+ }
+ 

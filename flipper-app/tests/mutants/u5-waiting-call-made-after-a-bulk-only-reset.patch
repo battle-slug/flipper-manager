@@ -1,0 +1,12 @@
+U5: make the waiting card call of a command that a Bulk-Only reset cut.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -167,7 +167,7 @@
+ static const bool ends_command[] = {
+     [BotEventConfigured] = true,
+     [BotEventBusReset] = true,
+-    [BotEventReset] = true,
++    [BotEventReset] = false,
+     [BotEventInternalError] = true,
+ };
+ 

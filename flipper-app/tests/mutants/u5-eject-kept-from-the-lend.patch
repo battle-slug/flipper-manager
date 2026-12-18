@@ -1,0 +1,11 @@
+U5: keep the Mac's eject from the lend, so that only its CSW is heard of.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -144,7 +144,6 @@
+     if(notices & ScsiNoticeEject) {
+         reader->eject = true;
+         reader->eject_id = reader->bot.id;
+-        lend(reader, (LendEvent){.type = LendEventEject}, now, out);
+     }
+     if(notices & ScsiNoticeGone) {
+         if(removed) {

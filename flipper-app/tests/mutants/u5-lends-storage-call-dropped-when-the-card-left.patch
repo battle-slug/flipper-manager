@@ -1,0 +1,12 @@
+U5: answer the lend's waiting storage call as a card read or write when the card leaves, so that the lend never hears of it.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -157,7 +157,7 @@
+     lend(reader, (LendEvent){.type = LendEventCard, .present = present}, now, out);
+     if(reader->waiting && reader->wait != LendActionExit) {
+         reader->waiting = false;
+-        lend(reader, not_made[reader->wait], now, out);
++        lend(reader, not_made[LendActionRead], now, out);
+     }
+ }
+ 

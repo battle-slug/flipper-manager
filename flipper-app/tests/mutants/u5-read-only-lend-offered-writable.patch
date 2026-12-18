@@ -1,0 +1,12 @@
+U5: offer the card writable in a read-only lend.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -53,7 +53,7 @@
+     switch(action) {
+     case LendActionOffer:
+         reader->offered = true;
+-        scsi_offer(&reader->scsi, reader->lend.blocks, reader->lend.read_only);
++        scsi_offer(&reader->scsi, reader->lend.blocks, false);
+         return;
+     case LendActionWithdraw:
+         reader->offered = false;

@@ -1,0 +1,12 @@
+U5: take the medium gone after an internal error of the transport for the card leaving.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -177,7 +177,7 @@
+         lend(reader, (LendEvent){.type = LendEventEject}, now, out);
+     }
+     if(notices & ScsiNoticeGone) {
+-        if(removed) {
++        if(removed || true) {
+             presence(reader, false, now, out);
+         } else if(!reader->lend.ejected) {
+             // An internal error of the transport (BOT 6.6.2): the card never

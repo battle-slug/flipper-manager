@@ -1,9 +1,9 @@
 U4: a failed bit read taken as read.
 --- a/core/lend.c
 +++ b/core/lend.c
-@@ -447,7 +447,7 @@
+@@ -479,7 +479,7 @@
      if(lend->moved) {
-         stop(lend, TextDistrust);
+         swap_end(lend, TextDistrust, out);
      } else {
 -        bit_io(lend, fat32_step(&lend->fat, event->ok), out);
 +        bit_io(lend, fat32_step(&lend->fat, true), out);

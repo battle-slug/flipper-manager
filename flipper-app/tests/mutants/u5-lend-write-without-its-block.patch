@@ -1,0 +1,12 @@
+U5: hand the glue the lend's block write without its block and data.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -107,7 +107,7 @@
+         reader->answer = answers[action];
+     }
+     ReaderAction glue = {.kind = lend_kinds[action]};
+-    if(action == LendActionRead || action == LendActionWrite) {
++    if(action == LendActionRead) {
+         glue.data = io.data;
+         glue.block = io.block;
+         glue.count = io.count;

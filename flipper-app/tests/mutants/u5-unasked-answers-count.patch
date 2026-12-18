@@ -1,0 +1,12 @@
+U5: let an answer count that the glue wasn't asked for.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -441,7 +441,7 @@
+     case ReaderEventSwitch:
+     case ReaderEventUsbCheck:
+         // An answer counts only as the answer to what the glue was asked.
+-        if(answered(reader, event->kind)) answer(reader, event, &out);
++        answer(reader, event, &out);
+         break;
+     }
+     if(!reader->exited) draw(reader, event->now, &out);

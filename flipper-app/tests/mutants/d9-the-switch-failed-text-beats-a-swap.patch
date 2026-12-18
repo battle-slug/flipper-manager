@@ -1,0 +1,16 @@
+D9, rule 3: after a failed switch, a swap during the mount ends with the switch-failed text, not the distrust text.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -509,10 +509,10 @@
+     lend->owed = false;
+     if(!event->ok) {
+         stop(lend, TextMountFailed);
++    } else if(lend->switch_failed) {
++        stop(lend, TextSwitchFailed);
+     } else if(lend->card_back) {
+         stop(lend, TextDistrust);
+-    } else if(lend->switch_failed) {
+-        stop(lend, TextSwitchFailed);
+     } else if(lend->fat.shutdown == Fat32Clear || (lend->fat.shutdown == Fat32NoVolume && lend->held_end)) {
+         stop(lend, TextUnchecked);
+     } else {

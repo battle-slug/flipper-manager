@@ -1,0 +1,11 @@
+U5: ignore a signal that the glue couldn't post.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -365,7 +365,6 @@
+         // device has only while configured: before that, after a bus reset or
+         // the interface's deinit, they may be another interface's. The next
+         // configuration starts the transport afresh anyway.
+-        if(reader->configured) bot(reader, (BotEvent){.kind = BotEventInternalError}, event->now, &out);
+         break;
+     case ReaderEventSuspend:
+         lend(reader, (LendEvent){.type = LendEventSuspend}, event->now, &out);

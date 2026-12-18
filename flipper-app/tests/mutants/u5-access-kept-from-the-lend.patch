@@ -1,0 +1,11 @@
+U5: keep the Mac's reads and writes from the lend.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -138,7 +138,6 @@
+     unsigned notices = scsi_finished(&reader->scsi);
+     // Only for the medium that the lend offered.
+     if(!reader->offered) notices = 0;
+-    if(notices & ScsiNoticeAccess) lend(reader, (LendEvent){.type = LendEventAccess}, now, out);
+     if(notices & ScsiNoticePrevent) lend(reader, (LendEvent){.type = LendEventPrevent, .prevent = true}, now, out);
+     if(notices & ScsiNoticeAllow) lend(reader, (LendEvent){.type = LendEventPrevent, .prevent = false}, now, out);
+     if(notices & ScsiNoticeEject) {

@@ -1,0 +1,12 @@
+D9, rule 1: the hand-over makes its first storage call at once after a card came back, before it settled.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -205,7 +205,7 @@
+ // it asks the card-detect pin.
+ static void get_ready(Lend* lend, LendActions* out) {
+     lend->state = LendStateReady;
+-    if(!lend->card_back || settled(lend, lend->now)) begin(lend, out);
++    begin(lend, out);
+ }
+ 
+ // The hand-over, steps 1 to 3. Back there gives the card back once the answer

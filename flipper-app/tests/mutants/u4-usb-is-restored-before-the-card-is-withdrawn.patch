@@ -1,14 +1,14 @@
 U4: USB is restored before the card is withdrawn.
 --- a/core/lend.c
 +++ b/core/lend.c
-@@ -132,9 +132,9 @@
- // A card that left while lent isn't the app's to mount: the Flipper mounts
- // it by itself when it comes back, unchecked.
+@@ -157,9 +157,9 @@
+ // clean-shutdown bit is read before the mount (D4). After a swap, or for a
+ // returned card that the Mac never had, the bit isn't read (D9).
  static void give_back(Lend* lend, LendActions* out) {
 -    withdraw(lend, out);
      act(out, LendActionUsbUnlock);
      act(out, LendActionUsbRestore);
 +    withdraw(lend, out);
-     if(lend->card_out || lend->card_back) {
-         stop(lend, TextDistrust);
+     if(lend->card_out || lend->card_back || lend->unoffered) {
+         swap_end(lend, TextDistrust, out);
      } else {

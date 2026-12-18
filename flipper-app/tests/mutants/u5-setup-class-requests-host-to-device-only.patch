@@ -1,0 +1,12 @@
+U5: take only host-to-device class requests for the transport's, so that Get Max LUN goes to the USB stack.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -268,7 +268,7 @@
+ 
+ ReaderSetup reader_setup(const uint8_t setup[BOT_SETUP_SIZE]) {
+     // A class request to an interface: the transport's (BOT 3).
+-    if((setup[0] & 0x7f) == 0x21) {
++    if(setup[0] == 0x21) {
+         static const ReaderSetup requests[] = {
+             [BotRequestStall] = ReaderSetupStall,
+             [BotRequestMaxLun] = ReaderSetupMaxLun,
