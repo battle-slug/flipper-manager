@@ -1,0 +1,11 @@
+U5: answer the lend's waiting card call when the card leaves, and still make it later.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -156,7 +156,6 @@
+     reader->present = present;
+     lend(reader, (LendEvent){.type = LendEventCard, .present = present}, now, out);
+     if(reader->waiting && reader->wait != LendActionExit) {
+-        reader->waiting = false;
+         lend(reader, not_made[reader->wait], now, out);
+     }
+ }

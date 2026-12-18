@@ -1,0 +1,12 @@
+F8: a card that comes back after a card check was asked leaves that check fresh, so its "no card" stands.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -644,7 +644,7 @@
+     lend->now = event->now;
+     // The card's presence changed: it left, or came back.
+     bool moved = event->type == LendEventCard && event->present == lend->card_out;
+-    if(moved) lend->moved = true;
++    if(moved && !event->present) lend->moved = true;
+     // A storage call's answer that the card's coming or going made stale: the
+     // storage service was busy with that call until now, so its check comes a
+     // quiet second from now at the earliest (D9, rule 1).

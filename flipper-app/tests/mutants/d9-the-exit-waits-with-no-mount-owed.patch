@@ -1,0 +1,12 @@
+D9, rule 5: Back waits 1.5 s with the card out even when the app owes no mount.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -568,7 +568,7 @@
+         settle(lend, out);
+     } else if(pressed(event, LendButtonBack) || lend->leaving) {
+         lend->leaving = true;
+-        if(!lend->owed || settled(lend, event->now)) stop_app(lend, out);
++        if(settled(lend, event->now)) stop_app(lend, out);
+     } else if(pressed(event, LendButtonOk) && lend->stopped == TextMountFailed) {
+         // Lend again, as before, so the Mac can check the card. A card that
+         // came back still settles first (D9, rule 1).

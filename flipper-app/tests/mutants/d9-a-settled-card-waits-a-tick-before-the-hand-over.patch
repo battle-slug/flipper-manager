@@ -1,0 +1,12 @@
+D9, rule 1: a card that came back long ago still waits for the next tick before the hand-over.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -205,7 +205,7 @@
+ // it asks the card-detect pin.
+ static void get_ready(Lend* lend, LendActions* out) {
+     lend->state = LendStateReady;
+-    if(!lend->card_back || settled(lend, lend->now)) begin(lend, out);
++    if(!lend->card_back) begin(lend, out);
+ }
+ 
+ // The hand-over, steps 1 to 3. Back there gives the card back once the answer

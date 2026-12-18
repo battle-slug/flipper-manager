@@ -1,0 +1,12 @@
+D9, rule 3: a stale answer of the name step stops the lend with a returned card unmounted.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -265,7 +265,7 @@
+ static void naming(Lend* lend, const LendEvent* event, LendActions* out) {
+     if(event->type != LendEventBlocks) return;
+     if(lend->moved) {
+-        swap_end(lend, TextNoCard, out);
++        stop(lend, TextNoCard);
+     } else if(lend->ending) {
+         mount(lend, out); // the module's next read or write is never asked
+     } else {

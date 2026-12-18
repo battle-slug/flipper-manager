@@ -6,15 +6,13 @@
 
 #define BLOCK 512
 
-// The events that wait to be given to the transport, first in first out.
-#define QUEUE 16
-typedef struct {
-    BotEvent events[QUEUE];
-    size_t head, count;
-} Queue;
-
-static void put(Queue* queue, BotEvent event) {
-    queue->events[(queue->head + queue->count++) % QUEUE] = event;
+// put adds an event to the queue of those that wait for the transport.
+static void put(Recorder* rec, BotEvent event) {
+    if(rec->queue_count == RECORDER_QUEUE) {
+        rec->overflows++;
+        return;
+    }
+    rec->queue[(rec->queue_head + rec->queue_count++) % RECORDER_QUEUE] = event;
 }
 
 uint8_t recorder_block_byte(uint32_t lba, uint32_t at) {
@@ -22,7 +20,7 @@ uint8_t recorder_block_byte(uint32_t lba, uint32_t at) {
 }
 
 // send_armed delivers the armed Bulk-In packet to the host.
-static void send_armed(Recorder* rec, Queue* queue) {
+static void send_armed(Recorder* rec) {
     if(rec->in_size + rec->armed_size <= RECORDER_BYTES && rec->in_count < RECORDER_PACKETS) {
         memcpy(rec->in + rec->in_size, rec->armed, rec->armed_size);
         rec->in_size += rec->armed_size;
@@ -31,20 +29,20 @@ static void send_armed(Recorder* rec, Queue* queue) {
         rec->overflows++;
     }
     rec->armed = NULL;
-    put(queue, (BotEvent){.kind = BotEventSent});
+    put(rec, (BotEvent){.kind = BotEventSent});
 }
 
 // receive gives the transport the host's next packet, if it asked for one and
 // one waits. Like a USB read, it takes at most the size asked for, and the
 // rest of the packet is lost.
-static void receive(Recorder* rec, Queue* queue) {
+static void receive(Recorder* rec) {
     if(!rec->receiving || rec->stalled_out || rec->out_taken == rec->out_queued) return;
     uint32_t packet = rec->out_packets[rec->out_taken++];
     uint32_t size = packet < rec->receive_size ? packet : rec->receive_size;
     memcpy(rec->receive, rec->out + rec->out_at, size);
     rec->out_at += packet;
     rec->receiving = false;
-    put(queue, (BotEvent){.kind = BotEventReceived, .size = size});
+    put(rec, (BotEvent){.kind = BotEventReceived, .size = size});
 }
 
 // overruns says whether size bytes at data start in the buffer and run past
@@ -68,7 +66,7 @@ static void fill_or_keep(Recorder* rec, const BotAction* action) {
     }
 }
 
-static void carry_out(Recorder* rec, const BotAction* action, Queue* queue) {
+void recorder_act(Recorder* rec, const BotAction* action) {
     rec->actions++;
     size_t size = action->kind == BotActionRead || action->kind == BotActionWrite ?
                       (size_t)action->count * BLOCK :
@@ -86,7 +84,7 @@ static void carry_out(Recorder* rec, const BotAction* action, Queue* queue) {
     case BotActionSend:
         rec->armed = action->data;
         rec->armed_size = action->size;
-        if(!rec->hold_in) send_armed(rec, queue);
+        if(!rec->hold_in) send_armed(rec);
         break;
     case BotActionStallIn:
         rec->stalled_in = true;
@@ -115,7 +113,7 @@ static void carry_out(Recorder* rec, const BotAction* action, Queue* queue) {
         }
         rec->held = (BotEvent){.kind = BotEventCard, .id = action->id, .card = card};
         rec->card_held = rec->hold_card;
-        if(!rec->hold_card) put(queue, rec->held);
+        if(!rec->hold_card) put(rec, rec->held);
         break;
     case BotActionFinished:
         rec->finished++;
@@ -124,18 +122,17 @@ static void carry_out(Recorder* rec, const BotAction* action, Queue* queue) {
     }
 }
 
-// run gives the transport the queued events and carries out its actions,
-// until nothing more follows.
-static void run(Recorder* rec, Queue* queue) {
+void recorder_run(Recorder* rec) {
     for(;;) {
-        if(queue->count == 0) receive(rec, queue);
-        if(queue->count == 0) return;
-        BotEvent event = queue->events[queue->head];
-        queue->head = (queue->head + 1) % QUEUE;
-        queue->count--;
+        if(rec->queue_count == 0) receive(rec);
+        if(rec->queue_count == 0) return;
+        BotEvent event = rec->queue[rec->queue_head];
+        rec->queue_head = (rec->queue_head + 1) % RECORDER_QUEUE;
+        rec->queue_count--;
         BotAction actions[BOT_ACTIONS];
-        size_t count = bot_event(&rec->bot, event, actions);
-        for(size_t i = 0; i < count; i++) carry_out(rec, &actions[i], queue);
+        size_t count = rec->transport ? rec->transport(rec->transport_context, event, actions) :
+                                        bot_event(&rec->bot, event, actions);
+        for(size_t i = 0; i < count; i++) recorder_act(rec, &actions[i]);
     }
 }
 
@@ -167,9 +164,8 @@ void recorder_event(Recorder* rec, BotEvent event) {
     default:
         break;
     }
-    Queue queue = {0};
-    put(&queue, event);
-    run(rec, &queue);
+    put(rec, event);
+    recorder_run(rec);
 }
 
 void recorder_host_out(Recorder* rec, const uint8_t* bytes, size_t size) {
@@ -185,21 +181,18 @@ void recorder_host_out(Recorder* rec, const uint8_t* bytes, size_t size) {
         rec->out_packets[rec->out_queued++] =
             (uint32_t)(left < DESCRIPTORS_PACKET_SIZE ? left : DESCRIPTORS_PACKET_SIZE);
     }
-    Queue queue = {0};
-    run(rec, &queue);
+    recorder_run(rec);
 }
 
 void recorder_release_in(Recorder* rec) {
-    Queue queue = {0};
-    if(rec->armed) send_armed(rec, &queue);
-    run(rec, &queue);
+    if(rec->armed) send_armed(rec);
+    recorder_run(rec);
 }
 
 void recorder_release_card(Recorder* rec) {
-    Queue queue = {0};
-    if(rec->card_held) put(&queue, rec->held);
+    if(rec->card_held) put(rec, rec->held);
     rec->card_held = false;
-    run(rec, &queue);
+    recorder_run(rec);
 }
 
 static uint32_t get_le32(const uint8_t* bytes) {

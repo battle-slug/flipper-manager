@@ -1,0 +1,11 @@
+U5: give the transport USB's events only once the switch's answer came.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -91,7 +91,6 @@
+     case LendActionUsbSwitch:
+         // USB runs our device from here on, unless the switch fails: the Mac
+         // may enumerate it before the glue reports the answer.
+-        reader->usb = true;
+         break;
+     case LendActionUsbRestore:
+         // USB no longer runs our device: the transport stops where it is, and a

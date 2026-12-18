@@ -1,0 +1,12 @@
+U5: keep a waiting card call when the medium is withdrawn, and make it once the card is back.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -60,7 +60,7 @@
+         scsi_remove(&reader->scsi);
+         // A card call that waits is never made: its command ends as if the
+         // card were gone.
+-        if(reader->bot_waiting) {
++        if(reader->bot_waiting && false) {
+             reader->bot_waiting = false;
+             bot(reader, (BotEvent){.kind = BotEventCard, .id = reader->bot_wait_id, .card = BotCardRemoved},
+                 reader->lend.now, out);

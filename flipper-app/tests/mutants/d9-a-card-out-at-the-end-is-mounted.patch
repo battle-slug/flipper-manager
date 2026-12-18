@@ -1,0 +1,19 @@
+D9, rule 5: a lend that ends with no card in settles and mounts anyway.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -144,12 +144,9 @@
+ // and the screen shows text (D9, rule 5); one that is back is mounted without
+ // its bit once it has settled (rule 3).
+ static void swap_end(Lend* lend, TextId text, LendActions* out) {
+-    if(lend->card_out) {
+-        stop(lend, text);
+-    } else {
+-        lend->card_back = true;
+-        settle(lend, out);
+-    }
++    (void)text;
++    lend->card_back = true;
++    settle(lend, out);
+ }
+ 
+ // give_back ends a lend (step 6): the medium goes, USB goes back, then the

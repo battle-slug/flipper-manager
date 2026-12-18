@@ -1,0 +1,12 @@
+U5: make the waiting card call of a command that a bus reset cut.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -166,7 +166,7 @@
+ // reset, a bus reset, a new configuration and an internal error.
+ static const bool ends_command[] = {
+     [BotEventConfigured] = true,
+-    [BotEventBusReset] = true,
++    [BotEventBusReset] = false,
+     [BotEventReset] = true,
+     [BotEventInternalError] = true,
+ };

@@ -1,0 +1,12 @@
+D9, rule 6: a storage call that waited for the transport's card call is made though the card left or came back.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -155,7 +155,7 @@
+     if(present == reader->present) return;
+     reader->present = present;
+     lend(reader, (LendEvent){.type = LendEventCard, .present = present}, now, out);
+-    if(reader->waiting && reader->wait != LendActionExit) {
++    if(reader->waiting && answers[reader->wait] == ReaderEventCard) {
+         reader->waiting = false;
+         lend(reader, not_made[reader->wait], now, out);
+     }

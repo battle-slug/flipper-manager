@@ -1,0 +1,12 @@
+D9, rule 3: the end of a lend reads the clean-shutdown bit of a returned card.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -160,7 +160,7 @@
+     withdraw(lend, out);
+     act(out, LendActionUsbUnlock);
+     act(out, LendActionUsbRestore);
+-    if(lend->card_out || lend->card_back || lend->unoffered) {
++    if(lend->card_out || lend->unoffered) {
+         swap_end(lend, TextDistrust, out);
+     } else {
+         lend->state = LendStateBit;

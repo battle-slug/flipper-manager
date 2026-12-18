@@ -1,0 +1,12 @@
+D9, rules 1 and 3: the end of a lend mounts a returned card before it settles.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -137,7 +137,7 @@
+ // then (D9, rule 3).
+ static void settle(Lend* lend, LendActions* out) {
+     lend->state = LendStateSettle;
+-    if(settled(lend, lend->now)) mount(lend, out);
++    mount(lend, out);
+ }
+ 
+ // swap_end ends a lend whose card left: one that is still out isn't mounted,

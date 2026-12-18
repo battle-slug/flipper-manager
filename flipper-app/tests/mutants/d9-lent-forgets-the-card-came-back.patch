@@ -1,0 +1,11 @@
+D9, rule 3: while lent, the return is known only after the step, so a return with the cable out ends with no mount.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -353,7 +353,6 @@
+             lend->card_back = lend->held = lend->warned = false;
+             withdraw(lend, out);
+         } else if(lend->card_out) {
+-            lend->card_out = false;
+             lend->card_back = true;
+             lend->since = event->now;
+             // With the cable out, the Flipper keeps the card (events table):

@@ -1,0 +1,11 @@
+U5: never take our device for configured, so that a lost signal never reaches the transport.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -180,7 +180,6 @@
+     // nowhere (plan, command ids). The bulk endpoints are there from a
+     // configuration until the next bus reset.
+     if(ends_command[event.kind]) reader->bot_waiting = reader->bot_live = false;
+-    if(event.kind == BotEventConfigured) reader->configured = true;
+     if(event.kind == BotEventBusReset) reader->configured = false;
+     BotAction actions[BOT_ACTIONS];
+     size_t count = bot_event(&reader->bot, event, actions);

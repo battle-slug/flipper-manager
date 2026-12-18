@@ -1,0 +1,12 @@
+D9, rule 5: a card that leaves while it settles is still mounted.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -489,8 +489,6 @@
+ static void settling(Lend* lend, const LendEvent* event, LendActions* out) {
+     if(event->type == LendEventTick && settled(lend, event->now)) {
+         mount(lend, out);
+-    } else if(event->type == LendEventCard) {
+-        stop(lend, TextDistrust);
+     }
+ }
+ 

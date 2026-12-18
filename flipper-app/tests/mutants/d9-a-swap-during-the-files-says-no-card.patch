@@ -1,0 +1,13 @@
+F8: a swap during the files stops the lend with "No SD card", with the card in.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -244,8 +244,7 @@
+     } else if(lend->ending) {
+         stop_app(lend, out);
+     } else if(lend->moved) {
+-        // The card came back: once it has settled, it gets its files.
+-        get_ready(lend, out);
++        stop(lend, TextNoCard);
+     } else {
+         unmount_first(lend, event->now, out);
+     }

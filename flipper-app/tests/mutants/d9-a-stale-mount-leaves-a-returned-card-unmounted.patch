@@ -1,0 +1,12 @@
+D9, rule 3: a stale answer to the mount stops the lend with a returned card unmounted.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -499,7 +499,7 @@
+ static void mounting(Lend* lend, const LendEvent* event, LendActions* out) {
+     if(event->type != LendEventMount) return;
+     if(lend->moved) {
+-        swap_end(lend, TextDistrust, out);
++        stop(lend, TextDistrust);
+         return;
+     }
+     lend->owed = false;

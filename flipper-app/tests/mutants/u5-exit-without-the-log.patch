@@ -1,0 +1,12 @@
+U5: exit at the lend's end without showing the SCSI log.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -82,7 +82,7 @@
+         }
+         if(action != LendActionExit) break;
+         // A debug build shows the SCSI log first, if the Mac sent a command.
+-        if(scsi_log_count(&reader->scsi) > 0) {
++        if(reader->log) {
+             reader->log = true;
+             return;
+         }

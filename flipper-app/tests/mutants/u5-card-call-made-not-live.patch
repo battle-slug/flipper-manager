@@ -1,0 +1,12 @@
+U5: make the transport's card call without counting it as live.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -205,7 +205,7 @@
+                 reader->bot_wait_id = action->id;
+                 continue;
+             }
+-            reader->bot_card = reader->bot_live = true;
++            reader->bot_card = true;
+             reader->bot_id = action->id;
+         }
+         out->action[out->count++] = glue;

@@ -1,0 +1,12 @@
+D9, rule 1: outside the lent state, the settle counts from before the card came back.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -671,7 +671,7 @@
+     // the card's presence settles from now, whether it came back or left (D9,
+     // rules 1 and 5).
+     if(moved) {
+-        lend->since = event->now;
++        if(!event->present) lend->since = event->now;
+         lend->card_out = !event->present;
+         lend->card_back = event->present;
+     }

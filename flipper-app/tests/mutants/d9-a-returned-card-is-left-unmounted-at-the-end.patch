@@ -1,0 +1,12 @@
+D9, rule 3: the end of a lend leaves a returned card unmounted, as before D9.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -161,7 +161,7 @@
+     act(out, LendActionUsbUnlock);
+     act(out, LendActionUsbRestore);
+     if(lend->card_out || lend->card_back || lend->unoffered) {
+-        swap_end(lend, TextDistrust, out);
++        stop(lend, TextDistrust);
+     } else {
+         lend->state = LendStateBit;
+         bit_io(lend, fat32_clean(&lend->fat, lend->blocks, lend->buffer), out);

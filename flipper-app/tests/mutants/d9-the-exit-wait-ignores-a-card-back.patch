@@ -1,0 +1,11 @@
+D9, rule 3: a card that comes back while the exit waits is left unmounted, and the app exits once the time is up.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -564,7 +564,6 @@
+     if(event->type == LendEventCard && event->present && lend->card_out && lend->owed) {
+         lend->card_back = true;
+         lend->since = event->now;
+-        lend->leaving = false; // its text shows again, until Back
+         settle(lend, out);
+     } else if(pressed(event, LendButtonBack) || lend->leaving) {
+         lend->leaving = true;

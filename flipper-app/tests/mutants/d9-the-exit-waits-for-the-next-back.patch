@@ -1,0 +1,12 @@
+D9, rule 5: once the card has been out long enough, the app still waits for another Back press to exit.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -566,7 +566,7 @@
+         lend->since = event->now;
+         lend->leaving = false; // its text shows again, until Back
+         settle(lend, out);
+-    } else if(pressed(event, LendButtonBack) || lend->leaving) {
++    } else if(pressed(event, LendButtonBack)) {
+         lend->leaving = true;
+         if(!lend->owed || settled(lend, event->now)) stop_app(lend, out);
+     } else if(pressed(event, LendButtonOk) && lend->stopped == TextMountFailed) {

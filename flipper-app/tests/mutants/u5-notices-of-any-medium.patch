@@ -1,0 +1,12 @@
+U5: give the lend the command layer's notices also while it offers no medium.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -136,8 +136,6 @@
+ // says that the transport's card call found the card gone.
+ static void notices(Reader* reader, bool finished, bool removed, uint32_t now, ReaderActions* out) {
+     unsigned notices = scsi_finished(&reader->scsi);
+-    // Only for the medium that the lend offered.
+-    if(!reader->offered) notices = 0;
+     if(notices & ScsiNoticeAccess) lend(reader, (LendEvent){.type = LendEventAccess}, now, out);
+     if(notices & ScsiNoticePrevent) lend(reader, (LendEvent){.type = LendEventPrevent, .prevent = true}, now, out);
+     if(notices & ScsiNoticeAllow) lend(reader, (LendEvent){.type = LendEventPrevent, .prevent = false}, now, out);

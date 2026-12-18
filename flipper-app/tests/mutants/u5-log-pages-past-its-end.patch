@@ -1,0 +1,12 @@
+U5: let Down page past the log's last line.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -259,7 +259,7 @@
+ static void page(Reader* reader, LendButton button, ReaderActions* out) {
+     uint32_t count = scsi_log_count(&reader->scsi);
+     if(button == LendButtonUp && reader->first > 0) reader->first -= READER_LOG_LINES;
+-    if(button == LendButtonDown && reader->first + READER_LOG_LINES < count) reader->first += READER_LOG_LINES;
++    if(button == LendButtonDown && reader->first < count) reader->first += READER_LOG_LINES;
+     if(button == LendButtonBack) {
+         reader->exited = true;
+         act(out, ReaderActionExit);

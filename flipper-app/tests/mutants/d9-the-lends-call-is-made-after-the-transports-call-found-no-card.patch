@@ -1,0 +1,12 @@
+D9, rule 6: the lend's call that waited for the transport's card call is made though that call's check found no card, if the medium isn't offered.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -432,8 +432,6 @@
+             // A medium error for the Mac, counted on the screen; none for the
+             // result of a command that a reset ended, which goes nowhere.
+             if(live && event->card == BotCardFailed) lend(reader, (LendEvent){.type = LendEventCardError}, event->now, &out);
+-            // Its check found no card, even for a medium that isn't offered.
+-            if(event->card == BotCardRemoved) presence(reader, false, event->now, &out);
+             // The lend's card action that waited for it.
+             if(reader->waiting) {
+                 reader->waiting = false;

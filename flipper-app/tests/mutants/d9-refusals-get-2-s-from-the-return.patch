@@ -1,0 +1,12 @@
+D9, rule 2: the 2 s of refusals count from the return, so the settle eats them.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -376,7 +376,7 @@
+             // or a mount of its own that failed. The lend ends, as with a
+             // held Back (D9, rule 2).
+             lend->ending = true;
+-        } else if((uint32_t)(event->now - lend->since) < LEND_SETTLE_MS + LEND_UNMOUNT_MS) {
++        } else if((uint32_t)(event->now - lend->since) < LEND_UNMOUNT_MS) {
+             // Refused: D4's 2 s of retries, from the first try once settled.
+             lend->wait = LendWaitTick;
+         } else {

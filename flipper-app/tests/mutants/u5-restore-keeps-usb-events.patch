@@ -1,0 +1,11 @@
+U5: keep giving the transport USB's events after USB went back to the saved mode.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -96,7 +96,6 @@
+     case LendActionUsbRestore:
+         // USB no longer runs our device: the transport stops where it is, and a
+         // late card result goes nowhere.
+-        reader->usb = false;
+         bot(reader, (BotEvent){.kind = BotEventBusReset}, reader->lend.now, out);
+         break;
+     default:

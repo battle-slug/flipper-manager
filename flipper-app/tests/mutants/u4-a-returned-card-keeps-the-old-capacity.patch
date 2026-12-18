@@ -1,11 +1,11 @@
 U4: a returned card keeps the old capacity.
 --- a/core/lend.c
 +++ b/core/lend.c
-@@ -342,7 +342,6 @@
-         if(event->unmount == LendUnmountNotReady) lend->since = event->now;
+@@ -405,7 +405,6 @@
          if(event->unmount == LendUnmountDone) {
-             // It may be another card.
+             // It may be another card. Until the Mac has it, the lend ends as
+             // after a swap.
 -            lend->blocks = event->blocks;
              lend->card_back = false;
+             lend->unoffered = true;
              offer(lend, out);
-         } else if((uint32_t)(event->now - lend->since) < LEND_UNMOUNT_MS) {

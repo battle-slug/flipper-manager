@@ -1,0 +1,12 @@
+U5: count a card that was gone as a card error on the screen.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -431,7 +431,7 @@
+             bot(reader, (BotEvent){.kind = BotEventCard, .id = reader->bot_id, .card = event->card}, event->now, &out);
+             // A medium error for the Mac, counted on the screen; none for the
+             // result of a command that a reset ended, which goes nowhere.
+-            if(live && event->card == BotCardFailed) lend(reader, (LendEvent){.type = LendEventCardError}, event->now, &out);
++            if(live && event->card != BotCardOk) lend(reader, (LendEvent){.type = LendEventCardError}, event->now, &out);
+             // Its check found no card, even for a medium that isn't offered.
+             if(event->card == BotCardRemoved) presence(reader, false, event->now, &out);
+             // The lend's card action that waited for it.

@@ -1,0 +1,12 @@
+D9, rule 1: lending again from the mount-failed text forgets that the card just came back.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -572,8 +572,6 @@
+             .read_only = lend->read_only,
+             .unplugged = lend->unplugged,
+             .card_out = lend->card_out,
+-            .card_back = lend->card_back,
+-            .since = lend->since,
+             .buffer = lend->buffer};
+         check(lend, out);
+     }

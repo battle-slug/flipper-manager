@@ -1,10 +1,10 @@
 U4: the capacity of step 2 not taken.
 --- a/core/lend.c
 +++ b/core/lend.c
-@@ -212,7 +212,6 @@
-     } else if(event->unmount == LendUnmountNotReady) {
+@@ -240,7 +240,6 @@
          stop(lend, TextNotReady);
      } else {
+         lend->owed = true;
 -        lend->blocks = event->blocks;
          if(lend->read_only) {
              take_usb(lend, out);

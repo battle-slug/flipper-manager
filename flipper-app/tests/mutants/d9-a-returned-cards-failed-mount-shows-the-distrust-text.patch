@@ -1,0 +1,17 @@
+D9, rule 3: a failed mount of a card that came back shows the distrust text.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -502,10 +502,10 @@
+         return;
+     }
+     lend->owed = false;
+-    if(!event->ok) {
++    if(lend->card_back) {
++        stop(lend, TextDistrust);
++    } else if(!event->ok) {
+         stop(lend, TextMountFailed);
+-    } else if(lend->card_back) {
+-        stop(lend, TextDistrust);
+     } else if(lend->switch_failed) {
+         stop(lend, TextSwitchFailed);
+     } else if(lend->fat.shutdown == Fat32Clear || (lend->fat.shutdown == Fat32NoVolume && lend->held_end)) {

@@ -1,0 +1,11 @@
+U5: give the lend a card read that found the card gone as a mere read error.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -448,7 +448,6 @@
+             }
+         } else if(answered(reader, ReaderEventCard)) {
+             // A card that is gone makes the read stale: the lend hears that first.
+-            if(event->card == BotCardRemoved) presence(reader, false, event->now, &out);
+             lend(reader, (LendEvent){.type = LendEventBlocks, .ok = event->card == BotCardOk}, event->now, &out);
+         }
+         break;

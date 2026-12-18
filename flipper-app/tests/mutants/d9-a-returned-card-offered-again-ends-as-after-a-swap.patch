@@ -1,0 +1,11 @@
+D9, rule 3: a returned card that the Mac had again still ends as after a swap: its bit is never read.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -98,7 +98,6 @@
+         return;
+     }
+     lend->offered = true;
+-    lend->unoffered = false;
+     act(out, LendActionOffer);
+ }
+ 

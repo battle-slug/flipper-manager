@@ -1,0 +1,12 @@
+F8: a card check that found no card, which the card beat back, still stops the lend with "No SD card".
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -215,7 +215,7 @@
+ // card event says.
+ static void checking(Lend* lend, const LendEvent* event, LendActions* out) {
+     if(event->type != LendEventChecked) return;
+-    if(lend->card_out || (!lend->moved && !event->present)) {
++    if(lend->card_out || !event->present) {
+         stop(lend, TextNoCard);
+     } else if(lend->ending) {
+         stop_app(lend, out); // nothing was taken yet

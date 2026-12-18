@@ -1,0 +1,12 @@
+D9, rule 1: a card that leaves while it settles before the hand-over is still handed over once the time is up.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -230,8 +230,6 @@
+ static void getting_ready(Lend* lend, const LendEvent* event, LendActions* out) {
+     if(lend->ending) {
+         stop_app(lend, out);
+-    } else if(event->type == LendEventCard) {
+-        stop(lend, TextNoCard);
+     } else if(event->type == LendEventTick && settled(lend, event->now)) {
+         begin(lend, out);
+     }

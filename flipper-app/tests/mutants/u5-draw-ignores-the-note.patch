@@ -1,0 +1,12 @@
+U5: take a screen whose note changed for the screen drawn.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -239,7 +239,7 @@
+ }
+ 
+ static bool same(ReaderScreen a, ReaderScreen b) {
+-    return a.log == b.log && a.first == b.first && a.texts.text == b.texts.text && a.texts.note == b.texts.note &&
++    return a.log == b.log && a.first == b.first && a.texts.text == b.texts.text &&
+            a.texts.errors == b.texts.errors;
+ }
+ 

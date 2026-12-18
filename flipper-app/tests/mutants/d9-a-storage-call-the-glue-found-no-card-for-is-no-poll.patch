@@ -1,0 +1,11 @@
+D9, rule 6: a storage answer that says the glue found no card, and made no call, is not taken as a poll: the lend takes a mount that was never made as failed.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -340,7 +340,6 @@
+     // A storage call that the glue didn't make, as it found no card: that
+     // check is a poll too. The lend hears of the card first, and so takes the
+     // answer as stale (D9, rule 6).
+-    if(event->no_card) presence(reader, false, event->now, out);
+     LendEvent answer;
+     switch(event->kind) {
+     case ReaderEventChecked:

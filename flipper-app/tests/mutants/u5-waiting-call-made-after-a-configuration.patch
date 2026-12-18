@@ -1,0 +1,12 @@
+U5: make the waiting card call of a command that a new configuration cut.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -165,7 +165,7 @@
+ // The transport's events that end the command under way (bot.h): a Bulk-Only
+ // reset, a bus reset, a new configuration and an internal error.
+ static const bool ends_command[] = {
+-    [BotEventConfigured] = true,
++    [BotEventConfigured] = false,
+     [BotEventBusReset] = true,
+     [BotEventReset] = true,
+     [BotEventInternalError] = true,

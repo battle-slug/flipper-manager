@@ -1,12 +1,12 @@
 U4: a stale name answer is taken after the card left.
 --- a/core/lend.c
 +++ b/core/lend.c
-@@ -236,7 +236,7 @@
+@@ -217,7 +217,7 @@
  
- static void naming(Lend* lend, const LendEvent* event, LendActions* out) {
-     if(event->type != LendEventBlocks) return;
+ static void unmounting(Lend* lend, const LendEvent* event, LendActions* out) {
+     if(event->type != LendEventUnmount) return;
 -    if(lend->moved) {
 +    if(0) {
-         stop(lend, TextNoCard);
-     } else if(lend->ending) {
-         mount(lend, out); // the module's next read or write is never asked
+         // The answer is stale: the unmount may have been made before the
+         // card left.
+         lend->owed = true;

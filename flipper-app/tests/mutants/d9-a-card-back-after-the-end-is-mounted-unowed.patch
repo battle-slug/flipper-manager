@@ -1,0 +1,12 @@
+D9, rule 5: a card that comes back once the lend ended is mounted even if the app never unmounted it.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -561,7 +561,7 @@
+ // been out long enough for the storage service's check to have seen it gone,
+ // and the service then mounts it when it comes back (rule 5).
+ static void stopped(Lend* lend, const LendEvent* event, LendActions* out) {
+-    if(event->type == LendEventCard && event->present && lend->card_out && lend->owed) {
++    if(event->type == LendEventCard && event->present && lend->card_out) {
+         lend->card_back = true;
+         lend->since = event->now;
+         lend->leaving = false; // its text shows again, until Back

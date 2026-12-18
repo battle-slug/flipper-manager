@@ -1,0 +1,20 @@
+D9, rule 1: a late storage answer restarts the quiet second only after the step that it starts, which may already have made the next storage call.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -650,7 +650,7 @@
+     // quiet second from now at the earliest (D9, rule 1).
+     bool storage = event->type == LendEventFilesMade || event->type == LendEventUnmount ||
+                    event->type == LendEventMount;
+-    if(storage && lend->moved) lend->since = event->now;
++    bool stale = storage && lend->moved;
+     // Back's hold counts from its press, in every state (D4).
+     if(pressed(event, LendButtonBack)) {
+         lend->back_down = true;
+@@ -666,6 +666,7 @@
+         lend->asleep = false;
+     }
+     steps[lend->state](lend, event, &out);
++    if(stale) lend->since = event->now;
+     // Known in every state, after the state's step, which sees what was known
+     // before (the lent state keeps its own, as lent_next needs them at once):
+     // the card's presence settles from now, whether it came back or left (D9,

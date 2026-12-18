@@ -1,0 +1,11 @@
+U5: give the lend every poll of USB power, not only a change.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -407,7 +407,6 @@
+         presence(reader, event->present, event->now, &out);
+         break;
+     case ReaderEventCable:
+-        if(event->plugged == reader->plugged) break;
+         reader->plugged = event->plugged;
+         lend(reader, (LendEvent){.type = LendEventCable, .plugged = event->plugged}, event->now, &out);
+         break;

@@ -1,9 +1,9 @@
 U4: name step on a read-only lend.
 --- a/core/lend.c
 +++ b/core/lend.c
-@@ -213,7 +213,7 @@
-         stop(lend, TextNotReady);
+@@ -241,7 +241,7 @@
      } else {
+         lend->owed = true;
          lend->blocks = event->blocks;
 -        if(lend->read_only) {
 +        if(0) {

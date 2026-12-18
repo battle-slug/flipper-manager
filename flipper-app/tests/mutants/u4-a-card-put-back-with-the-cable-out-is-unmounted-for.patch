@@ -1,10 +1,10 @@
 U4: a card put back with the cable out is unmounted for the Mac.
 --- a/core/lend.c
 +++ b/core/lend.c
-@@ -329,7 +329,6 @@
-             lend->card_back = true;
+@@ -358,7 +358,6 @@
              lend->since = event->now;
-             // With the cable out, the Flipper keeps the card (events table).
+             // With the cable out, the Flipper keeps the card (events table):
+             // the lend ends, and the card is mounted once it has settled (D9).
 -            if(lend->unplugged) lend->ending = true;
          }
          break;

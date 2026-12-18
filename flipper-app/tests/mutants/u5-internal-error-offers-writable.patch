@@ -1,0 +1,12 @@
+U5: offer a read-only lend's card writable again after an internal error.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -153,7 +153,7 @@
+             // An internal error of the transport (BOT 6.6.2): the card never
+             // left, so it is offered again at once, as a new medium. Not
+             // after the Mac's eject, which took the medium away for good.
+-            scsi_offer(&reader->scsi, reader->lend.blocks, reader->lend.read_only);
++            scsi_offer(&reader->scsi, reader->lend.blocks, false);
+         }
+     }
+     if(finished && reader->eject && reader->bot.id == reader->eject_id) {

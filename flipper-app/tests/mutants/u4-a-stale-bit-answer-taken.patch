@@ -1,12 +1,12 @@
 U4: a stale bit answer taken.
 --- a/core/lend.c
 +++ b/core/lend.c
-@@ -444,7 +444,7 @@
+@@ -476,7 +476,7 @@
  
  static void reading_bit(Lend* lend, const LendEvent* event, LendActions* out) {
      if(event->type != LendEventBlocks) return;
 -    if(lend->moved) {
 +    if(0) {
-         stop(lend, TextDistrust);
+         swap_end(lend, TextDistrust, out);
      } else {
          bit_io(lend, fat32_step(&lend->fat, event->ok), out);

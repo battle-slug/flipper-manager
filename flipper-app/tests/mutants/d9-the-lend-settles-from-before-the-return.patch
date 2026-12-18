@@ -1,0 +1,11 @@
+D9, rule 1: while lent, the settle counts from before the card came back.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -355,7 +355,6 @@
+         } else if(lend->card_out) {
+             lend->card_out = false;
+             lend->card_back = true;
+-            lend->since = event->now;
+             // With the cable out, the Flipper keeps the card (events table):
+             // the lend ends, and the card is mounted once it has settled (D9).
+             if(lend->unplugged) lend->ending = true;

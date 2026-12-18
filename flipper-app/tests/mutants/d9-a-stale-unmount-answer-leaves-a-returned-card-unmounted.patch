@@ -1,0 +1,12 @@
+D9, rule 3: a stale answer to step 2's unmount stops the lend with a returned card unmounted.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -221,7 +221,7 @@
+         // The answer is stale: the unmount may have been made before the
+         // card left.
+         lend->owed = true;
+-        swap_end(lend, TextNoCard, out);
++        stop(lend, TextNoCard);
+     } else if(lend->ending) {
+         // A card that the Flipper let go is mounted again.
+         if(event->unmount == LendUnmountDone) {

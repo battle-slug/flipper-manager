@@ -1,0 +1,11 @@
+U5: keep Clear Feature HALT on Bulk-In from the transport.
+--- a/core/reader.c
++++ b/core/reader.c
+@@ -349,7 +349,6 @@
+         usb(reader, (BotEvent){.kind = BotEventReset}, event->now, &out);
+         break;
+     case ReaderEventClearHaltIn:
+-        usb(reader, (BotEvent){.kind = BotEventClearHaltIn}, event->now, &out);
+         break;
+     case ReaderEventClearHaltOut:
+         usb(reader, (BotEvent){.kind = BotEventClearHaltOut}, event->now, &out);

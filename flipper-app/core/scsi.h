@@ -49,8 +49,9 @@ typedef struct {
 // error of the transport cut it off before its CSW. Its line says "cut".
 #define SCSI_LOG_CUT 0xff
 
-// A log line, "28 00 000003E8 0001 5/21/00" at most, and its NUL.
-#define SCSI_LOG_LINE_SIZE 28
+// A log line, "2800 000003E8 0001 5/21/00" at most, and its NUL: the longest
+// line fits a row of the screen, TEXTS_LINE_CHARS (texts.h).
+#define SCSI_LOG_LINE_SIZE 27
 
 typedef struct {
     uint8_t* buffer; // shared with the transport
@@ -95,8 +96,9 @@ void scsi_offer(Scsi* scsi, uint32_t blocks, bool read_only);
 // sense, after a card call that is under way.
 void scsi_remove(Scsi* scsi);
 // scsi_finished gives the notices of the commands since its last call, and
-// clears them. The glue calls it on each BotActionFinished, so that the lend
-// hears of a command, such as an eject, only once its CSW went out.
+// clears them. The reader (reader.h) calls it after each event of the
+// transport, so that the lend hears of a command as it runs, and tells the
+// lend of an eject's CSW apart, once that has gone out.
 unsigned scsi_finished(Scsi* scsi);
 // scsi_log_init gives the log size entries, 0 for none, which is what
 // scsi_init starts with.

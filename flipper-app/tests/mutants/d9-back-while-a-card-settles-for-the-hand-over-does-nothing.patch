@@ -1,0 +1,14 @@
+Back rule: Back while a returned card settles before the hand-over does nothing.
+--- a/core/lend.c
++++ b/core/lend.c
+@@ -228,9 +228,7 @@
+ // step 2. The card is in while it settles, so a card event says that it left:
+ // then there is no card to lend. Back exits, as nothing was taken yet.
+ static void getting_ready(Lend* lend, const LendEvent* event, LendActions* out) {
+-    if(lend->ending) {
+-        stop_app(lend, out);
+-    } else if(event->type == LendEventCard) {
++    if(event->type == LendEventCard) {
+         stop(lend, TextNoCard);
+     } else if(event->type == LendEventTick && settled(lend, event->now)) {
+         begin(lend, out);
