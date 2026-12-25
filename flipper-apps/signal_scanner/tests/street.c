@@ -4,8 +4,8 @@
 
 // What the radio needs, in us: to change the band, to change the setting and
 // the band, and for one reading of the strength.
-#define TUNE    800
-#define SETTING 1500
+#define TUNE    1250
+#define SETTING 1650
 #define READING 30
 // The receiver doesn't know the strength until it has settled.
 #define SETTLING 150

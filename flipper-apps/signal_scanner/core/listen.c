@@ -16,9 +16,11 @@
 #define TICK       1000
 #define SHIFTED(n) (TICK + (n) % 4 * 250)
 
-// The first reading of a band never comes right at the tick. Tuning takes most
-// of a ms, and the receiver needs a while after it. The second one does.
-#define FIRST(round) SHIFTED((round) % 3 + 1)
+// Tuning takes 1.0 to 1.3 ms, more than a tick. So the first reading of a band
+// comes as soon as the receiver has settled, and the second one after the next
+// tick. That one is shifted less, or else a band would take 3 ms and not 2.
+#define SETTLE        200 // us
+#define SECOND(round) (TICK + (round) % 4 * 125)
 
 // The quiet of a band is kept in parts of a dB, and moves by one part per dB
 // and reading. So it follows the readings within half a minute.
@@ -40,7 +42,7 @@ enum {
 };
 
 void listen_start(Listen* listen) {
-    *listen = (Listen){.pause = FIRST(0)};
+    *listen = (Listen){.pause = SETTLE};
 }
 
 static void move_on(Listen* listen) {
@@ -51,7 +53,7 @@ static void move_on(Listen* listen) {
         listen->band = 0;
         listen->rounds++;
     }
-    listen->pause = FIRST(listen->rounds);
+    listen->pause = SETTLE;
 }
 
 static ListenStep stop(Listen* listen, uint32_t now, int strength) {
@@ -80,7 +82,7 @@ static ListenStep watch(Listen* listen, uint32_t now, int strength, bool strong)
     } else {
         *floor += strength - *floor / PARTS;
     }
-    listen->pause = TICK;
+    listen->pause = SECOND(listen->rounds);
     if(++listen->looks < LOOKS) return ListenStay;
     move_on(listen);
     return ListenTune;
@@ -92,7 +94,10 @@ static ListenStep check(Listen* listen, uint32_t now) {
     listen->pause = SHIFTED(now);
     // An AM signal goes off and on much faster than this.
     listen->stop.fm = listen->stop.strong == CHECKS;
-    return listen->stop.fm ? ListenRecordFm : ListenStay;
+    if(!listen->stop.fm) return ListenStay;
+    // What the setting for FM doesn't hear is nothing.
+    listen->stop.strong = 0;
+    return ListenRecordFm;
 }
 
 static ListenStep record(Listen* listen, uint32_t now, bool strong, bool full) {

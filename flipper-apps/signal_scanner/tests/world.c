@@ -550,7 +550,7 @@ uint32_t furi_hal_subghz_set_frequency_and_path(uint32_t value) {
         violate("a frequency that crashes the Flipper");
     }
     own.frequency = value;
-    advance(own.now + 750);
+    advance(own.now + 1140);
     return value;
 }
 

@@ -28,9 +28,9 @@ The cursor stays on its entry when the order changes. If it is on the first row,
 
 ### Listening (R1-R4, R6)
 
-- **Rounds.** The radio visits 315, 345, 390, 433.92, 868.35 and 915 MHz for 2 ms each. The firmware's own call to change the frequency calibrates the receiver, which takes about 0.7 ms. The rest lets the strength settle before two readings. They come 0 to 750 µs after the processor's tick, in turns, because readings at every tick can keep step with a signal whose bits last whole ms, and then always miss it.
+- **Rounds.** The radio visits 315, 345, 390, 433.92, 868.35 and 915 MHz for 2 ms each. The firmware's own call to change the frequency calibrates the receiver. With all that belongs to it, a change takes 1.0 to 1.3 ms on the Flipper, more than a tick of the processor. So the first of two readings comes as soon as the strength has settled, and the second one after the next tick, 0 to 375 µs late in turns, because readings at every tick can keep step with a signal whose bits last whole ms, and then always miss it.
 - **Stop.** A strength 10 dB above the band's own floor stops the round. The floor follows the quiet readings slowly, so that a constant transmitter becomes part of it.
-- **AM or FM.** All bands are watched with the AM setting, the widest one. At a stop, the app records at once and reads the strength 24 times within 2.4 ms. Gaps mean AM. A steady strength means FM: then it loads the FM setting and goes on. So every band gets both, which is more than R2 asks.
+- **AM or FM.** All bands are watched with the AM setting, the widest one. At a stop, the app records at once and reads the strength 24 times within 2.4 ms. Gaps mean AM. A steady strength means FM: then it loads the FM setting and goes on. What that setting doesn't hear counts as nothing: on the Flipper, a steady strength is sometimes gone by then. So every band gets both, which is more than R2 asks.
 - **End.** 40 ms of silence, 3 s, or 4,096 lengths. Then the rounds go on.
 - **Two settings of our own.** They are the firmware's AM650 and FM476 without automatic calibration, because the app has just calibrated. FM also gets four times the data rate (MDMCFG4 0x69 instead of 0x67). The receiver then gives lengths in steps of about 6.5 µs instead of 26.
 - **Rhythm.** After three signals of one device whose distances are multiples of one period, the app expects the next. It is on that frequency, with the right setting, 30 ms before the time, and waits until 30 ms after. Each miss widens this by 20 ms. After five misses it stops expecting. **Cut-off signals count too.** The rounds always come too late for a sensor that sends one short packet, so its first signals are never whole. If only whole signals counted, the simulation would catch 54% instead of 95%.
@@ -82,7 +82,7 @@ The page takes turns, because NFC and 125 kHz share a timer: NFC about 0.5 s, 12
 
 | Question | Answer |
 |---|---|
-| How fast can the receiver change bands (R3, R4)? | About 0.7 ms for the calibration, so 2 ms per band. The simulation catches 95% at 2 ms, 94% at 2.5 ms and 87% at 4 ms. Part 1 measures the real time. If it is too slow, calibration values can be saved per band, with our own SPI calls |
+| How fast can the receiver change bands (R3, R4)? | Measured on 2026-12-25: up to 1.27 ms per change, and 12.1 ms per round of 2 ms per band. The simulation catches 95% at 2 ms, 94% at 2.5 ms and 87% at 4 ms. Saving the calibration per band would be faster still, but the firmware doesn't open the chip's bus to apps |
 | When are two unknown signals one device (R7)? | The rule above. Part 1's recordings set the numbers |
 | What fits in memory (R1, R14, R15)? | The budget above. Part 1 logs the lowest free memory |
 | Can the app load the firmware's card parsers (R16)? | The needed calls are open to apps, and 24 of 27 parsers need nothing from the NFC app. The first step of part 3 proves it on the device |
@@ -105,7 +105,7 @@ Every step is test first. Branch: `feat/signal-scanner`, from `main`.
 
 | Measured | As planned if | Otherwise |
 |---|---|---|
-| Time per round | at most 15 ms | Save the calibration per band, or visit fewer bands |
+| Time per round | at most 15 ms | Visit fewer bands |
 | Time lost to noise | under 10% | Raise the 10 dB |
 | Recordings per band | something real in each | Drop bands that hold only noise |
 | Lowest free memory | at least 24 KB with the manager connected | Smaller buffers, fewer entries |

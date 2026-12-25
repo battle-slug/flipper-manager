@@ -22,10 +22,11 @@ TEST(a_round_reads_every_band_twice) {
     CHECK_EQ(listen.band, 0);
     for(uint32_t band = 0; band < LISTEN_BANDS; band++) {
         CHECK_EQ(listen.band, band);
-        // Tuning takes almost a ms, and the receiver needs a while after it.
-        CHECK(listen.pause >= 1250 && listen.pause < 2000);
+        // Tuning takes up to 1.3 ms, and the receiver needs a while after it. If
+        // the second reading came much later, a band would take 3 ms.
+        CHECK_EQ(listen.pause, 200);
         CHECK_EQ(listen_next(&listen, band * 2 + 1, QUIET, false), ListenStay);
-        CHECK_EQ(listen.pause, 1000);
+        CHECK(listen.pause >= 1000 && listen.pause <= 1375);
         CHECK_EQ(listen_next(&listen, band * 2 + 2, QUIET, false), ListenTune);
     }
     CHECK_EQ(listen.band, 0);
@@ -38,7 +39,7 @@ TEST(the_readings_dont_keep_step_with_a_signal) {
     uint32_t now = begin(&listen), seen = 0;
     for(uint32_t round = listen.rounds; round < 24; round = listen.rounds) {
         while(listen.rounds == round) {
-            if(listen.band == 0) seen |= 1u << listen.pause % 1000 / 250;
+            if(listen.pause >= 1000) seen |= 1u << listen.pause % 1000 / 125;
             listen_next(&listen, ++now, QUIET, false);
         }
     }
@@ -94,11 +95,28 @@ TEST(a_steady_strength_means_fm) {
     CHECK_EQ(step, ListenRecordFm);
     CHECK(listen.stop.fm);
     CHECK(listen.pause >= 1000);
+    CHECK_EQ(listen.stop.strong, 0);
     // In a gap, the receiver gives noise. The recording must know.
     CHECK_EQ(listen_next(&listen, ++now, QUIET, false), ListenStay);
     CHECK(listen.quiet);
     CHECK_EQ(listen_next(&listen, ++now, LOUD, false), ListenStay);
     CHECK(!listen.quiet);
+    CHECK_EQ(listen.stop.strong, 1);
+}
+
+// On the Flipper, a strength often is steady for a while and gone as soon as
+// the setting for FM is there.
+TEST(a_strength_that_the_setting_for_fm_doesnt_have_is_nothing) {
+    Listen listen;
+    uint32_t start = begin(&listen) + 1, now = start;
+    CHECK_EQ(listen_next(&listen, now, LOUD, false), ListenRecord);
+    ListenStep step = ListenStay;
+    while(step == ListenStay) step = listen_next(&listen, now, LOUD, false);
+    CHECK_EQ(step, ListenRecordFm);
+    while(now < start + 11) CHECK_EQ(listen_next(&listen, ++now, QUIET, false), ListenStay);
+    CHECK_EQ(listen_next(&listen, ++now, QUIET, false), ListenEnd);
+    CHECK_EQ(listen.stop.strong, 0);
+    CHECK_EQ(listen.stop.strength, LOUD);
 }
 
 TEST(a_single_gap_is_enough_for_am) {

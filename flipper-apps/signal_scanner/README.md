@@ -14,7 +14,7 @@ This is an early build. It records what it hears on six radio bands, so that the
    390     1   433   412
    868   207   915     0
    Saved   575  Lost   2
-   Round 12.1  Tune 0.81
+   Round 12.1  Tune 1.27
    Free  61K  Back=leave
    ```
 
@@ -59,8 +59,8 @@ It prints how many recordings each band has, which models rtl_433 named, the str
 
 ## How it works
 
-- **Rounds.** The radio visits 315, 345, 390, 433.92, 868.35 and 915 MHz in turns, 2 ms each, and reads the strength twice per visit. The readings come 0, 250, 500 or 750 µs after the processor's tick, so that they don't keep step with a signal.
-- **Stops.** 10 dB more than the band's silence stops the round. If all of 24 readings within 2.4 ms are strong, the signal is FM, otherwise AM. FM is recorded with the firmware's setting for it at 4 times the data rate, because short bits need finer steps.
+- **Rounds.** The radio visits 315, 345, 390, 433.92, 868.35 and 915 MHz in turns, 2 ms each, and reads the strength twice per visit. Changing the band takes most of that. The readings come at different times after the processor's tick, so that they don't keep step with a signal.
+- **Stops.** 10 dB more than the band's silence stops the round. If all of 24 readings within 2.4 ms are strong, the signal is FM, otherwise AM. FM is recorded with the firmware's setting for it at 4 times the data rate, because short bits need finer steps. What that setting doesn't hear counts as nothing.
 - **The end of a stop** is 40 ms of silence, 12 ms if nothing came at all, or 3 s. What still sends after 3 s becomes part of the band's silence, so that it can't block the others.
 - **Two threads.** The radio has one of its own, with a higher priority. The other one writes the files and the screen. Two places for recordings let the radio go on while the SD card is slow.
 

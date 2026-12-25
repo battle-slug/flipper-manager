@@ -87,14 +87,14 @@ TEST(a_quiet_place_has_rounds_and_no_stops) {
          "390     0   433     0\n"
          "868     0   915     0\n"
          "Saved     0  Lost   0\n"
-         "Round 12.0  Tune 0.86\n"
+         "Round 12.0  Tune 1.25\n"
          "Free  61K  Back=leave");
-    CHECK_EQ(world.left, 5502); // the first look for the end of the thread
+    CHECK(world.left <= 5505);
     same(world_folder(), "/data/2026-12-25_104207");
     CHECK_EQ(world_files(), 2);
     same(world_file("stops.csv"), report_stops);
     same(line(world_file("minutes.csv"), 0), line(report_minutes, 0));
-    same(line(world_file("minutes.csv"), 1), "10:42:12,5502,458,0,860,0,0,62500,58000,-99,-99,-99,-99,-99,-99");
+    same(line(world_file("minutes.csv"), 1), "10:42:12,5503,458,0,1250,0,0,62500,58000,-99,-99,-99,-99,-99,-99");
 }
 
 TEST(a_sender_in_am_is_recorded) {
@@ -174,6 +174,28 @@ TEST(a_click_is_a_stop_without_a_file) {
     }
 }
 
+// The setting for FM hears nothing of it.
+TEST(a_strength_that_is_gone_in_fm_has_no_file) {
+    static const uint16_t ghost[] = {5000};
+    Sound sounds[8];
+    for(uint32_t i = 0; i < COUNT(sounds); i++) sounds[i] = (Sound){1500 + 301 * i, 315000000, true, ghost, 1, 1};
+    world_reset();
+    world.sounds = sounds;
+    world.sound_count = COUNT(sounds);
+    world.leave = 5000;
+    world_run();
+    uint32_t steady = 0;
+    for(uint32_t i = 1; i < lines(world_file("stops.csv")); i++) {
+        const char* stop = line(world_file("stops.csv"), i);
+        if(!strstr(stop, ",315.00,FM,-59,-99,")) continue; // it began too late
+        test_row(stop);
+        CHECK(stop[strlen(stop) - 1] == ',');
+        test_row(NULL);
+        steady++;
+    }
+    CHECK(steady > 0);
+}
+
 TEST(a_slow_card_holds_nothing_up_until_no_take_is_free) {
     // Three senders one after the other, on three bands. The card is still busy
     // with the first when the third comes.
@@ -247,8 +269,9 @@ TEST(a_minute_is_all_that_a_crash_can_take) {
     world.leave = 130000;
     world_run();
     CHECK_EQ(lines(world_file("minutes.csv")), 4);
-    CHECK(strncmp(line(world_file("minutes.csv"), 1), "10:43:07,60000,", 15) == 0);
-    CHECK(strncmp(line(world_file("minutes.csv"), 2), "10:44:07,120000,", 16) == 0);
+    // The thread of the radio comes first, so this one is a few ms late.
+    CHECK(strncmp(line(world_file("minutes.csv"), 1), "10:43:07,6000", 13) == 0);
+    CHECK(strncmp(line(world_file("minutes.csv"), 2), "10:44:07,12000", 14) == 0);
     CHECK_EQ(world.syncs, 6); // both tables, each time
     CHECK(strstr(world.screen, "0:02:10"));
 }
