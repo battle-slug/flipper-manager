@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"os/signal"
 
 	"flippermanager/internal/signals"
@@ -33,7 +32,7 @@ func run(ctx context.Context, args []string, out io.Writer) int {
 		fmt.Fprintln(out, "signals [-rtl_433 program] folder")
 		flags.PrintDefaults()
 	}
-	program := flags.String("rtl_433", "rtl_433", "the `program` that names recordings")
+	program := flags.String("rtl_433", "", "the `program` that names recordings, if it isn't in one of the usual folders")
 	if err := flags.Parse(args); err != nil {
 		return 2 // Parse has explained it
 	}
@@ -41,16 +40,21 @@ func run(ctx context.Context, args []string, out io.Writer) int {
 		flags.Usage()
 		return 2
 	}
-	rtl433, err := exec.LookPath(*program)
-	if err != nil {
-		fmt.Fprintf(out, "%v\nInstall it with: brew install rtl_433\n", err)
+	programs := signals.Programs()
+	if *program != "" {
+		programs = []string{*program}
+	}
+	find := signals.FindRTL433(programs...)
+	if decoder, err := find(ctx); err != nil {
+		fmt.Fprintln(out, err)
+		return 1
+	} else if decoder == nil {
+		fmt.Fprintln(out, "rtl_433 isn't there. Install it with: brew install rtl_433")
 		return 1
 	}
-	scan, err := signals.Look(ctx, flags.Arg(0), rtl433)
-	if err != nil {
+	if err := signals.Print(ctx, out, flags.Arg(0), find); err != nil {
 		fmt.Fprintln(out, err)
 		return 1
 	}
-	scan.Print(out)
 	return 0
 }

@@ -71,7 +71,7 @@ The manager must not be used with the build of this morning while that one liste
 - The strongest recordings come first, because they are the most likely to be whole. An opened signal comes before all others.
 - What was read stays in memory until the manager stops: tables, names and values, but no pulses. A folder is read again only if its table has grown.
 - **rtl_433** gets the recording as radio samples through a pipe, as in `cmd/signals`. Its answer has the model, all values, and the number of its decoder, which its own help text describes in words. The manager looks for the program in the path and in Homebrew's two folders, on every visit, so that it needs no restart after an installation.
-- **Shape.** For every recording, with or without rtl_433, the manager works out: packets, how many are the same, the shortest step, the way the bits are coded, and their number. From that and the band follows a guess, such as "a remote control", or that there is no pattern at all.
+- **Shape.** For every recording, with or without rtl_433, the manager works out: packets, how many are the same, the shortest step, the way the bits are coded, and their number. What usually sends like that is not a rule of our own: tried on 516 public recordings of known devices, such rules were wrong more often than right. Instead the page has a small table, counted once from [these recordings](https://github.com/merbanan/rtl_433_tests): how many models of each kind send in the same way on the same band. So it can say "14 of 16 known devices that send like this are weather sensors", or that there are too few to say.
 
 ### Requests
 
@@ -108,7 +108,7 @@ Each step is test first and ends with a commit through the gate.
 
 - [x] **1. The app closes its tables.** `flipper/files.c`: lines wait in memory, and are added every 10 s, every minute and at the end. The fake storage refuses a second opening, as a wait without an end would.
 - [x] **2. Reading over the connection.** `internal/session`: size and content of a file. `internal/device`: readings take their turn with everything else, and fail at once without a connection. The fake Flipper has files, and hangs on one that is open, like the real one.
-- [ ] **3. What a folder says.** `internal/signals`: folders, tables, devices with all values, shape and guess, from any card, so that `cmd/signals` uses the same code. rtl_433's description of its decoders.
+- [x] **3. What a folder says.** `internal/signals`: folders, tables, devices with all values, shape, from any card, so that `cmd/signals` uses the same code. rtl_433's description of its decoders.
 - [ ] **4. The three addresses.** `internal/web`, wired in `internal/manager`, described in `docs/protocol.md`. `cmd/devfake` gets made-up folders, and a stand-in for rtl_433.
 - [ ] **5. The page.** `web/src/signals.ts` and its parts: folders, folder, signal, the picture of the pulses, explanations and links. Browser tests: browse, go back, keyboard, no key reaches the Flipper, no connection, no data, no rtl_433.
 - [ ] **6. On the Flipper, with the owner's OK:** fresh backup, the new build, then the page while it listens. Measure how fast files are read, and whether rounds get slower or recordings get lost.
@@ -118,7 +118,7 @@ Each step is test first and ends with a commit through the gate.
 
 - [ ] With the app listening, the page shows today's folders, and an open folder grows by itself.
 - [ ] A made-up thermometer shows its model, 21.5 °C and 45 %, each with an explanation and a link.
-- [ ] Without rtl_433, every signal still opens with its picture, its numbers and a guess, and one line says how to get names.
+- [ ] Without rtl_433, every signal still opens with its picture, its numbers and what usually sends like that, and one line says how to get names.
 - [ ] No value in the opened signal is without an explanation, and no explanation without a link.
 - [ ] No link contains a device's number or anything else that was recorded.
 - [ ] The page makes no request to another address, in any browser test.

@@ -35,7 +35,7 @@ func folder(t *testing.T) (dir, rtl433 string) {
 	write(t, filepath.Join(dir, "00001.sub"), "Filetype: "+"Flipper SubGhz RAW File\nVersion: 1\nFrequency: 433920000\n"+
 		"Preset: FuriHalSubGhzPresetOok650Async\nProtocol: RAW\nRAW_Data: 500 -1000\n", 0o600)
 	rtl433 = filepath.Join(t.TempDir(), "rtl_433")
-	write(t, rtl433, "#!/bin/sh\ncat >/dev/null\necho '{\"model\":\"Made-Up\",\"id\":1}'\n", 0o700)
+	write(t, rtl433, "#!/bin/sh\necho 'rtl_433 version 1.2'\necho '{\"model\":\"Made-Up\",\"id\":1}'\n", 0o700)
 	return dir, rtl433
 }
 
@@ -49,6 +49,8 @@ func TestNames(t *testing.T) {
 
 func TestRefuses(t *testing.T) {
 	dir, rtl433 := folder(t)
+	broken := filepath.Join(t.TempDir(), "rtl_433")
+	write(t, broken, "#!/bin/sh\necho 'no library'; exit 1\n", 0o700)
 	for name, test := range map[string]struct {
 		args []string
 		code int
@@ -59,6 +61,7 @@ func TestRefuses(t *testing.T) {
 		"another flag":      {[]string{"-x", dir}, 2, "-x"},
 		"no such folder":    {[]string{"-rtl_433", rtl433, dir + "/none"}, 1, "no such file"},
 		"no rtl_433 at all": {[]string{"-rtl_433", rtl433 + "-none", dir}, 1, "brew install rtl_433"},
+		"a broken rtl_433":  {[]string{"-rtl_433", broken, dir}, 1, "no library"},
 	} {
 		if code, printed := start(t, test.args...); code != test.code || !strings.Contains(printed, test.want) {
 			t.Errorf("%s: exit code %d, printed:\n%s", name, code, printed)

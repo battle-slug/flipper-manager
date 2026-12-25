@@ -3,7 +3,11 @@ package signals_test
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -142,23 +146,28 @@ func TestTheAppWritesTheseHeaders(t *testing.T) {
 	}
 }
 
-// standIn writes a program that takes rtl_433's place. It says who sent a
-// recording by its length in ms: 1,000 bytes each, after 50 ms of silence.
+// standIn writes a program that takes rtl_433's place, and returns its path. It
+// says who sent a recording by its length in ms: 1,000 bytes each, after 50 ms of
+// silence.
 func standIn(t *testing.T) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "rtl_433")
 	script := `#!/bin/sh
-[ "$*" = "-c /dev/null -r cs16:- -s 250000 -F json" ] || { echo "asked for $*" >&2; exit 3; }
+echo "rtl_433 version 1.2 (made up) inputs file" >&2
+[ "$*" = "-c /dev/null -R help" ] && { echo '    [07]  Thermo thermometer
+    [12]* Door contact'; exit; }
+[ "$*" = "-c /dev/null -r cs16:- -s 250000 -F json -M protocol" ] || { echo "asked for $*" >&2; exit 3; }
 case $(($(wc -c) / 1000 - 50)) in
-10) echo '{"time":"@0.02s","model":"Thermo-A","id":17,"temperature_C":21.5}'
-    echo '{"time":"@0.03s","model":"Thermo-A","id":17,"temperature_C":21.5}' ;;
-11) echo '{"time":"@0.02s","model":"Thermo-A","id":"0x99"}' ;;
-12) echo '{"time":"@0.02s","model":"Door-B"}' ;;
+10) echo '{"time":"@0.02s","protocol":7,"model":"Thermo-A","id":17,"temperature_C":21.500}'
+    echo '{"time":"@0.03s","protocol":7,"model":"Thermo-A","id":17,"temperature_C":21.500}' ;;
+11) echo '{"time":"@0.02s","protocol":7,"model":"Thermo-A","id":"0x99"}' ;;
+12) echo '{"time":"@0.02s","protocol":12,"model":"Door-B"}' ;;
 13) echo '{"enabled":3}'; echo 'a line of something else' ;;
 14) echo '{"model":' ;;
 15) echo 'out of memory' >&2; exit 1 ;;
+16) echo '{"protocol":7,"model":"Thermo-A","id":17}'; echo '{"protocol":7,"model":"Thermo-A","id":18}' ;;
 esac
 `
+	path := filepath.Join(t.TempDir(), "rtl_433")
 	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -207,21 +216,22 @@ func evening() map[string]string {
 	}
 }
 
-func TestLook(t *testing.T) {
-	scan, err := signals.Look(context.Background(), folder(t, evening()), standIn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+// printed returns what Print says about a folder.
+func printed(t *testing.T, files map[string]string) (string, error) {
+	t.Helper()
 	var out strings.Builder
-	scan.Print(&out)
+	err := signals.Print(t.Context(), &out, folder(t, files), signals.FindRTL433(standIn(t)))
+	return out.String(), err
+}
+
+func TestPrint(t *testing.T) {
 	want := `2026-12-25_104207: 10 min, 8 stops, 6 recordings
 
     Band  Stops  Recordings  Named  Unknown
   315.00      3           2      0        2
   433.92      4           3      3        0
   868.35      1           1      1        0
-Not whole: 00007.sub
-Not in stops.csv: 00008.sub
+Not whole: 00007
 
 Named by rtl_433
     Band  Recordings  Devices  Model
@@ -229,37 +239,29 @@ Named by rtl_433
   868.35           1        1  Door-B
 
 Unknown, the strongest first
-  315.00  00006.sub -65 dBm, 00005.sub -75 dBm
+  315.00  00006 -65 dBm, none; 00005 -75 dBm, none
 
 For the plan
   A round             12.0 ms  at most 15
   Stops                1.0 %   of the time
-  ... for nothing      0.1 %   under 10
+  ... for nothing      0.0 %   under 10
   Longest tuning      0.86 ms
   Lost recordings        2
   Lowest free memory    50 KB  at least 24
 `
-	if out.String() != want {
-		t.Errorf("printed:\n%s\nwant:\n%s", out.String(), want)
+	if got, err := printed(t, evening()); got != want || err != nil {
+		t.Errorf("printed:\n%s\nand %v, want:\n%s", got, err, want)
 	}
 }
 
-func TestLookWithoutAnything(t *testing.T) {
-	scan, err := signals.Look(context.Background(), folder(t, map[string]string{
-		"stops.csv":   stopsHeader,
-		"minutes.csv": minutesHeader,
-	}), standIn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out strings.Builder
-	scan.Print(&out)
-	if want := "2026-12-25_104207: 0 stops, 0 recordings\n"; !strings.HasPrefix(out.String(), want) || strings.Contains(out.String(), "NaN") {
-		t.Errorf("printed %q", out.String())
+func TestPrintWithoutAnything(t *testing.T) {
+	got, err := printed(t, map[string]string{"stops.csv": stopsHeader, "minutes.csv": minutesHeader + "x\n"})
+	if want := "2026-12-25_104207: 0 stops, 0 recordings\nLines that make no sense: 1\n"; got != want || err != nil {
+		t.Errorf("printed %q, %v", got, err)
 	}
 }
 
-func TestOnlyTheStrongestFiveUnknownAreListed(t *testing.T) {
+func TestOnlyTheStrongestFiveUnknownArePrinted(t *testing.T) {
 	files := map[string]string{
 		"stops.csv":   stopsHeader,
 		"minutes.csv": minutesHeader + "22:13:07,41460000,3400000,6000,861,7,2,61000,51200,-101,-99,-99,-99,-101,-101\n",
@@ -269,53 +271,67 @@ func TestOnlyTheStrongestFiveUnknownAreListed(t *testing.T) {
 		files["stops.csv"] += fmt.Sprintf("10:42:08,%d,345.00,AM,%d,-99,240,65,285,%s\n", 1000*i, -90+i, name)
 		files[name] = sub(345000000, am, "5000 -8000")
 	}
-	scan, err := signals.Look(context.Background(), folder(t, files), standIn(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out strings.Builder
-	scan.Print(&out)
-	want := "  345.00  00007.sub -84 dBm, 00006.sub -85 dBm, 00005.sub -86 dBm, 00004.sub -87 dBm, 00003.sub -88 dBm, and 2 more\n"
-	if !strings.Contains(out.String(), want) || !strings.Contains(out.String(), ": 11 h 31 min, 7 stops") {
-		t.Errorf("printed:\n%s", out.String())
+	got, err := printed(t, files)
+	want := "  345.00  00007 -84 dBm, none; 00006 -85 dBm, none; 00005 -86 dBm, none; 00004 -87 dBm, none; 00003 -88 dBm, none; and 2 more\n"
+	if !strings.Contains(got, want) || !strings.Contains(got, ": 11 h 31 min, 7 stops") || err != nil {
+		t.Errorf("printed:\n%s\nand %v", got, err)
 	}
 }
 
-func TestLookFails(t *testing.T) {
-	change := func(name, text string) map[string]string {
-		files := evening()
-		files[name] = text
-		return files
+// Two devices can send at almost the same time.
+func TestTwoDevicesInOneRecording(t *testing.T) {
+	got, err := printed(t, map[string]string{
+		"stops.csv": stopsHeader + "10:42:08,1521,433.92,AM,-59,-99,240,65,285,00001.sub\n",
+		"00001.sub": sub(433920000, am, "8000 -8000"),
+	})
+	if want := "  433.92           1        2  Thermo-A\n"; !strings.Contains(got, want) || err != nil {
+		t.Errorf("printed:\n%s\nand %v", got, err)
 	}
-	without := func(name string) map[string]string {
-		files := evening()
-		delete(files, name)
-		return files
+}
+
+// The summary is of the whole night, and not only of what a page can show.
+func TestPrintCountsAll(t *testing.T) {
+	got, err := printed(t, map[string]string{
+		"stops.csv": stopsHeader + strings.Repeat("10:42:08,1521,433.92,AM,-59,-99,240,0,0,\n", 6000),
+	})
+	if want := "  433.92   6000           0      0        0\n"; !strings.Contains(got, want) || !strings.Contains(got, " 6000 stops,") || err != nil {
+		t.Errorf("printed:\n%s\nand %v", got, err)
 	}
+}
+
+func TestPrintFails(t *testing.T) {
 	for name, test := range map[string]struct {
-		files map[string]string
-		want  string
+		change map[string]string
+		want   string
 	}{
-		"no stops":           {without("stops.csv"), "stops.csv"},
-		"no recording":       {without("00002.sub"), "00002.sub"},
-		"no minutes":         {without("minutes.csv"), "minutes.csv"},
-		"other stops":        {change("stops.csv", "a,b\n1,2\n"), "stops.csv: line 1"},
-		"a stop too short":   {change("stops.csv", stopsHeader+"10:42:08,5\n"), "stops.csv: line 2"},
-		"a band of no MHz":   {change("stops.csv", stopsHeader+"10:42:08,1,x,AM,-59,-99,240,65,285,\n"), "stops.csv: line 2"},
-		"no strength":        {change("stops.csv", stopsHeader+"10:42:08,1,315.00,AM,x,-99,240,65,285,\n"), "stops.csv: line 2"},
-		"no length":          {change("stops.csv", stopsHeader+"10:42:08,1,315.00,AM,-59,-99,x,65,285,\n"), "stops.csv: line 2"},
-		"minutes of words":   {change("minutes.csv", minutesHeader+"10:43:07,a,b,c,d,e,f,g,h,i,j,k,l,m,n\n"), "minutes.csv: line 2"},
-		"an answer cut off":  {change("00001.sub", sub(433920000, am, "7000 -7000")), "00001.sub"},
-		"rtl_433 that fails": {change("00001.sub", sub(433920000, am, "7000 -8000")), "out of memory"},
+		"no table":              {map[string]string{"stops.csv": ""}, "not from this version"},
+		"an answer cut off":     {map[string]string{"00001.sub": sub(433920000, am, "7000 -7000")}, "rtl_433 said"},
+		"rtl_433 that fails":    {map[string]string{"00001.sub": sub(433920000, am, "7000 -8000")}, "out of memory"},
+		"a table that is a lot": {map[string]string{"stops.csv": strings.Repeat("a", 5<<20)}, "too long"},
 	} {
-		_, err := signals.Look(context.Background(), folder(t, test.files), standIn(t))
-		if err == nil || !strings.Contains(err.Error(), test.want) {
+		files := evening()
+		maps.Copy(files, test.change)
+		if _, err := printed(t, files); err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%s: %v, want %q", name, err, test.want)
 		}
 	}
-	stopped, cancel := context.WithCancel(context.Background())
+	stopped, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := signals.Look(stopped, folder(t, evening()), standIn(t)); err == nil {
-		t.Error("Look went on after it was stopped")
+	if err := signals.Print(stopped, io.Discard, folder(t, evening()), signals.FindRTL433()); err == nil {
+		t.Error("Print went on after it was stopped")
+	}
+	if err := signals.Print(t.Context(), io.Discard, t.TempDir()+"/none", signals.FindRTL433()); err == nil {
+		t.Error("a folder that isn't there has no error")
+	}
+	if err := signals.Print(t.Context(), io.Discard, t.TempDir(), signals.FindRTL433()); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("an empty folder: %v", err)
+	}
+	// A link may not lead to other files of this Mac.
+	linked := folder(t, evening())
+	if err := errors.Join(os.Remove(linked+"/minutes.csv"), os.Symlink(folder(t, evening())+"/minutes.csv", linked+"/minutes.csv")); err != nil {
+		t.Fatal(err)
+	}
+	if err := signals.Print(t.Context(), io.Discard, linked, signals.FindRTL433()); err == nil || !strings.Contains(err.Error(), "escapes") {
+		t.Errorf("a link out of the folder: %v", err)
 	}
 }
