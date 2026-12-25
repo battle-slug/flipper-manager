@@ -121,6 +121,8 @@ Signal Scanner, an app that comes with this project, listens on six radio bands 
 
 Many signals stay unknown: noise, parts of a longer message, and devices whose makers keep secret how they send. Then the page says which devices usually send like that. This is a guess.
 
+[The guide to the signals](signals.md) explains the page row by row. It also says how to find out more about an unknown signal, what the app can't hear, and what to do if something doesn't work.
+
 **Keep the recordings to yourself.** They hold what your neighbours' devices send, too.
 
 ## What doesn't work from the browser

@@ -61,6 +61,48 @@ The checks refuse the commit if an app's folder has no Makefile, or has a `GNUma
 
 Xcode 17's AddressSanitizer hangs before `main` on macOS 26. So `make check` takes both sanitizers from Xcode's clang only where they work, and otherwise from Homebrew's LLVM clang, which it finds with `brew --prefix llvm`. To decide, it builds two small programs with both sanitizers and runs them, with 5 seconds for each step: one reads past an array, the other adds 1 to the largest int. A compiler counts only if each sanitizer reports its error and stops the program. If neither compiler counts, `make check` fails, and so does every commit, with the message to install Homebrew's LLVM: `brew install llvm`. The Makefile sets the sanitizers' options itself, so that a report always fails the run. The coverage keeps Xcode's clang, and the `llvm-profdata` and `llvm-cov` in that compiler's own folder read it. [SD Card Reader's README](../flipper-apps/sd_card_reader/README.md#which-compiler) has the details.
 
+## The signals
+
+How a signal gets from the air to the page:
+
+| Step | Where |
+|---|---|
+| Signal Scanner visits the bands, stops at a signal, tells AM from FM, and finds its end | `core/listen.c` of [the app](../flipper-apps/signal_scanner/README.md#how-it-works), with the calls to the radio in `flipper/radio.c` |
+| It writes the recordings and tables | `core/recording.c`, `core/report.c`, `flipper/files.c` |
+| The manager reads these files over USB, in turns with the keys and the picture | `internal/session`, `internal/device` |
+| It remembers what it has read, and reads only what is new | `library.go` and `tables.go` in `internal/signals` |
+| It takes splinters of noise out of a weak signal, and looks for packets and their pattern | `recording.go`, `shape.go` |
+| It reads the message: KeeLoq by itself, everything else with rtl_433 | `keeloq.go`, `decoder.go` |
+| It answers the page | `internal/web/signals.go`, see [the protocol](protocol.md) |
+| The page explains it | `web/src`: `signals.ts` asks and `views.ts` lays out, `devices.ts`, `values.ts`, `kinds.ts` and `facts.ts` explain, `pulses.ts` draws |
+
+`cmd/signals` uses the same code for a folder on your Mac.
+
+| To change | Go to |
+|---|---|
+| What the page says about a value, such as the temperature | `web/src/values.ts`. A value that isn't there appears under rtl_433's name for it |
+| The kinds of devices | `web/src/kinds.ts`. The first kind whose words fit counts |
+| What the page says about a band, the strength or the pattern | `web/src/facts.ts` |
+| A link | `web/src/links.ts`. Open it once before you commit it. Never put anything from a recording into a link |
+| The version of rtl_433 that the links lead to | `web/src/decoders.ts`. It names the source file that knows each model, so change the version and the list together |
+| The bands | `listen_bands` in `core/listen.c`, the columns in `core/report.c` and `internal/signals/tables.go`, and `web/src/facts.ts` |
+
+For a device that rtl_433 doesn't know, write a reader such as `internal/signals/keeloq.go`, and call it in `library.go`. Work from the maker's papers. rtl_433 is under the GPL, and this project isn't, so copy nothing from it.
+
+**Never test with your own recordings.** They hold what your neighbours' devices send. `internal/fakesignals` makes signals up and stands in for rtl_433, and `tests/street.c` does the same for the app. To see made-up signals on the page, start `go run ./cmd/devfake` and type `evening`, which records two folders full. Or type `listen`, and then `hear` with `thermometer`, `remote`, `garage`, `door`, `tyre`, `station`, `hiss` or `nothing`. `rtl_433 off` shows the page without rtl_433.
+
+### What the Flipper's receiver really does
+
+All of this was measured on a Flipper with firmware 1.5.1, and each point has once led to a mistake. The made-up receivers do the same, so that a test fails if the code forgets it.
+
+- **The strength is slow in AM.** After its start, the receiver gives it right once. Then it follows the signal within about 10 ms, so it doesn't show the gaps between pulses. With the setting for FM it follows every pulse.
+- **Some remote controls begin with a carrier** of about 10 ms. That has no gaps, so it looks like FM.
+- **All lengths have steps:** 33 µs in AM, and 6.5 µs in FM as the app sets it. Noise has them too. So in AM, a pattern with a step under 40 µs is the receiver's and not a sender's.
+- **A weak signal in AM is full of splinters** shorter than 150 µs. With them, rtl_433 finds nothing, or a message that nobody has sent.
+- **A long signal raises the silence of its band.** Without a way back, the band stays deaf to weaker senders.
+- **The firmware makes everybody wait for a file that is open.** So the app opens its tables only to add lines.
+- **rtl_433 knows KeeLoq only after 12 pulses,** and some remote controls begin with 10. It reports the packets of some devices one by one, and those of others as one message.
+
 ## Your own private words
 
 Your Mac can't know every word that is private to you. Add the others to `.git/info/private-terms`, one per line, and remarks on lines of their own that start with `#`. Git never commits that file. These belong there:

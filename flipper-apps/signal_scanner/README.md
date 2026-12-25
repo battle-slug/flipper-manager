@@ -25,7 +25,7 @@ This is an early build. It records what it hears on six radio bands, so that the
 |---|---|
 | 315 to 915 | How often each band, in MHz, had something strong enough to stop for |
 | Saved | Recordings on the SD card |
-| Lost | Signals that came while both places for a recording were still full |
+| Lost | Signals that came while all three places for a recording were still full |
 | Round | How long one round of all bands takes, in ms, without the stops |
 | Tune | The longest change to another band, in ms |
 | Free | Memory that is left |
@@ -64,7 +64,7 @@ It prints how many recordings each band has, which models rtl_433 named, the str
 - **Stops.** 7 dB more than the band's silence stops the round. A band whose noise does that again and again needs more, up to 14 dB, until it stops for nothing only about every 12 s.
 - **AM or FM.** After a stop, the app looks at the receiver's data 24 times within 3 ms. Without a single gap the signal is FM, otherwise AM. The strength can't tell: after its start, the receiver gives it right once, and then follows too slowly to show the gaps between pulses. Some remote controls begin with a carrier of about 10 ms, which has no gap either. But with the setting for FM, the strength follows each pulse. So if it goes away 6 times within 50 ms, the signal is AM after all, and the recording begins anew.
 - **How long a signal lasts.** In AM, for as long as its pulses come evenly: 12 lengths in a row of at least 0.1 ms, or 24 of at most 0.15 ms. Noise has short and long ones side by side. Tried on [public recordings](https://github.com/merbanan/rtl_433_tests) of 121 models, this follows 118 to their end. In FM, for as long as the signal is strong. 40 ms without either end the recording.
-- **FM** is recorded with the firmware's setting for it at 4 times the data rate, because short bits need finer steps. What that setting doesn't hear counts as nothing.
+- **FM** is recorded with the firmware's setting for it at 4 times the data rate, because short bits need finer steps: 6.5 µs, not 26. In AM the steps are 33 µs. What the setting doesn't hear counts as nothing.
 - **The end of a stop** is 40 ms of silence, 12 ms if nothing came at all, or 3 s. What still sends after 3 s becomes part of the band's silence, so that it can't block the others. When it has been away for 0.4 s, the band has its old silence again.
 - **Two threads.** The radio has one of its own, with a higher priority. The other one writes the files and the screen. Three places for recordings let the radio go on while the SD card is slow.
 
@@ -77,9 +77,18 @@ The code is in two parts: `core/` decides and writes texts, without any call to 
 
 The tests have a street of nine made-up senders, of which the rounds must catch at least 45%, and a fake Flipper with two threads on one clock, a receiver, an SD card that can be slow or fail at any call, and sounds on the air. All signals in them are made up.
 
-## What only the Flipper can show
+## Measured on a Flipper
 
-- How long a change of band takes. The plan needs a round of at most 15 ms.
-- How much of the time noise takes, and which bands have anything at all.
-- Whether the memory lasts while the Flipper is connected to the manager.
-- Which devices the recordings name.
+45 minutes in one place, with firmware 1.5.1 and the manager connected:
+
+| | Measured | Planned |
+|---|---|---|
+| One round of all bands | 12.9 ms | at most 15 ms |
+| Longest change of band | 1.33 ms | |
+| Time at stops for nothing | 1.2% | under 10% |
+| Lowest free memory | 49 KB | at least 24 KB |
+| Signals lost, next to 43 recordings | 4 | |
+
+The page had names for six of the recordings: a thermometer and a remote control. Reading the recordings over USB meanwhile made a round 1% longer.
+
+Not tested yet: a whole night, and a remote control that begins with a carrier. The app's way to record those in AM has only met made-up signals so far.

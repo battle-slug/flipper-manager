@@ -1,6 +1,6 @@
 # Flipper Manager
 
-Flipper Manager shows the live screen of a Flipper Zero in your browser and lets you use the Flipper from your Mac. Connect it with a USB cable, and you can press its buttons with the mouse or the keyboard, see its firmware, battery and SD card, and open the apps on its SD card. With the SD Card Reader app that comes with it, the Flipper's SD card shows up in Finder as **Flipper_SD**, so you can copy files to it and from it. With the Set My Watch app, the Flipper sends your Mac's time to a [radio-controlled watch](docs/setup.md#set-a-radio-controlled-watch). With Signal Scanner, an early build, it records what sends around it, and the page [explains every signal](docs/setup.md#see-what-sends-around-you). The manager asks before it closes an app that is open. It is one Go program with the page built in, and nothing leaves your Mac.
+Flipper Manager shows the live screen of a Flipper Zero in your browser and lets you use the Flipper from your Mac. Connect it with a USB cable, and you can press its buttons with the mouse or the keyboard, see its firmware, battery and SD card, and open the apps on its SD card. With the SD Card Reader app that comes with it, the Flipper's SD card shows up in Finder as **Flipper_SD**, so you can copy files to it and from it. With the Set My Watch app, the Flipper sends your Mac's time to a [radio-controlled watch](docs/setup.md#set-a-radio-controlled-watch). With Signal Scanner, an early build, it records what sends around it, and the page [explains every signal](docs/signals.md). The manager asks before it closes an app that is open. It is one Go program with the page built in, and nothing leaves your Mac.
 
 ![Flipper Manager in a browser: the Flipper's name, firmware, battery and SD card at the top, the app list on the left, and the Flipper's main menu on the live screen with its six buttons below](docs/images/main.png)
 
@@ -46,7 +46,7 @@ Your browser opens `http://127.0.0.1:47800`, and the Flipper's screen appears af
 
 To stop it, press Control-C in its Terminal window, or close the window. The app that is open on the Flipper stays open. Stop the manager before you update the Flipper's firmware.
 
-[docs/setup.md](docs/setup.md) explains the first start on a Mac laptop, firmware updates, how to [see the SD card in Finder](docs/setup.md#see-the-sd-card-in-finder) and [what sends around you](docs/setup.md#see-what-sends-around-you), and what to do when the page shows a problem.
+[docs/setup.md](docs/setup.md) explains the first start on a Mac laptop, firmware updates, how to [see the SD card in Finder](docs/setup.md#see-the-sd-card-in-finder) and [what sends around you](docs/setup.md#see-what-sends-around-you), and what to do when the page shows a problem. [docs/signals.md](docs/signals.md) is the guide to the recorded signals: how to read them, and how to find out more about an unknown one.
 
 ## Limits
 
