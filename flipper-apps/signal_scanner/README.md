@@ -42,7 +42,7 @@ Each start makes a folder of its own, `apps_data/signal_scanner/2026-12-25_10420
 - **`minutes.csv`** has a line for every minute: how many rounds, how long the stops took, the longest change of band, recordings saved and lost, memory, and the silence of each band.
 - **`00001.sub`** and so on, up to 3,000, are the recordings. They are in the Flipper's own format for raw signals.
 
-A crash takes at most the last minute of the two tables.
+A crash takes at most the last 10 seconds of the two tables. The app opens them only to add lines, because the firmware makes everybody else wait for a file that is open. So the manager can read them over USB while the app listens.
 
 **Keep the recordings to yourself.** They hold what your neighbours' devices send too. They don't belong in this repository.
 

@@ -101,6 +101,8 @@ static void run(App* app) {
         seconds = (furi_get_tick() - start) / 1000;
         if(seconds == last) continue;
         count(&report, radio, &files, start);
+        // A crash can take no more than 10 seconds of lines.
+        if(seconds / 10 != last / 10) files_keep(&files);
         if(seconds / 60 != last / 60) files_minute(&files, &report);
         show(app, &report);
     }

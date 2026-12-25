@@ -29,7 +29,7 @@ typedef struct {
     bool fails_once; // only that call fails
     // What happened.
     uint32_t storage_calls;
-    uint32_t syncs;
+    uint32_t waited; // ms, the longest from a signal to its line in the table
     char screen[256]; // the last draw
     uint32_t left; // ms after the start at which the app ended
     uint32_t violations;

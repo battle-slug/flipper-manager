@@ -13,6 +13,9 @@
 
 #include "check.h"
 
+#undef malloc
+#undef free
+
 int32_t signal_scanner_app(void* argument);
 
 World world;
@@ -51,6 +54,7 @@ struct FuriMutex {
 struct File {
     bool allocated;
     size_t open; // 1 more than the number of the stored file, or 0
+    uint64_t since; // the last time it was opened or written
 };
 struct Storage {
     int unused;
@@ -89,7 +93,8 @@ static struct {
     struct FuriMessageQueue queues[2];
     struct FuriMutex mutex;
     struct ViewPort view_port;
-    struct File files[3];
+    struct File file;
+    int memory; // pieces that the app has
     // The receiver.
     bool set, fm, calibrates, receiving, async, asleep;
     uint32_t frequency;
@@ -601,6 +606,18 @@ void furi_hal_subghz_sleep(void) {
     own.asleep = true;
 }
 
+// Memory.
+
+void* counted_malloc(size_t size) {
+    own.memory++;
+    return malloc(size);
+}
+
+void counted_free(void* memory) {
+    if(memory) own.memory--;
+    free(memory);
+}
+
 // The SD card.
 
 // card is a call to the storage service, which works while the caller waits.
@@ -614,13 +631,9 @@ static bool card(uint32_t ms) {
 
 File* storage_file_alloc(Storage* s) {
     if(s != &storage) violate("another storage");
-    for(int i = 0; i < 3; i++) {
-        if(own.files[i].allocated) continue;
-        own.files[i] = (struct File){.allocated = true};
-        return &own.files[i];
-    }
-    violate("a file too many");
-    return &own.files[0];
+    if(own.file.allocated) violate("a file too many");
+    own.file = (struct File){.allocated = true};
+    return &own.file;
 }
 
 void storage_file_free(File* file) {
@@ -631,13 +644,19 @@ void storage_file_free(File* file) {
 
 bool storage_file_open(File* file, const char* path, FS_AccessMode access_mode, FS_OpenMode open_mode) {
     if(file->open) violate("a file opened twice");
-    if(access_mode != FSAM_WRITE || open_mode != FSOM_CREATE_NEW) violate("a file opened in another way");
+    if(access_mode != FSAM_WRITE || (open_mode != FSOM_CREATE_NEW && open_mode != FSOM_OPEN_APPEND)) {
+        violate("a file opened in another way");
+    }
     if(!card(0)) return false;
     size_t length = strlen(folder);
     if(!length || strncmp(path, folder, length) != 0 || path[length] != '/') violate("a file outside the folder");
+    file->since = own.now;
     for(size_t i = 0; i < stored_count; i++) {
-        if(strcmp(stored[i].path, path) == 0) return false;
+        if(strcmp(stored[i].path, path) != 0) continue;
+        if(open_mode == FSOM_OPEN_APPEND) file->open = i + 1;
+        return file->open;
     }
+    if(open_mode == FSOM_OPEN_APPEND) violate("lines for a table without its first one");
     stored = realloc(stored, (stored_count + 1) * sizeof *stored);
     stored[stored_count] = (Stored){.text = calloc(1, 1)};
     snprintf(stored[stored_count].path, sizeof stored->path, "%s", path);
@@ -645,23 +664,31 @@ bool storage_file_open(File* file, const char* path, FS_AccessMode access_mode, 
     return true;
 }
 
+// time_lines notes how long the lines of stops.csv have waited. Their second
+// field is the time of the signal, in ms since the start.
+static void time_lines(const char* text) {
+    for(const char* at = text; *at; at = strchr(at, '\n') + 1) {
+        uint32_t ms = (uint32_t)atoi(strchr(at, ',') + 1), waited = (uint32_t)(own.now / 1000) - ms;
+        if(ms && waited > world.waited) world.waited = waited;
+    }
+}
+
 size_t storage_file_write(File* file, const void* buff, size_t bytes_to_write) {
     if(!card(world.write_ms) || !file->open) return 0;
     Stored* to = &stored[file->open - 1];
     to->text = realloc(to->text, to->size + bytes_to_write + 1);
     memcpy(to->text + to->size, buff, bytes_to_write);
+    to->text[to->size + bytes_to_write] = 0;
+    if(strstr(to->path, "stops.csv")) time_lines(to->text + to->size);
     to->size += bytes_to_write;
-    to->text[to->size] = 0;
+    file->since = own.now;
     return bytes_to_write;
-}
-
-bool storage_file_sync(File* file) {
-    world.syncs++;
-    return card(0) && file->open;
 }
 
 bool storage_file_close(File* file) {
     bool ok = card(0) && file->open;
+    // On the Flipper, whoever wants to read it waits until now.
+    if(file->open && own.now - file->since > 100000) violate("a file kept open");
     file->open = 0;
     return ok;
 }
@@ -693,8 +720,7 @@ void world_run(void) {
     world.left = (uint32_t)(own.now / 1000);
     if(!own.asleep || own.insomnia || own.uncharged) violate("the receiver left on, or the power changed");
     if(own.thread.allocated || own.queues[0].allocated || own.queues[1].allocated || own.mutex.allocated ||
-       own.view_port.allocated || own.records || own.critical || own.files[0].allocated || own.files[1].allocated ||
-       own.files[2].allocated) {
+       own.view_port.allocated || own.records || own.critical || own.memory || own.file.allocated) {
         violate("something not given back");
     }
     test_row(world.violation);

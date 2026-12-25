@@ -263,16 +263,28 @@ TEST(back_in_the_middle_of_a_signal_saves_what_there_is) {
     CHECK(world_file("00001.sub") && packets(world_file("00001.sub"), am, COUNT(am)) >= 8);
 }
 
-TEST(a_minute_is_all_that_a_crash_can_take) {
+// The firmware lets nobody read a file that is open, and makes them wait. So
+// the tables are closed, but for the moment in which lines are added.
+TEST(others_can_read_the_tables_while_it_listens) {
+    const Sound sounds[] = {
+        {500, 433920000, false, am, COUNT(am), 3},
+        {9100, 433920000, false, am, COUNT(am), 3},
+        {10900, 433920000, false, am, COUNT(am), 3},
+        {60500, 433920000, false, am, COUNT(am), 3},
+        {121000, 433920000, false, am, COUNT(am), 3},
+    };
     world_reset();
+    world.sounds = sounds;
+    world.sound_count = COUNT(sounds);
     world.first_tick = UINT32_MAX - 90000; // the tick wraps meanwhile
     world.leave = 130000;
     world_run();
+    CHECK_EQ(lines(world_file("stops.csv")), 6);
+    CHECK(world.waited > 5000 && world.waited < 10500);
     CHECK_EQ(lines(world_file("minutes.csv")), 4);
     // The thread of the radio comes first, so this one is a few ms late.
     CHECK(strncmp(line(world_file("minutes.csv"), 1), "10:43:07,6000", 13) == 0);
     CHECK(strncmp(line(world_file("minutes.csv"), 2), "10:44:07,12000", 14) == 0);
-    CHECK_EQ(world.syncs, 6); // both tables, each time
     CHECK(strstr(world.screen, "0:02:10"));
 }
 
@@ -318,7 +330,10 @@ TEST(a_folder_takes_no_more_than_3000_recordings) {
     take.recording.count = 15;
     files_take(&files, &take, 0, 0);
     CHECK_EQ(files.saved, 0);
+    // No line is lost when more come than there is room for.
     files_close(&files);
+    CHECK_EQ(lines(world_file("stops.csv")), FILES_MAX + 4);
+    same(line(world_file("stops.csv"), FILES_MAX + 3), "00:00:00,0,315.00,AM,0,0,0,5,15,");
     CHECK_EQ(world.violations, 0);
     world_reset();
 }

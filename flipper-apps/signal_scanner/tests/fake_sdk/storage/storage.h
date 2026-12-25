@@ -10,5 +10,4 @@
 #define APP_DATA_PATH(path) "/data/" path
 
 size_t storage_file_write(File* file, const void* buff, size_t bytes_to_write);
-bool storage_file_sync(File* file);
 bool storage_simply_mkdir(Storage* storage, const char* path);
