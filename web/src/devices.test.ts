@@ -32,7 +32,7 @@ test('says how sure the name is', () => {
 
 test('links a model to the decoder that describes it', () => {
   const address = (model: string) => deviceFacts({ ...thermometer, model })[0]!.links[0]!.href
-  expect(address('Nexus-TH')).toBe('https://github.com/merbanan/rtl_433/blob/master/src/devices/nexus.c')
+  expect(address('Nexus-TH')).toBe('https://github.com/merbanan/rtl_433/blob/25.12/src/devices/nexus.c')
   expect(address('Something-New')).toBe('https://github.com/merbanan/rtl_433/tree/master/src/devices')
   expect(decoderFile('Honeywell-Security')).toBe('honeywell')
 })

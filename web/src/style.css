@@ -761,6 +761,7 @@ canvas {
 
     /* Its name and the value on the left, what they mean on the right. */
     & dd:last-child {
+      align-content: start;
       gap: 6px;
 
       @container (min-width: 600px) {
@@ -800,6 +801,7 @@ canvas {
   }
 
   & details summary {
+    margin-bottom: 10px;
     font-size: 15px;
   }
 

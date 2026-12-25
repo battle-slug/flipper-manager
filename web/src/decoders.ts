@@ -1,7 +1,10 @@
+/** The version of rtl_433 that the names are from. A link to it can't break. */
+export const decoderVersion = '25.12'
+
 /**
  * Which file of rtl_433's sources knows which models. Each file describes the
- * message, and often the makers and the device. Names only, from version 25.12:
- * first the file, then its models.
+ * message, and often the makers and the device. Names only, first the file, then
+ * its models.
  */
 const files = `
   abmt Basics-Meat

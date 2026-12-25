@@ -1,4 +1,4 @@
-import { decoderFile } from './decoders'
+import { decoderFile, decoderVersion } from './decoders'
 import type { Fact } from './facts'
 import { alike, kindFrom, kinds } from './kinds'
 import { type Link, links } from './links'
@@ -18,7 +18,7 @@ export const reading = ({ decoder, values }: Device): string =>
 function described(model: string): Link {
   const file = decoderFile(model)
   return file
-    ? { text: 'How this device sends: its decoder in rtl_433', href: `https://github.com/merbanan/rtl_433/blob/master/src/devices/${file}.c` }
+    ? { text: 'How this device sends: its decoder in rtl_433', href: `https://github.com/merbanan/rtl_433/blob/${decoderVersion}/src/devices/${file}.c` }
     : links.decoders
 }
 
