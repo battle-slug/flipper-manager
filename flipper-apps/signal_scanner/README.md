@@ -46,6 +46,17 @@ A crash takes at most the last minute of the two tables.
 
 **Keep the recordings to yourself.** They hold what your neighbours' devices send too. They don't belong in this repository.
 
+## Who sent it
+
+On your Mac, [rtl_433](https://github.com/merbanan/rtl_433) knows several hundred kinds of sensors. Copy the folder to your Mac, outside this repository, and let it name the recordings:
+
+```
+brew install rtl_433
+go run ./cmd/signals ~/Desktop/2026-12-25_104207
+```
+
+It prints how many recordings each band has, which models rtl_433 named, the strongest recordings that stay unknown, and how the listening went. It writes nothing to the disk.
+
 ## How it works
 
 - **Rounds.** The radio visits 315, 345, 390, 433.92, 868.35 and 915 MHz in turns, 2 ms each, and reads the strength twice per visit. The readings come 0, 250, 500 or 750 µs after the processor's tick, so that they don't keep step with a signal.
