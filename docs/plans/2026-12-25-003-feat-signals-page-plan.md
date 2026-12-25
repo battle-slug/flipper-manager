@@ -1,7 +1,7 @@
 ---
 title: "feat: Signal Scanner's data on the manager's page, explained"
 type: feat
-status: active
+status: completed
 date: 2026-12-25
 origin: docs/brainstorms/2026-12-25-signals-page-requirements.md
 ---
@@ -111,18 +111,22 @@ Each step is test first and ends with a commit through the gate.
 - [x] **3. What a folder says.** `internal/signals`: folders, tables, devices with all values, shape, from any card, so that `cmd/signals` uses the same code. rtl_433's description of its decoders.
 - [x] **4. The three addresses.** `internal/web`, wired in `internal/manager`, described in `docs/protocol.md`. `cmd/devfake` gets made-up folders, and a stand-in for rtl_433.
 - [x] **5. The page.** `web/src/signals.ts` and its parts: folders, folder, signal, the picture of the pulses, explanations and links. Browser tests: browse, go back, keyboard, no key reaches the Flipper, no connection, no data, no rtl_433.
-- [ ] **6. On the Flipper, with the owner's OK:** fresh backup, the new build, then the page while it listens. Measure how fast files are read, and whether rounds get slower or recordings get lost.
+- [x] **6. On the Flipper, with the owner's OK:** fresh backup, the new build, then the page while it listens. Measure how fast files are read, and whether rounds get slower or recordings get lost.
+  - Half an hour on 2026-12-25, by the owner's choice without another backup. The first 15 minutes alone: 12.73 ms a round, nothing recorded, nothing lost. Then 15 minutes with the page open: 12.84 ms a round, 29 recordings, 3 lost, at least 49 KB of memory free. So reading costs the rounds about 1%.
+  - The list of folders came after 0.13 s, the open folder with its 421 signals after 0.6 s, and a recording with 3,913 lengths after 0.9 s. Reading all 29 recordings, 160 KB, took 2.2 s. The four keys that were pressed meanwhile brought their pictures after 0.08 to 0.13 s, and without reading after 0.02 to 0.07 s.
+  - The recordings showed what the page explained badly: a remote control was "perhaps a weather sensor", a strong sender after a stronger one "far away", and noise an alarm sensor. That is repaired.
+  - The manager now reads KeeLoq itself, which many remote controls use. rtl_433 expects a longer wake-up than some of them send.
 - [x] **7. Words.** `README.md`, `docs/setup.md` (rtl_433), the app's README. Open every link once.
 
 ## Acceptance criteria
 
-- [ ] With the app listening, the page shows today's folders, and an open folder grows by itself.
+- [x] With the app listening, the page shows today's folders, and an open folder grows by itself.
 - [x] A made-up thermometer shows its model, 21.5 °C and 45 %, each with an explanation and a link.
 - [x] Without rtl_433, every signal still opens with its picture, its numbers and what usually sends like that, and one line says how to get names.
 - [x] No value in the opened signal is without an explanation, and no explanation without a link.
 - [x] No link contains a device's number or anything else that was recorded.
 - [x] The page makes no request to another address, in any browser test.
-- [ ] Reading a folder never delays a key by more than the time for one file.
+- [x] Reading a folder never delays a key by more than the time for one file.
 - [x] A name outside the app's folder is refused, whatever the page asks for.
 
 ## Risks

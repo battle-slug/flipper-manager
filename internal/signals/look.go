@@ -93,7 +93,7 @@ func (c Contents) print(out io.Writer, name string) {
 	bands := map[string]*band{}
 	senders := map[sender][]Signal{}
 	unnamed := map[string][]Signal{}
-	recordings, forNothing := 0, 0
+	recordings, heard := 0, 0
 	var broken []string
 	for _, s := range slices.Backward(c.Signals) {
 		if bands[s.Band] == nil {
@@ -101,13 +101,15 @@ func (c Contents) print(out io.Writer, name string) {
 		}
 		b := bands[s.Band]
 		b.stops++
+		if s.File != "" {
+			heard += s.Length
+		}
 		switch s.State {
 		case Broken:
 			broken = append(broken, s.File)
 			continue
 		case Read:
 		default:
-			forNothing += s.Length
 			continue
 		}
 		recordings++
@@ -146,7 +148,7 @@ func (c Contents) print(out io.Writer, name string) {
 	printSenders(out, senders)
 	printUnnamed(out, unnamed)
 	if c.Totals != nil {
-		c.Totals.print(out, forNothing)
+		c.Totals.print(out, heard)
 	}
 }
 
@@ -164,7 +166,7 @@ func printSenders(out io.Writer, senders map[sender][]Signal) {
 	if len(senders) == 0 {
 		return
 	}
-	fmt.Fprintln(out, "\nNamed by rtl_433\n    Band  Recordings  Devices  Model")
+	fmt.Fprintln(out, "\nNamed\n    Band  Recordings  Devices  Model")
 	keys := slices.SortedFunc(maps.Keys(senders), func(a, b sender) int {
 		return cmp.Or(len(senders[b])-len(senders[a]), cmp.Compare(a.band, b.band), cmp.Compare(a.model, b.model))
 	})
@@ -213,8 +215,9 @@ func printUnnamed(out io.Writer, unnamed map[string][]Signal) {
 	}
 }
 
-// print has the numbers that settle the plan's open questions.
-func (t Totals) print(out io.Writer, forNothing int) {
+// print has the numbers that settle the plan's open questions. The recordings together
+// last for heard ms, and all other time at stops was for nothing.
+func (t Totals) print(out io.Writer, heard int) {
 	total := float64(max(1, t.MS))
 	fmt.Fprintf(out, "\nFor the plan\n"+
 		"  A round            %5.1f ms  at most 15\n"+
@@ -225,6 +228,6 @@ func (t Totals) print(out io.Writer, forNothing int) {
 		"  Lowest free memory %5d KB  at least 24\n",
 		float64(t.MS-t.Stopped)/float64(max(1, t.Rounds)),
 		100*float64(t.Stopped)/total,
-		100*float64(forNothing)/total,
+		100*float64(max(0, t.Stopped-heard))/total,
 		float64(t.Tune)/1000, t.Lost, t.Least/1024)
 }

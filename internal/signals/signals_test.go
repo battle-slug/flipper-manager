@@ -233,7 +233,7 @@ func TestPrint(t *testing.T) {
   868.35      1           1      1        0
 Not whole: 00007
 
-Named by rtl_433
+Named
     Band  Recordings  Devices  Model
   433.92           3        2  Thermo-A
   868.35           1        1  Door-B
@@ -244,7 +244,7 @@ Unknown, the strongest first
 For the plan
   A round             12.0 ms  at most 15
   Stops                1.0 %   of the time
-  ... for nothing      0.0 %   under 10
+  ... for nothing      0.7 %   under 10
   Longest tuning      0.86 ms
   Lost recordings        2
   Lowest free memory    50 KB  at least 24
@@ -257,6 +257,17 @@ For the plan
 func TestPrintWithoutAnything(t *testing.T) {
 	got, err := printed(t, map[string]string{"stops.csv": stopsHeader, "minutes.csv": minutesHeader + "x\n"})
 	if want := "2026-12-25_104207: 0 stops, 0 recordings\nLines that make no sense: 1\n"; got != want || err != nil {
+		t.Errorf("printed %q, %v", got, err)
+	}
+}
+
+func TestRecordingsAfterTheLastTotals(t *testing.T) {
+	got, err := printed(t, map[string]string{
+		"stops.csv":   stopsHeader + "10:43:09,61000,433.92,AM,-61,-99,250,65,285,00001.sub\n",
+		"minutes.csv": minutesHeader + "10:43:07,60000,4900,40,850,1,0,62500,60000,-99,-99,-99,-99,-101,-101\n",
+		"00001.sub":   sub(433920000, am, "5000 -6000"),
+	})
+	if !strings.Contains(got, "... for nothing      0.0 %") || err != nil {
 		t.Errorf("printed %q, %v", got, err)
 	}
 }

@@ -100,18 +100,24 @@ Every step is test first. Branch: `feat/signal-scanner`, from `main`.
 - [x] **1.3 `core/recording.c` and `core/report.c`:** lengths to `.sub` text, at most 512 per line. One line of `stops.csv` per stop: time, band, strength, floor, AM or FM, length, number of lengths, file. One line of `minutes.csv` per minute: rounds, time spent on stops, the longest tuning, recordings saved and lost, free memory, floors. And the text of the screen.
 - [x] **1.4 `flipper/`:** `radio.c` (thread, settings, recording), `files.c`, and `signal_scanner.c` with one screen: time, stops per band, recordings, time per round, free memory. The fakes crash as the firmware does, for example when TIM2 is taken twice.
 - [x] **1.5 `cmd/signals` and `internal/signals`** on the Mac: reads a folder of recordings, rebuilds radio samples from the lengths, runs rtl_433 on them, and prints a table of what it named, how often, and what stayed unknown. rtl_433 gets the samples through a pipe, so nothing is written to the disk. Tests use made-up recordings and a stand-in for rtl_433.
-- [ ] **1.6 On the Flipper, with the owner's OK:** about an hour at the owner's place, then a night. Copy the folder to the Mac, outside the repository, and name the recordings.
+- [x] **1.6 On the Flipper, with the owner's OK:** about an hour at the owner's place, then a night. Copy the folder to the Mac, outside the repository, and name the recordings.
   - The first hour, on 2026-12-25: 296,765 rounds of 12.1 ms, no recording lost, at least 49 KB of memory free, and the battery still full. But only 76 stops and 6 recordings, none with a name. The numbers showed why. A thermometer stopped the app 13 times within a second, 12 times it was taken for FM, and the only recording ended after 42 ms. The receiver tells the strength right only once after its start, and then follows it over some 10 ms. The rules, the simulated street and the fake Flipper all took it for quick. Now both simulations are as slow as the real one, the data tell AM from FM, and even pulses keep a signal.
+  - Half an hour with that build, on the same day: 138,877 rounds of 12.8 ms, and 421 stops that took 1.7% of the time. 29 recordings, 3 lost. Six have a name: three of a thermometer, three of a remote control. It showed three more mistakes. A signal that begins with a carrier was taken for FM. After a constant sender, its band stayed deaf to weaker ones. And two buffers for recordings were too few. All three are repaired, and held by tests with made-up signals.
+  - A quarter of an hour with the repaired build: 69,387 rounds of 12.9 ms, 362 stops that took 1.4% of the time, 14 recordings, 1 lost. The thermometer was too weak to be read this time, and no remote control was heard. So the first repair has not met a real signal yet.
+  - A sender at 315 MHz came back every 96 s, and was always over before the app could record it. Rounds miss the beginning of such short messages. Waiting on one band could catch it.
+  - No night: the owner found half an hour enough.
 
 **Then decide,** together with the owner:
 
-| Measured | As planned if | Otherwise |
-|---|---|---|
-| Time per round | at most 15 ms | Visit fewer bands |
-| Time lost to noise | under 10% | Raise the 7 dB |
-| Recordings per band | something real in each | Drop bands that hold only noise |
-| Lowest free memory | at least 24 KB with the manager connected | Smaller buffers, fewer entries |
-| Sensors that rtl_433 named | at least one | Take AcuRite, LaCrosse and Oregon for part 4 |
+| Measured | As planned if | Otherwise | In these 45 minutes |
+|---|---|---|---|
+| Time per round | at most 15 ms | Visit fewer bands | 12.9 ms |
+| Time lost to noise | under 10% | Raise the 7 dB | 1.2% |
+| Recordings per band | something real in each | Drop bands that hold only noise | 433.92 MHz: 36, six with a name. 868.35 MHz: 5, 315 and 390 MHz: 1 each, none with a name. 345 and 915 MHz: none |
+| Lowest free memory | at least 24 KB with the manager connected | Smaller buffers, fewer entries | 49 KB |
+| Sensors that rtl_433 named | at least one | Take AcuRite, LaCrosse and Oregon for part 4 | one |
+
+Proposed: go on as planned, with all six bands. 45 minutes in one place are too few to drop one.
 
 ### Part 2: the list (R7-R14, R19-R24)
 
