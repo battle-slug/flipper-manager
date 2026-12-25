@@ -244,7 +244,7 @@ func TestReaderIsMissing(t *testing.T) {
 		tab.Answer("1", true)
 		b.wait(time.Second)
 		tab.mustGet(lendQuestion, message("app_missing", "The SD Card Reader app isn't on the Flipper's SD card.",
-			"Install it as the setup guide says, then try again.", ""))
+			"Install it as the setup guide (docs/setup.md) says, then try again.", ""))
 		tab.mustLaunch(nil)
 		tab.mustBeLive()
 		if got := tab.look().state.Apps; !slices.Equal(got, shippedApps()) {

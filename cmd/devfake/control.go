@@ -41,6 +41,7 @@ func control(in io.Reader, out io.Writer, fake *fakeflipper.Flipper) {
 		"open":     fake.OpenApp,
 		"exit":     func(string) { fake.ExitApp() },
 		"reader":   set(fake.SetReader),
+		"watch":    set(fake.SetWatchApp),
 		"refuse":   set(fake.RefuseLend),
 		"eject":    func(string) { fake.Eject() },
 		"firmware": fake.SetFirmware,

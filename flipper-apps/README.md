@@ -5,6 +5,7 @@ The apps of this project that run on the Flipper. Each has a folder of its own:
 | Folder | App |
 |---|---|
 | [`sd_card_reader/`](sd_card_reader/README.md) | SD Card Reader lends the Flipper's SD card to your Mac over USB |
+| [`set_my_watch/`](set_my_watch/README.md) | Set My Watch sends the US time signal to a radio-controlled watch |
 
 ## What this folder may hold
 

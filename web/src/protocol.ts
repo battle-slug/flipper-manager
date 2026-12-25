@@ -73,5 +73,6 @@ export type ToManager =
   | { type: 'retry' }
   | { type: 'refresh_apps' }
   | { type: 'lend' }
+  | { type: 'set_watch' }
   | { type: 'open_card' }
   | { type: 'eject_card' }

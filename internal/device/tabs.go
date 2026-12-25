@@ -61,6 +61,7 @@ type launch struct {
 	again      bool // it has started over, because another app was open after all
 	usbAgreed  bool // a person agreed that the app takes the USB connection
 	lend       bool // the app is the SD Card Reader, started with "lend"
+	watch      bool // the app is Set My Watch, started with the time
 }
 
 // args is what the app gets when it starts. "lend" makes the SD Card Reader lend
@@ -71,6 +72,10 @@ func (l *launch) args() string {
 	}
 	return ""
 }
+
+// hasButton reports whether the page starts the app with a button of its own.
+// Opened from the list, it would do something else.
+func (l *launch) hasButton() bool { return l.lend || l.watch }
 
 // takesUSB reports whether the app takes the USB connection as soon as it starts.
 // An app that lends the card takes it at once only for a lend. Opened from the
@@ -343,20 +348,39 @@ func (t *Tab) Launch(path string) {
 // from the list starts with "lend". Otherwise it is a launch like the others.
 func (t *Tab) Lend() { t.start(func(app App) bool { return app.Lends }, true) }
 
-// start launches the first app in the list that fits, unless the tab is closed
-// or another launch is under way. It withdraws a question that waits for its
-// answer.
+// SetWatch sets the Flipper's clock to the Mac's time and starts Set My Watch with
+// it. The app need not be in the list: if it is missing, a message says how to
+// install it. Otherwise it is a launch like the others.
+func (t *Tab) SetWatch() {
+	s := t.service
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state.Phase == Ready {
+		t.startLocked(&launch{app: App{Path: appsFolder + "/" + watchFile, Name: knownApps[watchFile].Name}, watch: true})
+	}
+}
+
+// start launches the first app in the list that fits, if there is one.
 func (t *Tab) start(fits func(App) bool, lend bool) {
 	s := t.service
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	i := slices.IndexFunc(s.state.Apps, fits)
-	if t.closed || s.state.Launch != nil || i < 0 {
+	if i := slices.IndexFunc(s.state.Apps, fits); i >= 0 {
+		t.startLocked(&launch{app: s.state.Apps[i], lend: lend})
+	}
+}
+
+// startLocked asks for a launch, unless the tab is closed or another launch is
+// under way. It withdraws a question that waits for its answer.
+func (t *Tab) startLocked(l *launch) {
+	s := t.service
+	if t.closed || s.state.Launch != nil {
 		return
 	}
 	s.withdrawLocked()
-	s.requests.launch = &launch{tab: t, app: s.state.Apps[i], lend: lend}
-	s.state.Launch = s.requests.launch.progress(StepChecking)
+	l.tab = t
+	s.requests.launch = l
+	s.state.Launch = l.progress(StepChecking)
 	s.wake()
 	s.signal()
 }

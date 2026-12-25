@@ -41,6 +41,7 @@ func (idleTab) Answer(string, bool)          {}
 func (idleTab) Retry()                       {}
 func (idleTab) RefreshApps()                 {}
 func (idleTab) Lend()                        {}
+func (idleTab) SetWatch()                    {}
 func (idleTab) OpenCard()                    {}
 func (idleTab) EjectCard()                   {}
 func (idleTab) Close()                       {}
@@ -259,6 +260,7 @@ func TestPassesOnWhatThePageAsksFor(t *testing.T) {
 			`{"type":"retry"}`,
 			`{"type":"refresh_apps"}`,
 			`{"type":"lend"}`,
+			`{"type":"set_watch"}`,
 			`{"type":"open_card"}`,
 			`{"type":"eject_card"}`,
 			` { "down" : false , "key" : "ok" , "type" : "key" } `, // the order and spaces mean nothing
@@ -282,6 +284,7 @@ func TestPassesOnWhatThePageAsksFor(t *testing.T) {
 			"Retry()",
 			"RefreshApps()",
 			"Lend()",
+			"SetWatch()",
 			"OpenCard()",
 			"EjectCard()",
 			"Key(OK, false)",
@@ -335,6 +338,7 @@ func TestClosesTheConnectionAfterAWrongMessage(t *testing.T) {
 		"launch without a path":     {text, `{"type":"launch"}`},
 		"the path is a list":        {text, `{"type":"launch","path":["/ext/apps/NFC/nfc.fap"]}`},
 		"launch with arguments":     {text, `{"type":"launch","path":"/ext/apps/NFC/nfc.fap","args":"x"}`},
+		"set_watch with a time":     {text, `{"type":"set_watch","time":0}`},
 		"lend with a path":          {text, `{"type":"lend","path":"/ext/apps/USB/sd_card_reader.fap"}`},
 		"eject_card with a disk":    {text, `{"type":"eject_card","disk":"disk2"}`},
 		"open_card with a folder":   {text, `{"type":"open_card","path":"/Applications"}`},

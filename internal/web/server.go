@@ -28,6 +28,7 @@ type Tab interface {
 	Retry()
 	RefreshApps()
 	Lend()
+	SetWatch()
 	OpenCard()
 	EjectCard()
 	Close()

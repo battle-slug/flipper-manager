@@ -557,6 +557,8 @@ func (c *connection) end(reason error) {
 		case l == nil:
 		case l.lend:
 			c.fail(l, msgLendInterrupted(l.app.Name, reason))
+		case l.watch:
+			c.fail(l, msgWatchInterrupted(l.app.Name, reason))
 		default:
 			c.fail(l, msgLaunchInterrupted(l.app.Name, reason))
 		}

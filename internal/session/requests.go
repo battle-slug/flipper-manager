@@ -105,6 +105,33 @@ func (s *Session) StartApp(ctx context.Context, path, args string) error {
 	return err
 }
 
+// SetClock sets the Flipper's clock to the date and time that t shows in its zone.
+// The Flipper itself knows no zones.
+func (s *Session) SetClock(ctx context.Context, t time.Time) error {
+	clock := &flipperpb.DateTime{
+		Hour: uint32(t.Hour()), Minute: uint32(t.Minute()), Second: uint32(t.Second()),
+		Day: uint32(t.Day()), Month: uint32(t.Month()), Year: uint32(t.Year()),
+		Weekday: uint32(t.Weekday()+6)%7 + 1, // Monday is 1 there, and Sunday 7
+	}
+	_, err := s.ask(ctx, "set the clock", &flipperpb.Main{Content: &flipperpb.Main_SystemSetDatetimeRequest{SystemSetDatetimeRequest: &flipperpb.SetDateTimeRequest{Datetime: clock}}})
+	return err
+}
+
+// Clock returns the date and time that the Flipper's clock shows, as if it were UTC.
+func (s *Session) Clock(ctx context.Context) (time.Time, error) {
+	const name = "read the clock"
+	reply, err := s.ask(ctx, name, &flipperpb.Main{Content: &flipperpb.Main_SystemGetDatetimeRequest{SystemGetDatetimeRequest: &flipperpb.GetDateTimeRequest{}}})
+	if err != nil {
+		return time.Time{}, err
+	}
+	clock := reply[0].GetSystemGetDatetimeResponse().GetDatetime()
+	if clock == nil {
+		return time.Time{}, wrongContent(name)
+	}
+	return time.Date(int(clock.GetYear()), time.Month(clock.GetMonth()), int(clock.GetDay()),
+		int(clock.GetHour()), int(clock.GetMinute()), int(clock.GetSecond()), 0, time.UTC), nil
+}
+
 // Battery returns how full the battery is.
 func (s *Session) Battery(ctx context.Context) (Battery, error) {
 	const name = "read the battery"

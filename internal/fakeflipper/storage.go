@@ -48,6 +48,9 @@ var shippedApps = []App{
 // it takes about 0.3 seconds to mount the card again. See SetReader.
 var sdCardReader = App{Path: "/ext/apps/USB/sd_card_reader.fap", Name: "SD Card Reader", Lends: true, MountTakes: 300 * time.Millisecond}
 
+// setMyWatch is the Set My Watch that this project builds.
+var setMyWatch = App{Path: "/ext/apps/Tools/set_my_watch.fap", Name: "Set My Watch"}
+
 // scripts come with the apps. They are no apps themselves.
 var scripts = []string{
 	"uart_echo.js", "load.js", "console.js", "gpio.js", "interactive.js", "uart_echo_8e1.js",

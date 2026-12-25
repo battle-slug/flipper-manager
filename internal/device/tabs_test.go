@@ -798,6 +798,28 @@ func TestLendWithdrawsTheQuestion(t *testing.T) {
 	})
 }
 
+// Set My Watch need not be in the list, but the Flipper must be ready, and no other
+// launch under way.
+func TestSetWatchThatDoesNotCount(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newReady()
+		tab := s.Open()
+		mustAsk(t, s)
+		s.update(func(state *State) { state.Phase = Connecting })
+		tab.SetWatch()
+		mustNotAsk(t, s)
+		s.update(func(state *State) { state.Phase, state.Launch = Ready, &Progress{} })
+		tab.SetWatch()
+		mustNotAsk(t, s)
+		s.update(func(state *State) { state.Launch = nil })
+		tab.SetWatch()
+		mustAsk(t, s)
+		if got := s.take(); got.launch == nil || got.launch.app.Path != "/ext/apps/Tools/set_my_watch.fap" || !got.launch.watch {
+			t.Errorf("take = %+v, want a launch of Set My Watch", got)
+		}
+	})
+}
+
 // A lend needs the SD Card Reader in the list, and no other launch under way.
 func TestLendsThatDoNotCount(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -861,6 +883,7 @@ func TestClosedTabAsksForNothing(t *testing.T) {
 	for name, ask := range map[string]func(tab *Tab){
 		"launch":       func(tab *Tab) { tab.Launch(nfc.Path) },
 		"lend":         (*Tab).Lend,
+		"set watch":    (*Tab).SetWatch,
 		"refresh apps": (*Tab).RefreshApps,
 		"retry": func(tab *Tab) {
 			tab.service.update(func(state *State) { state.Phase = UpdateNeeded })

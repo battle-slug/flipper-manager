@@ -43,8 +43,8 @@ func (c *connection) begin(ctx context.Context, l *launch) error {
 	}
 	if locked {
 		message := msgLocked(l.app.Name)
-		if l.lend {
-			message = msgLockedBeforeLend()
+		if l.hasButton() {
+			message = msgLockedBeforeButton()
 		}
 		c.fail(l, message)
 		return nil
@@ -74,6 +74,8 @@ func (c *connection) startOrAsk(ctx context.Context, l *launch, open bool, name 
 		return c.start(ctx, l)
 	case c.isTheOpenApp(l.app, name) && l.lend: // it can't start again with "lend"
 		c.fail(l, msgReaderOpen(l.app.Name))
+	case c.isTheOpenApp(l.app, name) && l.watch: // it takes the time only when it starts
+		c.fail(l, msgWatchOpen(l.app.Name))
 	case c.isTheOpenApp(l.app, name):
 		c.finish(l, Event{Type: EventFocusRemote})
 	default:
@@ -169,7 +171,19 @@ func (c *connection) start(ctx context.Context, l *launch) error {
 		return err // after hours nobody waits for the app any more
 	}
 	c.update(func(state *State) { state.Launch = l.progress(StepStarting) })
-	lost, err := c.load(ctx, l.app, l.args())
+	args := l.args()
+	if l.watch {
+		var err error
+		args, err = c.setClock(ctx)
+		if err != nil && (c.session.Err() != nil || ctx.Err() != nil || errors.Is(err, session.ErrNoAnswer)) {
+			return err
+		}
+		if err != nil {
+			c.fail(l, msgClockFailed(err))
+			return nil
+		}
+	}
+	lost, err := c.load(ctx, l.app, args)
 	switch {
 	case lost:
 		return err
@@ -190,8 +204,8 @@ func (c *connection) start(ctx context.Context, l *launch) error {
 		c.fail(l, msgNoMemory(l.app.Name, err))
 	case errors.Is(err, console.ErrCantStart):
 		c.fail(l, msgStartFailed(l.app.Name, err))
-	case l.lend && errors.Is(err, session.ErrAppCantStart):
-		c.fail(l, msgReaderMismatch(l.app.Name, c.about.Firmware, err))
+	case l.hasButton() && errors.Is(err, session.ErrAppCantStart):
+		c.fail(l, msgOwnAppMismatch(l.app.Name, c.about.Firmware, err))
 	default: // the session says no more than that the app can't start
 		c.fail(l, msgStartFailedNoReason(l.app.Name, err))
 	}
@@ -215,8 +229,9 @@ func (c *connection) load(ctx context.Context, app App, args string) (lost bool,
 		return true, err
 	}
 	// Only the console says why. An app that takes the USB connection would end
-	// the console, and the console can't take every path.
-	if errors.Is(err, session.ErrAppCantStart) && !app.TakesUSB && console.CanType(app.Path) {
+	// the console, the console can't take every path, and there an app would start
+	// without its arguments.
+	if errors.Is(err, session.ErrAppCantStart) && !app.TakesUSB && args == "" && console.CanType(app.Path) {
 		return c.loadInConsole(ctx, app)
 	}
 	c.startKeys()
@@ -329,8 +344,8 @@ func (c *connection) findMissing(ctx context.Context, l *launch) error {
 		return err
 	}
 	switch {
-	case c.listed && l.lend:
-		c.fail(l, msgReaderMissing(l.app.Name))
+	case c.listed && l.hasButton():
+		c.fail(l, msgOwnAppMissing(l.app.Name))
 	case c.listed:
 		c.fail(l, msgAppMissing(l.app.Name))
 	default:

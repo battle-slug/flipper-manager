@@ -16,7 +16,8 @@ const appsFolder = "/ext/apps"
 const needsUSB = "Needs the USB connection. Use it on the Flipper with the manager stopped."
 
 // knownApps are the apps that come with the firmware, and this project's own SD
-// Card Reader, by their path below appsFolder. appList fills in the rest.
+// Card Reader and Set My Watch, by their path below appsFolder. appList fills in
+// the rest.
 var knownApps = map[string]App{
 	"Sub-GHz/subghz.fap":     {Name: "Sub-GHz"},
 	"RFID/lfrfid.fap":        {Name: "125 kHz RFID"},
@@ -30,6 +31,7 @@ var knownApps = map[string]App{
 	"Bluetooth/hid_ble.fap":  {Name: "Remote (Bluetooth)"},
 	"Games/snake_game.fap":   {Name: "Snake Game"},
 	"USB/sd_card_reader.fap": {Name: "SD Card Reader", TakesUSB: true, Lends: true},
+	watchFile:                {Name: "Set My Watch", Hint: "Start it with the button above. That gives it the time."},
 }
 
 // appList returns the apps in the folders below appsFolder, in the order in which

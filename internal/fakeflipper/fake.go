@@ -66,6 +66,7 @@ type Flipper struct {
 	changed chan struct{} // closed and replaced whenever something changes
 
 	firmware       string
+	clock          clock
 	charge         int // percent
 	chargeState    string
 	noCard         bool
@@ -116,6 +117,7 @@ func New() *Flipper {
 	return &Flipper{
 		changed:      make(chan struct{}),
 		firmware:     "1.5.1",
+		clock:        clock{from: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), setAt: time.Now()},
 		cardName:     "Flipper_SD",
 		charge:       80,
 		chargeState:  "discharging",
@@ -293,11 +295,16 @@ func (f *Flipper) SetApps(apps []App) {
 }
 
 // SetReader puts this project's SD Card Reader on the SD card, or takes it away.
-func (f *Flipper) SetReader(on bool) {
+func (f *Flipper) SetReader(on bool) { f.setApp(sdCardReader, on) }
+
+// SetWatchApp puts this project's Set My Watch on the SD card, or takes it away.
+func (f *Flipper) SetWatchApp(on bool) { f.setApp(setMyWatch, on) }
+
+func (f *Flipper) setApp(app App, on bool) {
 	f.update(func() {
-		f.apps = slices.DeleteFunc(slices.Clone(f.apps), func(app App) bool { return app.Path == sdCardReader.Path })
+		f.apps = slices.DeleteFunc(slices.Clone(f.apps), func(other App) bool { return other.Path == app.Path })
 		if on {
-			f.apps = append(f.apps, sdCardReader)
+			f.apps = append(f.apps, app)
 		}
 	})
 }

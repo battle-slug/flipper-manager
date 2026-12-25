@@ -37,13 +37,18 @@ type bench struct {
 	endedAt time.Time // when Run returned
 	stop    func()    // ends Run and waits for it
 
-	slept      atomic.Int64 // how long the Mac has slept, in nanoseconds
-	mayRestart bool         // people may do so much at once that a busy Flipper restarts
+	zone       *time.Location // of the Mac
+	slept      atomic.Int64   // how long the Mac has slept, in nanoseconds
+	mayRestart bool           // people may do so much at once that a busy Flipper restarts
 }
 
 // start runs a service in a synctest bubble until the test ends.
-func start(t *testing.T) *bench {
-	b := &bench{t: t, flipper: fakeflipper.New()}
+func start(t *testing.T) *bench { return startAt(t, time.Now().UTC()) }
+
+// startAt is start on a Mac whose clock on the wall shows this time, in its zone.
+func startAt(t *testing.T, now time.Time) *bench {
+	b := &bench{t: t, flipper: fakeflipper.New(), zone: now.Location()}
+	b.slept.Store(int64(time.Until(now)))
 	b.mac = &mac{Host: b.flipper.Host(), t: t, flipper: b.flipper, agreed: noAgreement}
 	b.run()
 	t.Cleanup(func() {
@@ -58,7 +63,7 @@ func start(t *testing.T) *bench {
 // run starts a service with the bench's Flipper and Mac.
 func (b *bench) run() {
 	b.service = device.New(b.mac)
-	b.service.SetWallClock(func() time.Time { return time.Now().Round(0).Add(time.Duration(b.slept.Load())) })
+	b.service.SetWallClock(b.wallClock)
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan struct{})
 	b.cancel, b.ended = cancel, ended
@@ -72,6 +77,10 @@ func (b *bench) run() {
 		<-ended
 		synctest.Wait()
 	}
+}
+
+func (b *bench) wallClock() time.Time {
+	return time.Now().Round(0).Add(time.Duration(b.slept.Load())).In(b.zone)
 }
 
 // restart stops the service and starts another one with the same Flipper and Mac,
@@ -818,6 +827,20 @@ func (v *viewer) Lend() {
 	}
 	v.mu.Unlock()
 	v.Tab.Lend()
+}
+
+// SetWatch notes that Set My Watch may be started with these arguments now, as
+// Launch does for other apps. The app need not be in the list.
+func (v *viewer) SetWatch(args string) {
+	v.mu.Lock()
+	if state := v.seen.state; state.Phase == device.Ready && state.Launch == nil {
+		v.seen.begun++
+		v.b.mac.mu.Lock()
+		v.b.mac.wanted, v.b.mac.wantName, v.b.mac.wantArgs, v.b.mac.usbAgreed = watchPath, "Set My Watch", args, false
+		v.b.mac.mu.Unlock()
+	}
+	v.mu.Unlock()
+	v.Tab.SetWatch()
 }
 
 // OpenCard notes that the tab may hear about the lent card.

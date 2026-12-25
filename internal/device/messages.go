@@ -170,6 +170,34 @@ func msgReaderOpen(app string) *Message {
 	}
 }
 
+// msgWatchOpen is for a time that Set My Watch can't get any more, because it is
+// open already.
+func msgWatchOpen(app string) *Message {
+	return &Message{
+		Code: "cannot_close",
+		Text: fmt.Sprintf("%.100s is already open on the Flipper.", app),
+		Next: "Press Back on the live screen until it closes, then try again.",
+	}
+}
+
+// msgClockFailed is for a clock of the Flipper that doesn't show the Mac's time, as
+// far as the manager can tell. Then Set My Watch doesn't start.
+func msgClockFailed(err error) *Message {
+	message := &Message{
+		Code:   "clock_failed",
+		Text:   "The Flipper didn't accept your Mac's time.",
+		Next:   "Check the date and time on your Mac, then try again.",
+		Detail: detail(err),
+	}
+	switch err {
+	case errClockSlow:
+		message.Text, message.Next = "The Flipper answered too slowly, so its clock can't be checked.", "Try again."
+	case errClockStands:
+		message.Text, message.Next = "The Flipper's clock stands still.", "Restart the Flipper: "+restart+". Then try again."
+	}
+	return message
+}
+
 func msgUntestedFirmware(version string) *Message {
 	return &Message{
 		Code: "untested_firmware",
@@ -211,9 +239,9 @@ func msgLocked(app string) *Message {
 	}
 }
 
-// msgLockedBeforeLend is msgLocked for a lend. Opening the SD Card Reader from the
-// list wouldn't lend the card.
-func msgLockedBeforeLend() *Message {
+// msgLockedBeforeButton is msgLocked for an app with a button of its own. Opening
+// it from the list wouldn't lend the card, or set the watch.
+func msgLockedBeforeButton() *Message {
 	return &Message{
 		Code: "locked",
 		Text: "The Flipper is locked.",
@@ -253,9 +281,9 @@ func msgStartFailedNoReason(app string, err error) *Message {
 	}
 }
 
-// msgReaderMismatch is for an SD Card Reader that can't start. It needs little
-// memory, so it was built for other firmware.
-func msgReaderMismatch(app, firmware string, err error) *Message {
+// msgOwnAppMismatch is for one of this project's apps that can't start. They need
+// little memory, so it was built for other firmware.
+func msgOwnAppMismatch(app, firmware string, err error) *Message {
 	return &Message{
 		Code:   "start_failed",
 		Text:   fmt.Sprintf("%.100s doesn't match the Flipper's firmware.", app),
@@ -298,13 +326,13 @@ func msgAppMissing(app string) *Message {
 	}
 }
 
-// msgReaderMissing is msgAppMissing for a lend. The SD Card Reader doesn't come
-// with the firmware.
-func msgReaderMissing(app string) *Message {
+// msgOwnAppMissing is msgAppMissing for one of this project's apps, which don't
+// come with the firmware.
+func msgOwnAppMissing(app string) *Message {
 	return &Message{
 		Code: "app_missing",
 		Text: fmt.Sprintf("The %.100s app isn't on the Flipper's SD card.", app),
-		Next: "Install it as the setup guide says, then try again.",
+		Next: "Install it as the setup guide (docs/setup.md) says, then try again.",
 	}
 }
 
@@ -333,6 +361,14 @@ func msgLaunchInterrupted(app string, err error) *Message {
 func msgLendInterrupted(app string, err error) *Message {
 	message := msgLaunchInterrupted(app, err)
 	message.Next = "If the card isn't in Finder once the Flipper is back, try again."
+	return message
+}
+
+// msgWatchInterrupted is msgLaunchInterrupted for Set My Watch. Opened from the
+// list, it wouldn't get the time.
+func msgWatchInterrupted(app string, err error) *Message {
+	message := msgLaunchInterrupted(app, err)
+	message.Next = fmt.Sprintf("If %.100s isn't open when the Flipper is back, try again.", app)
 	return message
 }
 

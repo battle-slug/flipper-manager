@@ -1,0 +1,13 @@
+# The Set My Watch app for ufbt. It builds the code for the Flipper in
+# flipper/ and the core. The tests are for the Mac and stay out.
+App(
+    appid="set_my_watch",
+    name="Set My Watch",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="set_my_watch_app",
+    requires=["gui"],
+    stack_size=2 * 1024,
+    fap_category="Tools",
+    fap_version=(0, 1),
+    sources=["flipper/*.c", "core/*.c"],
+)

@@ -17,6 +17,8 @@ A `message` that ends a launch has one of these codes: `locked`, `cannot_close`,
 
 A `lend` is a launch of the SD Card Reader with the argument `lend`, and ends in the same ways, or with `not_lent`: the reader is still there 10 seconds after its start, so it didn't take the card, and its screen says why if it is still open; or the reader was open already, so the manager couldn't start it with `lend`, and its screen decides. A lend that works ends with no `message` event: the Flipper's port goes away, and the next `state` has the phase `lent`.
 
+A `set_watch` is a launch of Set My Watch, which need not be in the list. Before the start, the manager sets the Flipper's clock to the Mac's local time and waits until its second changes. The launch ends in the same ways as the others, or with `clock_failed`: the Flipper refused the time, its second didn't change within 3 seconds, or it took longer than 200 ms to answer. Then the app doesn't start. The app gets the argument `wwvb1,D`, where D is how many milliseconds the Flipper's clock is ahead of UTC.
+
 `open_card` and `eject_card` get a `message` only if they fail: `open_failed` if Finder didn't show the card, and `eject_refused` if the Mac kept it, usually because a program uses a file on it, or because the eject took longer than 2 minutes. An eject that works ends with no message: the state shows the card leaving, then the Flipper coming back.
 
 The state is `device.State` in `internal/device/state.go`. Show apps in the order of its list. If the Flipper isn't ready and there is no `problem`, the manager is still looking for it or connecting to it. While `appsLoading` is true, the list is being read. After that, an empty list always comes with `appsProblem`. While the phase is `lent`, the Flipper has lent its SD card to the Mac, and `problem` says how far that is, with one of these codes: `lending` while the Flipper hands the card over, `not_shown` if the Mac hasn't shown it 20 seconds after the lend began, `in_finder` while it is in Finder, `not_mounted` if the Mac has had it for 20 seconds without showing its files, `returning` for 5 seconds after it left the Mac, and `left_finder` if it left without coming back to the Flipper since. Only the text of `in_finder` names the card. A manager that starts while the card is in Finder shows `lent` too. The reader can also lend the card when someone opens it on the Flipper and presses OK there. If the port goes while an app is open that may be the reader, the manager shows no `problem` for up to 20 seconds, because only the Mac can tell such a lend from a pulled cable: once the Mac shows the card, the phase is `lent`, and if it doesn't, `problem` is `not_found`. While the Mac shows the card, `card` is there: offer Eject, and Open in Finder if `card.open` is true. Without `card`, offer neither, because the Mac doesn't show the card or its answer made no sense. An app in the list whose `lends` is true can lend the card.
@@ -41,10 +43,11 @@ A picture is 1,025 bytes: the orientation, then the 1,024 bytes of the Flipper's
 | `{"type":"retry"}` | Check again after a firmware update |
 | `{"type":"refresh_apps"}` | Read the app list again |
 | `{"type":"lend"}` | Lend the SD card to the Mac with the app in the list whose `lends` is true. The manager asks first |
+| `{"type":"set_watch"}` | Set the Flipper's clock to the Mac's time and start Set My Watch with it |
 | `{"type":"open_card"}` | Show the lent card's files in Finder, while the state's `card.open` is true |
 | `{"type":"eject_card"}` | Eject the lent card, while the state has a `card`. The Flipper takes it back |
 
-At least one message from the manager follows every `launch` and every `lend`: a `confirm`, a `message`, a `focus_remote`, or, for a lend that works, the `state` whose phase is `lent`. The manager ignores a `launch` or a `lend` only if it doesn't fit the newest state, and then that state is still on its way to the page.
+At least one message from the manager follows every `launch`, `lend` and `set_watch`: a `confirm`, a `message`, a `focus_remote`, or, for a lend that works, the `state` whose phase is `lent`. The manager ignores one of them only if it doesn't fit the newest state, and then that state is still on its way to the page.
 
 The manager closes the connection after anything else.
 

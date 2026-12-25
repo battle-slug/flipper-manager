@@ -100,6 +100,16 @@ You can also open SD Card Reader on the Flipper, under Apps → USB, or from the
 | Your Mac can't eject the card while a program uses a file on it | Close that file, then try again |
 | The card left Finder without being ejected | Plug the Flipper in again. If the card shows up in Finder, eject it there |
 
+## Set a radio-controlled watch
+
+Set My Watch, an app that comes with this project, sends the time to a watch as the US time signal (WWVB) does. The time comes from your Mac.
+
+1. Install the app once, and again after every update of the Flipper's firmware. Stop the manager, build it with `make -C flipper-apps/set_my_watch fap`, and install it with `cd flipper-apps/set_my_watch/build/fap && ufbt launch`. ufbt puts it on the Flipper's SD card, under Apps → Tools, and opens it. Press Back on the Flipper to close it, then start the manager again. This needs ufbt, as [the development guide](development.md#the-flipper-apps) says.
+2. Choose **Set my watch** on the page. This sets the Flipper's clock to your Mac's time and opens the app on the Flipper.
+3. Check the time on the Flipper. It also shows for how many minutes it will send. Left and Right change that.
+4. Lay the watch next to the Flipper. Press OK on the Flipper, or on the page, to start sending.
+5. Start a receive on the watch, as its manual says. The Flipper stops by itself when the minutes are over, or at once when you press Back.
+
 ## What doesn't work from the browser
 
 Some apps need the USB connection for themselves:

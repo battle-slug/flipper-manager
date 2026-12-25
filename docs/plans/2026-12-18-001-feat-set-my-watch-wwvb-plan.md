@@ -1,13 +1,15 @@
 ---
 title: "feat: Set My Watch: the Flipper sends WWVB so a radio-only G-Shock sets itself from the Mac's time"
 type: feat
-status: active
+status: superseded
 date: 2026-12-18
 deepened: 2026-12-18
 origin: docs/brainstorms/2026-12-18-wwvb-watch-sync-requirements.md
 ---
 
 # feat: Set My Watch
+
+> Superseded on 2026-12-25 by [the simple version](2026-12-25-001-feat-set-my-watch-simple-plan.md). The owner needs much less. This plan stays as a reference for its facts.
 
 ## Enhancement Summary
 

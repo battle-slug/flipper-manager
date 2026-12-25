@@ -5,9 +5,10 @@ import { createKeys } from './keys'
 import { createLend } from './lend'
 import { createNotice } from './messages'
 import { find, mark, setText } from './page'
-import type { Message, State } from './protocol'
+import type { Message, State, ToManager } from './protocol'
 import { drawPicture, followDevicePixels } from './screen'
 import { createStatus } from './status'
+import { createWatch } from './watch'
 
 const screen = find('#screen', HTMLElement)
 const canvas = find('canvas', HTMLCanvasElement)
@@ -70,10 +71,12 @@ const send = connect({
 
 const showKeys = createKeys(screen, send)
 const showApps = createApps(launch, () => send({ type: 'refresh_apps' }))
-const showLend = createLend((message) => {
+const start = (message: ToManager) => {
   tell(null)
   send(message)
-})
+}
+const showLend = createLend(start)
+const showWatch = createWatch(start)
 const dialog = createDialog(send)
 // Both buttons go away, Check again once the Flipper is ready. Then the screen gets the keyboard, also in Safari, where a click does not give it to the button.
 for (const button of [retry, dismiss]) button.addEventListener('click', () => (keyboardLost = true))
@@ -90,6 +93,7 @@ addEventListener('keydown', (event) => {
 function waitNoLonger(): void {
   showApps(latest)
   showLend(latest)
+  showWatch(latest)
 }
 
 function stop(): void {
@@ -130,6 +134,7 @@ function show(state: State, connectingTo = 'Flipper'): void {
   showStatus(state)
   showApps(state)
   showLend(state)
+  showWatch(state)
   showKeys(state)
   if (!ready && !screen.hidden) drawPicture(canvas, blank)
   screen.toggleAttribute('hidden', !ready)
@@ -168,7 +173,7 @@ const cardLeft = ({ phase, problem }: State) =>
  * Show SD card in Finder goes once the card is lent, and the screen comes back with it.
  */
 function passKeyboardOn(focused: Element | null): void {
-  if (focused instanceof HTMLElement && focused.closest('#remote [hidden], #lend[hidden]')) {
+  if (focused instanceof HTMLElement && focused.closest('#remote [hidden], #lend[hidden], #watch[hidden]')) {
     focused.blur() // Chrome has done this already, Safari would do it later
     keyboardLost = true
   }

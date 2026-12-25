@@ -137,7 +137,7 @@ func TestCommandsChangeTheFlipper(t *testing.T) {
 func TestUnknownCommandListsTheKnownOnes(t *testing.T) {
 	fake := fakeflipper.New()
 	got := do(fake, "dance", "plug off")
-	if want := "Commands: battery, card, eject, exit, firmware, hide, holder, inuse, load, lock, name, open, pin, plug, qflipper, reader, refuse, show, silent, unreadable\n"; got != want {
+	if want := "Commands: battery, card, eject, exit, firmware, hide, holder, inuse, load, lock, name, open, pin, plug, qflipper, reader, refuse, show, silent, unreadable, watch\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	if plugged(t, fake) {
@@ -204,6 +204,22 @@ func TestCommandsLendTheSDCard(t *testing.T) {
 		do(fake, "reader off")
 		if err := lend(t, fake); !errors.Is(err, session.ErrNotFound) {
 			t.Errorf("without the reader the start gave %v, want session.ErrNotFound", err)
+		}
+	})
+}
+
+// Browser tests set the watch, with Set My Watch on the card and without it.
+func TestCommandsPutSetMyWatchOnTheCard(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fake := fakeflipper.New()
+		for command, want := range map[string]string{"watch": "Set My Watch", "watch off": ""} {
+			do(fake, command)
+			fake.LoadApp("/ext/apps/Tools/set_my_watch.fap")
+			time.Sleep(time.Second)
+			if got := fake.OpenAppName(); got != want {
+				t.Errorf("after %q the app that opens is %q, want %q", command, got, want)
+			}
+			fake.ExitApp()
 		}
 	})
 }

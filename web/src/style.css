@@ -78,11 +78,12 @@ dialog button:focus {
   outline-offset: 2px;
 }
 
-/* Small actions: Refresh, Check again, Dismiss, the SD card's and the answers in a dialog. */
+/* Small actions: Refresh, Check again, Dismiss, the SD card's, the watch's and the answers in a dialog. */
 #refresh,
 #retry,
 #dismiss,
 #lend,
+#set-watch,
 #card-actions button,
 dialog button {
   padding: 5px 12px;
@@ -543,17 +544,33 @@ canvas {
 
 #open-app,
 #lend,
+#watch,
 #no-apps,
 #apps-problem,
 #list {
   grid-column: 1 / -1;
 }
 
-/* Lends the SD card to the Mac. It waits while an app opens, and shows the lend at work. */
+/* Lends the SD card to the Mac. */
 #lend {
   justify-self: start;
   margin-bottom: 14px;
+}
 
+/* Sends the Mac's time to the watch, and says how. */
+#watch {
+  margin-bottom: 14px;
+
+  & p {
+    margin-top: 6px;
+    color: var(--soft);
+    font-size: 14px;
+  }
+}
+
+/* Both wait while an app opens, and show their own at work. */
+#lend,
+#set-watch {
   &[aria-disabled="true"] {
     color: var(--soft);
     cursor: default;

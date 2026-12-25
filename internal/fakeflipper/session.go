@@ -116,6 +116,10 @@ func (l *line) handle(request *flipperpb.Main) []*flipperpb.Main {
 		return []*flipperpb.Main{{Content: &flipperpb.Main_SystemPingResponse{
 			SystemPingResponse: &flipperpb.PingResponse{Data: content.SystemPingRequest.GetData()},
 		}}}
+	case *flipperpb.Main_SystemSetDatetimeRequest:
+		return l.f.clock.set(content.SystemSetDatetimeRequest.GetDatetime())
+	case *flipperpb.Main_SystemGetDatetimeRequest:
+		return l.f.clock.read()
 	case *flipperpb.Main_GuiSendInputEventRequest:
 		event := content.GuiSendInputEventRequest
 		_, knownKey := flipperpb.InputKey_name[int32(event.GetKey())]

@@ -133,6 +133,8 @@ func act(tab Tab, message []byte) error {
 		tab.RefreshApps()
 	case kind == "lend" && len(m) == 1:
 		tab.Lend()
+	case kind == "set_watch" && len(m) == 1:
+		tab.SetWatch()
 	case kind == "open_card" && len(m) == 1:
 		tab.OpenCard()
 	case kind == "eject_card" && len(m) == 1:
