@@ -1,0 +1,13 @@
+# The Signal Scanner app for ufbt. It builds the code for the Flipper in
+# flipper/ and the core. The tests are for the Mac and stay out.
+App(
+    appid="signal_scanner",
+    name="Signal Scanner",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="signal_scanner_app",
+    requires=["gui", "storage"],
+    stack_size=4 * 1024,
+    fap_category="Sub-GHz",
+    fap_version=(0, 1),
+    sources=["flipper/*.c", "core/*.c"],
+)

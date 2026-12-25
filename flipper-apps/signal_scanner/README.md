@@ -1,0 +1,70 @@
+# Signal Scanner
+
+An app for the Flipper Zero that finds out what sends around it. It only listens and never sends.
+
+This is an early build. It records what it hears on six radio bands, so that the recordings can show which devices are worth reading. It doesn't name anything yet. What the finished app will do is in [the plan](../../docs/plans/2026-12-25-002-feat-signal-scanner-plan.md).
+
+## How to use it
+
+1. Start Signal Scanner on the Flipper, in Apps, Sub-GHz. It listens at once, also while the screen is dark:
+
+   ```
+   Listening     0:12:34
+   315     3   345     0
+   390     1   433   412
+   868   207   915     0
+   Saved   575  Lost   2
+   Round 12.1  Tune 0.81
+   Free  61K  Back=leave
+   ```
+
+2. Leave it alone for as long as you like. An hour shows what is around, a night shows more. Nothing else can use the Flipper's radio meanwhile.
+3. Press Back to leave.
+
+| On the screen | What it says |
+|---|---|
+| 315 to 915 | How often each band, in MHz, had something strong enough to stop for |
+| Saved | Recordings on the SD card |
+| Lost | Signals that came while both places for a recording were still full |
+| Round | How long one round of all bands takes, in ms, without the stops |
+| Tune | The longest change to another band, in ms |
+| Free | Memory that is left |
+
+If the row says `No SD card` instead of `Saved`, the card is missing, full or broken. The app goes on listening and counting, but saves nothing more until you start it again.
+
+**The battery doesn't charge while the app listens,** because the charger disturbs the radio. The firmware's own Sub-GHz app does the same.
+
+## What it saves
+
+Each start makes a folder of its own, `apps_data/signal_scanner/2026-12-25_104207`, on the SD card:
+
+- **`stops.csv`** has a line for every stop: time, ms since the start, band, AM or FM, the strength of the signal and of the band's silence in dBm, how long it took, how many readings were strong, the number of lengths, and the recording.
+- **`minutes.csv`** has a line for every minute: how many rounds, how long the stops took, the longest change of band, recordings saved and lost, memory, and the silence of each band.
+- **`00001.sub`** and so on, up to 3,000, are the recordings. They are in the Flipper's own format for raw signals.
+
+A crash takes at most the last minute of the two tables.
+
+**Keep the recordings to yourself.** They hold what your neighbours' devices send too. They don't belong in this repository.
+
+## How it works
+
+- **Rounds.** The radio visits 315, 345, 390, 433.92, 868.35 and 915 MHz in turns, 2 ms each, and reads the strength twice per visit. The readings come 0, 250, 500 or 750 µs after the processor's tick, so that they don't keep step with a signal.
+- **Stops.** 10 dB more than the band's silence stops the round. If all of 24 readings within 2.4 ms are strong, the signal is FM, otherwise AM. FM is recorded with the firmware's setting for it at 4 times the data rate, because short bits need finer steps.
+- **The end of a stop** is 40 ms of silence, 12 ms if nothing came at all, or 3 s. What still sends after 3 s becomes part of the band's silence, so that it can't block the others.
+- **Two threads.** The radio has one of its own, with a higher priority. The other one writes the files and the screen. Two places for recordings let the radio go on while the SD card is slow.
+
+The code is in two parts: `core/` decides and writes texts, without any call to the Flipper, and `flipper/` holds the calls.
+
+## Test and build
+
+- `make check` first fails if the code names a call that sends. Then it runs the tests on the Mac with AddressSanitizer and UndefinedBehaviorSanitizer, and fails unless they cover all of `core/` and `flipper/`. The harness and some of the fakes are those of the [SD Card Reader](../sd_card_reader/README.md) and [Set My Watch](../set_my_watch/README.md).
+- `make fap` builds `build/fap/dist/signal_scanner.fap`. It needs [ufbt](https://pypi.org/project/ufbt/) with the SDK of firmware 1.5.1.
+
+The tests have a street of nine made-up senders, of which the rounds must catch at least 45%, and a fake Flipper with two threads on one clock, a receiver, an SD card that can be slow or fail at any call, and sounds on the air. All signals in them are made up.
+
+## What only the Flipper can show
+
+- How long a change of band takes. The plan needs a round of at most 15 ms.
+- How much of the time noise takes, and which bands have anything at all.
+- Whether the memory lasts while the Flipper is connected to the manager.
+- Which devices the recordings name.

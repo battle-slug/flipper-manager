@@ -1,0 +1,56 @@
+// Where to listen, and for how long: the rounds through the bands, what stops
+// them, and when a signal is over. Nothing here touches the radio. The caller
+// does what each step says and gives back the strength it measures then.
+
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define LISTEN_BANDS 6
+
+// The bands' frequencies in Hz.
+extern const uint32_t listen_bands[LISTEN_BANDS];
+
+typedef enum {
+    ListenTune, // go to listen->band, with the AM setting
+    ListenStay, // stay there, and go on with what you do
+    ListenRecord, // record from now on, with the AM setting
+    ListenRecordFm, // forget what was recorded, and record with the FM setting
+    ListenEnd, // the recording is over, and listen->stop describes it. Then tune
+} ListenStep;
+
+// A stop of the rounds, for a signal or for noise.
+typedef struct {
+    uint32_t since, until; // the ticks of the first and the last strong reading
+    uint32_t strong; // strong readings after the first. 0: there was nothing
+    uint8_t band;
+    bool fm;
+    int8_t strength; // dBm, the strongest reading
+    int8_t floor; // dBm, the band's strength without a signal
+} ListenStop;
+
+typedef struct {
+    uint8_t band;
+    // How long to wait before the next reading, in us. Whole ms end with a tick
+    // of the processor, and the rest counts from there: 1250 is 250 us after
+    // the next tick, and 100 is 100 us from now.
+    uint32_t pause;
+    bool quiet; // an FM recording gets noise now, because the signal is away
+    uint32_t rounds; // finished rounds through all bands
+    ListenStop stop; // the present one, or else the last
+    // The rest is listen.c's own.
+    uint8_t state, looks, checks;
+    uint8_t learned[LISTEN_BANDS]; // readings so far, up to those it learns from
+    int32_t floors[LISTEN_BANDS]; // in parts of a dB
+} Listen;
+
+// listen_start begins with the first band: the first step is ListenTune.
+void listen_start(Listen* listen);
+
+// listen_next takes the strength in dBm at the tick now, and whether the
+// recording has no more room. It returns the next step.
+ListenStep listen_next(Listen* listen, uint32_t now, int strength, bool full);
+
+// listen_floor is a band's strength without a signal, in dBm.
+int listen_floor(const Listen* listen, uint8_t band);

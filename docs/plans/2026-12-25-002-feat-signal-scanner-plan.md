@@ -28,9 +28,9 @@ The cursor stays on its entry when the order changes. If it is on the first row,
 
 ### Listening (R1-R4, R6)
 
-- **Rounds.** The radio visits 315, 345, 390, 433.92, 868.35 and 915 MHz for 2 ms each. The firmware's own call to change the frequency calibrates the receiver, which takes about 0.7 ms. The rest lets the strength settle before one reading.
+- **Rounds.** The radio visits 315, 345, 390, 433.92, 868.35 and 915 MHz for 2 ms each. The firmware's own call to change the frequency calibrates the receiver, which takes about 0.7 ms. The rest lets the strength settle before two readings. They come 0 to 750 µs after the processor's tick, in turns, because readings at every tick can keep step with a signal whose bits last whole ms, and then always miss it.
 - **Stop.** A strength 10 dB above the band's own floor stops the round. The floor follows the quiet readings slowly, so that a constant transmitter becomes part of it.
-- **AM or FM.** All bands are watched with the AM setting, the widest one. At a stop, the app records at once and reads the strength many times in the first 3 ms. Gaps mean AM. A steady strength means FM: then it loads the FM setting and goes on. So every band gets both, which is more than R2 asks.
+- **AM or FM.** All bands are watched with the AM setting, the widest one. At a stop, the app records at once and reads the strength 24 times within 2.4 ms. Gaps mean AM. A steady strength means FM: then it loads the FM setting and goes on. So every band gets both, which is more than R2 asks.
 - **End.** 40 ms of silence, 3 s, or 4,096 lengths. Then the rounds go on.
 - **Two settings of our own.** They are the firmware's AM650 and FM476 without automatic calibration, because the app has just calibrated. FM also gets four times the data rate (MDMCFG4 0x69 instead of 0x67). The receiver then gives lengths in steps of about 6.5 µs instead of 26.
 - **Rhythm.** After three signals of one device whose distances are multiples of one period, the app expects the next. It is on that frequency, with the right setting, 30 ms before the time, and waits until 30 ms after. Each miss widens this by 20 ms. After five misses it stops expecting. **Cut-off signals count too.** The rounds always come too late for a sensor that sends one short packet, so its first signals are never whole. If only whole signals counted, the simulation would catch 54% instead of 95%.
@@ -94,10 +94,10 @@ Every step is test first. Branch: `feat/signal-scanner`, from `main`.
 
 ### Part 1: listen and record (R1-R4, R6, R25)
 
-- [ ] **1.1 The app's folder:** `flipper-apps/signal_scanner/` with `application.fam`, `Makefile`, `README.md` and fakes, after the pattern of `set_my_watch`. `make check` also fails if the code names a call that sends, such as `furi_hal_subghz_tx`, `subghz_transmitter_` or `nfc_listener_`. The fakes don't have these calls either.
-- [ ] **1.2 `core/listen.c`:** rounds, floors, stop, AM or FM, and end, as a function from time and strength to the next action. `tests/street.c` is the ideation's simulation as a test: nine made-up senders, of which the rounds alone must catch at least 45%.
-- [ ] **1.3 `core/recording.c`:** lengths to `.sub` text, at most 512 per line, and one line of `log.csv` per stop: time, band, strength, floor, AM or FM, length, number of pulses, file.
-- [ ] **1.4 `flipper/`:** `radio.c` (thread, settings, recording), `files.c`, and `signal_scanner.c` with one screen: time, stops per band, recordings, time per round, free memory. The fakes crash as the firmware does, for example when TIM2 is taken twice.
+- [x] **1.1 The app's folder:** `flipper-apps/signal_scanner/` with `application.fam`, `Makefile`, `README.md` and fakes, after the pattern of `set_my_watch`. `make check` also fails if the code names a call that sends, such as `furi_hal_subghz_tx`, `subghz_transmitter_` or `nfc_listener_`. The fakes don't have these calls either.
+- [x] **1.2 `core/listen.c`:** rounds, floors, stop, AM or FM, and end, as a function from time and strength to the next action. `tests/street.c` is the ideation's simulation as a test: nine made-up senders, of which the rounds alone must catch at least 45%.
+- [x] **1.3 `core/recording.c` and `core/report.c`:** lengths to `.sub` text, at most 512 per line. One line of `stops.csv` per stop: time, band, strength, floor, AM or FM, length, number of lengths, file. One line of `minutes.csv` per minute: rounds, time spent on stops, the longest tuning, recordings saved and lost, free memory, floors. And the text of the screen.
+- [x] **1.4 `flipper/`:** `radio.c` (thread, settings, recording), `files.c`, and `signal_scanner.c` with one screen: time, stops per band, recordings, time per round, free memory. The fakes crash as the firmware does, for example when TIM2 is taken twice.
 - [ ] **1.5 `cmd/signals` and `internal/signals`** on the Mac: reads a folder of recordings, rebuilds radio samples from the lengths, runs rtl_433 on them, and prints a table of what it named, how often, and what stayed unknown. It writes only to a temporary folder. Tests use made-up recordings and a stand-in for rtl_433.
 - [ ] **1.6 On the Flipper, with the owner's OK:** about an hour at the owner's place, then a night. Copy the folder to the Mac, outside the repository, and name the recordings.
 
