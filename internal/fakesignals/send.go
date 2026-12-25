@@ -138,10 +138,11 @@ func (s *Sender) InLevels(step, count int) {
 	s.Add(step, 36_000)
 }
 
-// Hiss is what a receiver makes of no signal at all.
+// Hiss is what a receiver makes of no signal at all. In AM it looks only every 33 us,
+// so all lengths are a multiple of that.
 func (s *Sender) Hiss(count int) {
 	for i := range count {
-		length := 30 + int(200*s.chance.ExpFloat64())
+		length := 33 * (1 + int(6*s.chance.ExpFloat64()))
 		if i%2 == 1 {
 			length = -length
 		}

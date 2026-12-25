@@ -32,6 +32,7 @@ func TestShape(t *testing.T) {
 		"a door contact":                       {345000000, false, func(s *fakesignals.Sender) { s.InChanges(250, 0xFFFE6A93C5D21B47) }, 1, 1, signals.InChanges, 64, 250},
 		"a tyre":                               {315000000, true, func(s *fakesignals.Sender) { s.InChanges(100, 0xFFFE6A93C5D21B47) }, 1, 1, signals.InChanges, 64, 100},
 		"a weather station":                    {915000000, true, func(s *fakesignals.Sender) { s.InLevels(200, 40) }, 1, 1, signals.InLevels, 0, 200},
+		"a fast weather station":               {868350000, true, func(s *fakesignals.Sender) { s.InLevels(58, 40) }, 1, 1, signals.InLevels, 0, 58},
 		"two messages, the second longer":      {433920000, false, func(s *fakesignals.Sender) { s.InPulses(350, 12, 1); s.InPulses(350, 24, 1) }, 2, 1, signals.InPulses, 25, 350},
 		"a message three times without a pause": {433920000, false, func(s *fakesignals.Sender) {
 			s.InChanges(500, 0xFFFF6A93C5D21B47, 0xFFFF6A93C5D21B47, 0xFFFF6A93C5D21B47)
