@@ -147,7 +147,7 @@ func start(t *testing.T, tabs ...web.Tab) *site {
 	for _, tab := range tabs {
 		waiting <- tab
 	}
-	s := &site{web.New(func() web.Tab { return <-waiting }, madeUpPage, 50000), t, newNetwork(), waiting}
+	s := &site{web.New(func() web.Tab { return <-waiting }, noSignals{}, madeUpPage, 50000), t, newNetwork(), waiting}
 	server := &http.Server{Handler: s.Server, ErrorLog: log.New(io.Discard, "", 0)}
 	go server.Serve(s.network)
 	t.Cleanup(func() { server.Close() })

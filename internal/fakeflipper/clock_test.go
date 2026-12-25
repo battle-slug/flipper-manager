@@ -104,3 +104,15 @@ func TestSetWatchApp(t *testing.T) {
 		m.expect(answered(7, flipperpb.CommandStatus_ERROR_INVALID_PARAMETERS))
 	})
 }
+
+func TestTheOwnerSetsTheClock(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fake := New()
+		to := time.Date(2026, 12, 25, 10, 52, 30, 0, time.UTC)
+		fake.SetClock(to)
+		time.Sleep(1900 * time.Millisecond)
+		if got, want := fake.Clock(), to.Add(time.Second); !got.Equal(want) {
+			t.Errorf("the clock shows %v, want %v", got, want)
+		}
+	})
+}

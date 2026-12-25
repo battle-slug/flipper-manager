@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"flippermanager/internal/fakesignals"
 	"flippermanager/internal/session"
 	"flippermanager/internal/signals"
 )
@@ -384,13 +385,13 @@ func TestADecoderThatFails(t *testing.T) {
 
 func TestOneRecording(t *testing.T) {
 	c := newCard(today)
-	s := newSender(false)
-	thermometer(s, 3)
-	text := strings.Trim(fmt.Sprint(s.lengths), "[]")
+	s := fakesignals.NewSender(false)
+	s.InPauses(0xA580D7F2D, 3)
+	text := strings.Trim(fmt.Sprint(s.Lengths), "[]")
 	c.files[data+today+"/00003.sub"] = sub(433920000, am, text)
 	l := signals.NewLibrary(c, without)
 	got, err := l.Recording(t.Context(), today, "00003")
-	if err != nil || !slices.Equal(got.Lengths, s.lengths) || got.Frequency != 433920000 || got.FM || len(got.Packets) != 3 {
+	if err != nil || !slices.Equal(got.Lengths, s.Lengths) || got.Frequency != 433920000 || got.FM || len(got.Packets) != 3 {
 		t.Errorf("Recording = %+v, %v", got, err)
 	}
 	c.files[data+today+"/00006.sub"] = strings.Repeat("a", 200_000)

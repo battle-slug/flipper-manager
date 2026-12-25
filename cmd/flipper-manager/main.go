@@ -9,6 +9,7 @@ import (
 
 	"flippermanager/internal/machost"
 	"flippermanager/internal/manager"
+	"flippermanager/internal/signals"
 	page "flippermanager/web"
 )
 
@@ -19,7 +20,7 @@ var (
 )
 
 func main() {
-	exit(manager.Run(context.Background(), os.Args[1:], machost.New(), page.Files(), openBrowser, os.Stdout))
+	exit(manager.Run(context.Background(), os.Args[1:], machost.New(), signals.FindRTL433(signals.Programs()...), page.Files(), openBrowser, os.Stdout))
 }
 
 // openBrowser opens the address in the browser that the user prefers.

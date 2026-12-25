@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"flippermanager/internal/device"
+	"flippermanager/internal/signals"
 	"flippermanager/internal/usb"
 	"flippermanager/internal/web"
 )
@@ -37,8 +38,9 @@ const noPage = `The page is missing from this build. Build it, then build the ma
 `
 
 // Run starts the manager, and stops it when ctx is cancelled or the user presses
-// Control-C. It returns the exit code.
-func Run(ctx context.Context, args []string, host usb.Host, page fs.FS, openBrowser func(address string) error, out io.Writer) int {
+// Control-C. find looks for the program that names recorded devices. Run returns
+// the exit code.
+func Run(ctx context.Context, args []string, host usb.Host, find signals.Finder, page fs.FS, openBrowser func(address string) error, out io.Writer) int {
 	port, ok := choosePort(args)
 	if !ok {
 		fmt.Fprint(out, help)
@@ -61,7 +63,7 @@ func Run(ctx context.Context, args []string, host usb.Host, page fs.FS, openBrow
 	}
 	fmt.Fprintf(out, "Flipper Manager is running at %s\nPress Control-C to stop it.\n", address)
 	service := device.New(host)
-	site := web.New(func() web.Tab { return service.Open() }, page, port)
+	site := web.New(func() web.Tab { return service.Open() }, signals.NewLibrary(service, find), page, port)
 	return serve(ctx, listener, site, service.Run, func() { show(ctx, address, openBrowser, out) }, out)
 }
 

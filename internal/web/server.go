@@ -45,9 +45,10 @@ var types = map[string]string{
 
 // Server answers the browser.
 type Server struct {
-	open  func() Tab
-	page  fs.FS
-	hosts []string // the only names the manager goes by
+	open    func() Tab
+	library Signals
+	page    fs.FS
+	hosts   []string // the only names the manager goes by
 
 	life  context.Context // ends with Stop
 	end   context.CancelCauseFunc
@@ -56,12 +57,13 @@ type Server struct {
 }
 
 // New returns a server for the page at port on 127.0.0.1. It calls open for
-// every page that connects.
-func New(open func() Tab, page fs.FS, port int) *Server {
+// every page that connects, and asks library for what a page wants to show of it.
+func New(open func() Tab, library Signals, page fs.FS, port int) *Server {
 	s := &Server{
-		open:  open,
-		page:  page,
-		hosts: []string{fmt.Sprintf("127.0.0.1:%d", port), fmt.Sprintf("localhost:%d", port)},
+		open:    open,
+		library: library,
+		page:    page,
+		hosts:   []string{fmt.Sprintf("127.0.0.1:%d", port), fmt.Sprintf("localhost:%d", port)},
 	}
 	s.life, s.end = context.WithCancelCause(context.Background())
 	return s
@@ -117,12 +119,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Nothing can be changed this way.", http.StatusMethodNotAllowed)
 		return
 	}
-	switch r.URL.Path {
-	case "/api/identity":
+	switch path := r.URL.Path; {
+	case path == "/api/identity":
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"app":"flipper-manager"}`) // an error means that the browser is gone
-	case "/ws":
+	case path == "/ws":
 		s.connect(w, r)
+	case path == "/api/signals", strings.HasPrefix(path, "/api/signals/"):
+		s.signals(w, r)
 	default:
 		s.file(w, r)
 	}

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"flippermanager/internal/fakeflipper"
+	"flippermanager/internal/fakesignals"
 
 	"github.com/coder/websocket"
 )
@@ -58,7 +59,7 @@ func TestWrongOptionsShowHelp(t *testing.T) {
 	} {
 		var out strings.Builder
 		noBrowser := func(string) error { t.Errorf("%q opened a browser", args); return nil }
-		code := Run(soon(t), args, fakeflipper.New().Host(), madeUpPage, noBrowser, &out)
+		code := Run(soon(t), args, fakeflipper.New().Host(), nil, madeUpPage, noBrowser, &out)
 		if code != 2 || !strings.Contains(out.String(), "--port N") || !strings.Contains(out.String(), "1024 to 65535") {
 			t.Errorf("%q gave %d and %q, want 2 and a help text", args, code, out.String())
 		}
@@ -88,7 +89,7 @@ func TestSaysHowToBuildAMissingPage(t *testing.T) {
 	var out strings.Builder
 	noBrowser := func(string) error { t.Error("a browser was opened"); return nil }
 	unbuilt := fstest.MapFS{".gitkeep": {}}
-	code := Run(soon(t), []string{"--port", freePort(t)}, fakeflipper.New().Host(), unbuilt, noBrowser, &out)
+	code := Run(soon(t), []string{"--port", freePort(t)}, fakeflipper.New().Host(), nil, unbuilt, noBrowser, &out)
 	if code != 1 || !strings.Contains(out.String(), "npm run build --prefix web") || strings.Contains(out.String(), "http://") {
 		t.Errorf("got %d and %q, want 1 and how to build the page", code, out.String())
 	}
@@ -139,14 +140,18 @@ type program struct {
 	ended  chan int    // the exit code
 }
 
-// start runs a manager in the background. show plays the Mac that opens the
-// browser.
+// start runs a manager in the background, for a Flipper on which Signal Scanner has
+// listened. show plays the Mac that opens the browser.
 func start(t *testing.T, port string, page fs.FS, show func(address string) error) *program {
 	ctx, stop := context.WithCancel(t.Context())
 	p := &program{new(output), stop, make(chan string, 10), make(chan int, 1)}
 	openBrowser := func(address string) error { p.opened <- address; return show(address) }
+	fake := fakeflipper.New()
+	for path, text := range fakesignals.Evening() {
+		fake.SetFile(path, text)
+	}
 	go func() {
-		p.ended <- Run(ctx, []string{"--port", port}, fakeflipper.New().Host(), page, openBrowser, p)
+		p.ended <- Run(ctx, []string{"--port", port}, fake.Host(), new(fakesignals.Decoder).Find, page, openBrowser, p)
 	}()
 	return p
 }
@@ -267,6 +272,23 @@ func TestThePageSeesTheStateAndTheEnd(t *testing.T) {
 	}
 	if code := wait(t, "the end", program.ended); code != 0 {
 		t.Errorf("the exit code is %d, want 0", code)
+	}
+}
+
+// The recordings come from the SD card of the Flipper, and their devices' names from
+// the decoder.
+func TestThePageCanAskForTheRecordings(t *testing.T) {
+	program := start(t, freePort(t), madeUpPage, works)
+	defer program.stop()
+	address := program.browser(t)
+	page := connect(t, address)
+	for !strings.Contains(receive(t, page, "state"), `"phase":"ready"`) {
+	}
+	status, body := get(t, address+"/api/signals/2026-12-25_104207")
+	for _, want := range []string{`"file":"00001"`, `"decoder":"25.12"`} {
+		if status != http.StatusOK || !strings.Contains(body, want) {
+			t.Errorf("got %d with %.300s, want %s in it", status, body, want)
+		}
 	}
 }
 

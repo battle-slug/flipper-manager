@@ -109,7 +109,7 @@ Each step is test first and ends with a commit through the gate.
 - [x] **1. The app closes its tables.** `flipper/files.c`: lines wait in memory, and are added every 10 s, every minute and at the end. The fake storage refuses a second opening, as a wait without an end would.
 - [x] **2. Reading over the connection.** `internal/session`: size and content of a file. `internal/device`: readings take their turn with everything else, and fail at once without a connection. The fake Flipper has files, and hangs on one that is open, like the real one.
 - [x] **3. What a folder says.** `internal/signals`: folders, tables, devices with all values, shape, from any card, so that `cmd/signals` uses the same code. rtl_433's description of its decoders.
-- [ ] **4. The three addresses.** `internal/web`, wired in `internal/manager`, described in `docs/protocol.md`. `cmd/devfake` gets made-up folders, and a stand-in for rtl_433.
+- [x] **4. The three addresses.** `internal/web`, wired in `internal/manager`, described in `docs/protocol.md`. `cmd/devfake` gets made-up folders, and a stand-in for rtl_433.
 - [ ] **5. The page.** `web/src/signals.ts` and its parts: folders, folder, signal, the picture of the pulses, explanations and links. Browser tests: browse, go back, keyboard, no key reaches the Flipper, no connection, no data, no rtl_433.
 - [ ] **6. On the Flipper, with the owner's OK:** fresh backup, the new build, then the page while it listens. Measure how fast files are read, and whether rounds get slower or recordings get lost.
 - [ ] **7. Words.** `README.md`, `docs/setup.md` (rtl_433), the app's README. Open every link once.

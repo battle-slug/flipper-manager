@@ -55,4 +55,17 @@ The manager closes the connection after anything else.
 
 `GET /api/identity` returns `{"app":"flipper-manager"}`, so a second start can recognise the first. Nothing on the Flipper can be changed with a plain request.
 
+Three more return what [Signal Scanner](../flipper-apps/signal_scanner/README.md) has recorded on the SD card. The manager reads it when a page asks, and only while the Flipper is ready:
+
+| Request | Returns |
+|---|---|
+| `GET /api/signals` | The folders, one per start of the app, the newest first |
+| `GET /api/signals/<folder>` | One of them: its totals and its signals, the newest first, with what rtl_433 says about each |
+| `GET /api/signals/<folder>/<recording>` | One recording: its pulses and pauses, and where its packets begin and end |
+
+- The fields are described where they are defined: `Folders`, `Contents` and `RecordingContents` in `internal/signals/library.go`, `Signal` and `Totals` in `tables.go`, `Shape` in `shape.go`, and `Device` in `decoder.go`.
+- Reading many recordings takes long. So an answer comes after about a second with what is known by then, and `left` says how much isn't yet. Ask again until it is 0. What has been read isn't read again.
+- `decoder` is the version of rtl_433, or empty if it isn't installed. `problem` says why it doesn't work.
+- If something can't be shown, the answer is `{"message":{"code":…,"text":…,"next":…,"detail":…}}` instead, with the same fields as a message on the WebSocket. The codes are `not_ready`, `no_card`, `gone`, `other_version`, `broken`, `too_long` and `unexpected`. The status is 200 all the same, because browsers report anything else as an error of the page.
+
 The manager refuses every request, `/ws` included, that a browser marks as coming from another website: a `Sec-Fetch-Site` header other than `none` or `same-origin`.

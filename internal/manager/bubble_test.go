@@ -111,7 +111,7 @@ func startBubble(t *testing.T, runDevice func(context.Context, *diary)) *bubble 
 	events := new(diary)
 	ctx, stop := context.WithCancel(t.Context())
 	b := &bubble{events, newNetwork(events), stop, make(chan int, 1)}
-	site := web.New(func() web.Tab { return quietTab{diary: events} }, madeUpPage, 50000)
+	site := web.New(func() web.Tab { return quietTab{diary: events} }, nil, madeUpPage, 50000)
 	go func() {
 		code := serve(ctx, b.network, site, func(ctx context.Context) { runDevice(ctx, events) }, func() { events.note("browser") }, events)
 		events.note("the end")
@@ -197,7 +197,7 @@ func TestTellsAPageThatIsJustConnecting(t *testing.T) {
 func TestOpensThePageBeforeItStops(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		events := new(diary)
-		site := web.New(func() web.Tab { return quietTab{diary: events} }, madeUpPage, 50000)
+		site := web.New(func() web.Tab { return quietTab{diary: events} }, nil, madeUpPage, 50000)
 		ctx, stop := context.WithCancel(t.Context())
 		stop()
 		browserFailed := make(chan struct{})
@@ -231,7 +231,7 @@ func TestEndsWhenTheWebServerFails(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		events := new(diary)
 		listener := brokenListener{newNetwork(events), make(chan error, 1)}
-		site := web.New(func() web.Tab { return quietTab{diary: events} }, madeUpPage, 50000)
+		site := web.New(func() web.Tab { return quietTab{diary: events} }, nil, madeUpPage, 50000)
 		listener.broken <- errors.New("the listener broke")
 		out := new(output)
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)

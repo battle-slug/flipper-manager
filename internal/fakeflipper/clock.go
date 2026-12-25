@@ -17,6 +17,19 @@ type clock struct {
 // The real one runs at once.
 func (f *Flipper) HoldClock(d time.Duration) { f.update(func() { f.clock.held = d }) }
 
+// SetClock sets the Flipper's clock, as its owner does in the settings. The time
+// counts as if it were UTC.
+func (f *Flipper) SetClock(to time.Time) {
+	f.update(func() { f.clock.from, f.clock.setAt = to, time.Now() })
+}
+
+// Clock returns what the Flipper's clock shows.
+func (f *Flipper) Clock() time.Time {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.clock.now()
+}
+
 // set sets the clock, unless it can't show the time. The firmware checks no more.
 func (c *clock) set(to *flipperpb.DateTime) []*flipperpb.Main {
 	if to.GetYear() < 2000 || to.GetYear() > 2099 || to.GetMonth() < 1 || to.GetMonth() > 12 || to.GetDay() < 1 || to.GetDay() > 31 ||
@@ -28,9 +41,13 @@ func (c *clock) set(to *flipperpb.DateTime) []*flipperpb.Main {
 	return status(flipperpb.CommandStatus_OK)
 }
 
+func (c *clock) now() time.Time {
+	return c.from.Add(max(0, time.Since(c.setAt)-c.held).Truncate(time.Second))
+}
+
 // read returns the date and time that the clock shows.
 func (c *clock) read() []*flipperpb.Main {
-	now := c.from.Add(max(0, time.Since(c.setAt)-c.held).Truncate(time.Second))
+	now := c.now()
 	return []*flipperpb.Main{{Content: &flipperpb.Main_SystemGetDatetimeResponse{SystemGetDatetimeResponse: &flipperpb.GetDateTimeResponse{Datetime: &flipperpb.DateTime{
 		Hour: uint32(now.Hour()), Minute: uint32(now.Minute()), Second: uint32(now.Second()),
 		Day: uint32(now.Day()), Month: uint32(now.Month()), Year: uint32(now.Year()), Weekday: uint32(now.Weekday()+6)%7 + 1,

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -9,16 +10,23 @@ import (
 	"time"
 
 	"flippermanager/internal/console"
+	"flippermanager/internal/device"
 	"flippermanager/internal/fakeflipper"
+	"flippermanager/internal/fakesignals"
 	"flippermanager/internal/flipperpb"
 	"flippermanager/internal/session"
+	"flippermanager/internal/signals"
 	"flippermanager/internal/usb"
 )
 
 // do types commands and returns what is printed.
 func do(fake *fakeflipper.Flipper, commands ...string) string {
+	return doAll(fake, new(fakesignals.Decoder), commands...)
+}
+
+func doAll(fake *fakeflipper.Flipper, decoder *fakesignals.Decoder, commands ...string) string {
 	var out strings.Builder
-	control(strings.NewReader(strings.Join(commands, "\n")), &out, fake)
+	control(strings.NewReader(strings.Join(commands, "\n")), &out, fake, decoder)
 	return out.String()
 }
 
@@ -137,7 +145,7 @@ func TestCommandsChangeTheFlipper(t *testing.T) {
 func TestUnknownCommandListsTheKnownOnes(t *testing.T) {
 	fake := fakeflipper.New()
 	got := do(fake, "dance", "plug off")
-	if want := "Commands: battery, card, eject, exit, firmware, hide, holder, inuse, load, lock, name, open, pin, plug, qflipper, reader, refuse, show, silent, unreadable, watch\n"; got != want {
+	if want := "Commands: battery, card, eject, evening, exit, firmware, hear, hide, holder, inuse, listen, load, lock, name, open, pin, plug, qflipper, reader, refuse, rtl_433, show, silent, unreadable, watch\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	if plugged(t, fake) {
@@ -345,4 +353,71 @@ func TestShowTellsWhatTheFlipperReceived(t *testing.T) {
 			t.Errorf("got %s, want %s", got, want)
 		}
 	})
+}
+
+// recorded says in a few words what a page shows of Signal Scanner's folders: their
+// names, and what was heard in them, the newest first.
+func recorded(t *testing.T, fake *fakeflipper.Flipper, decoder *fakesignals.Decoder) string {
+	t.Helper()
+	ctx, stop := context.WithCancel(t.Context())
+	service := device.New(fake.Host())
+	ended := make(chan struct{})
+	go func() { service.Run(ctx); close(ended) }()
+	defer func() { stop(); <-ended }()
+	defer service.Open().Close() // the Flipper is only asked while a page is open
+	time.Sleep(5 * time.Second)
+	library := signals.NewLibrary(service, decoder.Find)
+	folders, err := library.Folders(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen []string
+	for _, folder := range folders.Folders {
+		text := folder.Name
+		if folder.Listening {
+			text += " listening"
+		}
+		contents, err := library.Contents(ctx, folder.Name)
+		for err == nil && contents.Left > 0 {
+			contents, err = library.Contents(ctx, folder.Name)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, signal := range contents.Signals {
+			text += " " + signal.Band
+			for _, device := range signal.Devices {
+				text += "=" + device.Model
+			}
+		}
+		seen = append(seen, text)
+	}
+	return strings.Join(seen, ", ")
+}
+
+func TestCommandsLetSignalScannerListen(t *testing.T) {
+	const evening = "2026-12-25_104207 433.92=Nexus-TH 315.00 433.92 915.00 868.35 345.00=Honeywell-Security 433.92 315.00 433.92=Nexus-TH, " +
+		"2026-12-24_220000 915.00 315.00"
+	for _, test := range []struct{ commands, want string }{
+		{"", ""},
+		{"evening", evening},
+		{"evening/rtl_433 off", strings.NewReplacer("=Nexus-TH", "", "=Honeywell-Security", "").Replace(evening)},
+		{"evening/rtl_433 off/rtl_433 on", evening},
+		{"evening/listen", "2026-12-25_105230 listening, " + evening},
+		{"evening/listen/exit", "2026-12-25_105230, " + evening},
+		{"listen/hear thermometer/hear remote/hear door/hear tyre/hear station/hear hiss/hear nothing",
+			"2026-01-01_000000 listening 390.00 433.92 915.00 315.00 345.00=Honeywell-Security 433.92 433.92=Nexus-TH"},
+		{"hear thermometer", ""}, // nobody listens
+		{"listen/hear an elephant", "2026-01-01_000000 listening"},
+	} {
+		t.Run(test.commands, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				fake, decoder := fakeflipper.New(), new(fakesignals.Decoder)
+				doAll(fake, decoder, strings.Split(test.commands, "/")...)
+				if got := recorded(t, fake, decoder); got != test.want {
+					t.Errorf("got  %q,\nwant %q", got, test.want)
+				}
+			})
+		})
+	}
 }

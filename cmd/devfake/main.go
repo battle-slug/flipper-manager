@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"flippermanager/internal/fakeflipper"
+	"flippermanager/internal/fakesignals"
 	"flippermanager/internal/manager"
 	page "flippermanager/web"
 )
@@ -15,9 +16,9 @@ import (
 var exit = os.Exit // replaced in tests
 
 func main() {
-	fake := fakeflipper.New()
-	go control(os.Stdin, os.Stdout, fake)
-	exit(manager.Run(context.Background(), os.Args[1:], fake.Host(), page.Files(), openNoBrowser, os.Stdout))
+	fake, decoder := fakeflipper.New(), new(fakesignals.Decoder)
+	go control(os.Stdin, os.Stdout, fake, decoder)
+	exit(manager.Run(context.Background(), os.Args[1:], fake.Host(), decoder.Find, page.Files(), openNoBrowser, os.Stdout))
 }
 
 // openNoBrowser takes the place of the browser. The printed address is enough.

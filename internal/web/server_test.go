@@ -34,12 +34,23 @@ func listen(t *testing.T, open func() web.Tab) string {
 
 func listenWith(t *testing.T, open func() web.Tab, page fs.FS) string {
 	t.Helper()
+	return listenAt(t, open, noSignals{}, page)
+}
+
+// listenTo serves these signals.
+func listenTo(t *testing.T, library web.Signals) string {
+	t.Helper()
+	return listenAt(t, noTab, library, madeUpPage)
+}
+
+func listenAt(t *testing.T, open func() web.Tab, library web.Signals, page fs.FS) string {
+	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
-	server := &http.Server{Handler: web.New(open, page, port)}
+	server := &http.Server{Handler: web.New(open, library, page, port)}
 	go server.Serve(listener)
 	t.Cleanup(func() { server.Close() })
 	return strconv.Itoa(port)

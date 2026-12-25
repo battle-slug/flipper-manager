@@ -37,7 +37,7 @@ func TestMain(m *testing.M) {
 	case "manager in a window that closes":
 		out = windowCloses{}
 	}
-	os.Exit(Run(context.Background(), os.Args[1:], fakeflipper.New().Host(), madeUpPage, works, out))
+	os.Exit(Run(context.Background(), os.Args[1:], fakeflipper.New().Host(), nil, madeUpPage, works, out))
 }
 
 func works(string) error { return nil }

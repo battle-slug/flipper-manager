@@ -26,7 +26,7 @@ type Signal struct {
 	Strength int    `json:"strength"` // dBm, the strongest
 	Quiet    int    `json:"quiet"`    // dBm, the band's silence
 	Length   int    `json:"length"`   // ms
-	Strong   int    `json:"strong"`   // how many of the readings of its strength were above the silence
+	Strong   int    `json:"strong"`   // how many readings had a sign of it, while it was recorded
 	Lengths  int    `json:"lengths"`  // pulses and pauses
 	File     string `json:"file"`     // the name of the recording, as 00001, or empty without one
 
