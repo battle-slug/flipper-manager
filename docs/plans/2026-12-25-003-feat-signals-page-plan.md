@@ -112,7 +112,7 @@ Each step is test first and ends with a commit through the gate.
 - [x] **4. The three addresses.** `internal/web`, wired in `internal/manager`, described in `docs/protocol.md`. `cmd/devfake` gets made-up folders, and a stand-in for rtl_433.
 - [x] **5. The page.** `web/src/signals.ts` and its parts: folders, folder, signal, the picture of the pulses, explanations and links. Browser tests: browse, go back, keyboard, no key reaches the Flipper, no connection, no data, no rtl_433.
 - [ ] **6. On the Flipper, with the owner's OK:** fresh backup, the new build, then the page while it listens. Measure how fast files are read, and whether rounds get slower or recordings get lost.
-- [ ] **7. Words.** `README.md`, `docs/setup.md` (rtl_433), the app's README. Open every link once.
+- [x] **7. Words.** `README.md`, `docs/setup.md` (rtl_433), the app's README. Open every link once.
 
 ## Acceptance criteria
 

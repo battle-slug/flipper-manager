@@ -1,12 +1,14 @@
 # Flipper Manager
 
-Flipper Manager shows the live screen of a Flipper Zero in your browser and lets you use the Flipper from your Mac. Connect it with a USB cable, and you can press its buttons with the mouse or the keyboard, see its firmware, battery and SD card, and open the apps on its SD card. With the SD Card Reader app that comes with it, the Flipper's SD card shows up in Finder as **Flipper_SD**, so you can copy files to it and from it. With the Set My Watch app, the Flipper sends your Mac's time to a [radio-controlled watch](docs/setup.md#set-a-radio-controlled-watch). It asks before it closes an app that is open. It is one Go program with the page built in, and nothing leaves your Mac.
+Flipper Manager shows the live screen of a Flipper Zero in your browser and lets you use the Flipper from your Mac. Connect it with a USB cable, and you can press its buttons with the mouse or the keyboard, see its firmware, battery and SD card, and open the apps on its SD card. With the SD Card Reader app that comes with it, the Flipper's SD card shows up in Finder as **Flipper_SD**, so you can copy files to it and from it. With the Set My Watch app, the Flipper sends your Mac's time to a [radio-controlled watch](docs/setup.md#set-a-radio-controlled-watch). With Signal Scanner, an early build, it records what sends around it, and the page [explains every signal](docs/setup.md#see-what-sends-around-you). The manager asks before it closes an app that is open. It is one Go program with the page built in, and nothing leaves your Mac.
 
 ![Flipper Manager in a browser: the Flipper's name, firmware, battery and SD card at the top, the app list on the left, and the Flipper's main menu on the live screen with its six buttons below](docs/images/main.png)
 
 <img src="docs/images/apps.png" width="352" alt="The app list, by folder on the SD card, with Infrared open. Bad USB and U2F are greyed out because they need the USB connection.">
 
 ![The question before switching apps: "Close Infrared? Infrared is open on the Flipper. Anything you haven't saved there will be lost." with the buttons Cancel and "Close it and continue"](docs/images/switch.png)
+
+![A recorded signal on the page: "Nexus-TH, 21.5 °C, 45%, weather sensor, heard at 10:51:37". Below it, each value with what it means, an explanation, and links](docs/images/signals.png)
 
 ![The page without a Flipper: "No Flipper found. Connect it with a data cable and unlock it. If an app such as Remote (USB) is open on it, close that app."](docs/images/error.png)
 
@@ -44,7 +46,7 @@ Your browser opens `http://127.0.0.1:47800`, and the Flipper's screen appears af
 
 To stop it, press Control-C in its Terminal window, or close the window. The app that is open on the Flipper stays open. Stop the manager before you update the Flipper's firmware.
 
-[docs/setup.md](docs/setup.md) explains the first start on a Mac laptop, firmware updates, how to [see the SD card in Finder](docs/setup.md#see-the-sd-card-in-finder), and what to do when the page shows a problem.
+[docs/setup.md](docs/setup.md) explains the first start on a Mac laptop, firmware updates, how to [see the SD card in Finder](docs/setup.md#see-the-sd-card-in-finder) and [what sends around you](docs/setup.md#see-what-sends-around-you), and what to do when the page shows a problem.
 
 ## Limits
 
@@ -66,7 +68,7 @@ Reading cards with the manager connected hasn't been tested yet. On older firmwa
 
 ## Privacy and security
 
-Everything stays on your Mac: the manager sends nothing to the internet and saves nothing. It listens only on 127.0.0.1 and checks where each request comes from, so other computers and websites can neither see nor control your Flipper.
+Everything stays on your Mac: the manager sends nothing to the internet and saves nothing. It listens only on 127.0.0.1 and checks where each request comes from, so other computers and websites can neither see nor control your Flipper. The links that explain a signal open a web page only when you click them, and carry no number or value from a recording.
 
 ## Development
 

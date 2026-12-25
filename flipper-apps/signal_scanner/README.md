@@ -2,7 +2,7 @@
 
 An app for the Flipper Zero that finds out what sends around it. It only listens and never sends.
 
-This is an early build. It records what it hears on six radio bands, so that the recordings can show which devices are worth reading. It doesn't name anything yet. What the finished app will do is in [the plan](../../docs/plans/2026-12-25-002-feat-signal-scanner-plan.md).
+This is an early build. It records what it hears on six radio bands, so that the recordings can show which devices are worth reading. It doesn't name anything yet, but [the manager's page](#who-sent-it) does. What the finished app will do is in [the plan](../../docs/plans/2026-12-25-002-feat-signal-scanner-plan.md).
 
 ## How to use it
 
@@ -48,10 +48,11 @@ A crash takes at most the last 10 seconds of the two tables. The app opens them 
 
 ## Who sent it
 
-On your Mac, [rtl_433](https://github.com/merbanan/rtl_433) knows several hundred kinds of sensors. Copy the folder to your Mac, outside this repository, and let it name the recordings:
+[The manager's page](../../docs/setup.md#see-what-sends-around-you) shows what is in the folders, below the Flipper's screen, and explains every signal. If [rtl_433](https://github.com/merbanan/rtl_433) is on your Mac, it names the devices it knows, several hundred kinds: `brew install rtl_433`.
+
+For a summary of a whole folder, copy it to your Mac, outside this repository:
 
 ```
-brew install rtl_433
 go run ./cmd/signals ~/Desktop/2026-12-25_104207
 ```
 

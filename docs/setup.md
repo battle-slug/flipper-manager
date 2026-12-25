@@ -110,6 +110,19 @@ Set My Watch, an app that comes with this project, sends the time to a watch as 
 4. Lay the Flipper flat, and stand the watch on its side about 25 cm from it, with 3 or 9 o'clock up. Keep both away from metal. Press OK on the Flipper, or on the page, to start sending.
 5. Start a receive on the watch. The Flipper shows which buttons to press on a Casio GW-9400J, and what the watch says if it worked. For another watch, see its manual. The Flipper stops by itself when the minutes are over, or at once when you press Back. If the watch hears nothing, [the app's page](../flipper-apps/set_my_watch/README.md#about-the-watch) says what to try.
 
+## See what sends around you
+
+Signal Scanner, an app that comes with this project, listens on six radio bands and records what it hears, such as weather sensors and remote controls. It never sends. The app is an early build: it names nothing by itself, but the page does.
+
+1. Install the app once, and again after every update of the Flipper's firmware. Stop the manager, build it with `make -C flipper-apps/signal_scanner fap`, and install it with `cd flipper-apps/signal_scanner/build/fap && ufbt launch`. ufbt puts it on the Flipper's SD card, under Apps → Sub-GHz, and opens it. Press Back on the Flipper to close it, then start the manager again. This needs ufbt, as [the development guide](development.md#the-flipper-apps) says.
+2. To get names and values, install [rtl_433](https://github.com/merbanan/rtl_433) once: `brew install rtl_433`. This free program knows several hundred kinds of devices. The manager gives it the recordings on your Mac, and rtl_433 sends nothing either. Without it, the page shows everything else.
+3. Open Signal Scanner, on the page or on the Flipper. It listens and records until you press Back. The battery doesn't charge meanwhile, and nothing else can use the Flipper's radio.
+4. Look below the Flipper's screen, under **Signals**. Every start of the app has a folder there, and an open folder grows while the app listens. A signal opens with all that is known about it: what the device says, a picture of the pulses, and what each number means, with links for further research.
+
+Many signals stay unknown: noise, parts of a longer message, and devices whose makers keep secret how they send. Then the page says which devices usually send like that. This is a guess.
+
+**Keep the recordings to yourself.** They hold what your neighbours' devices send, too.
+
 ## What doesn't work from the browser
 
 Some apps need the USB connection for themselves:
@@ -121,4 +134,4 @@ Some apps need the USB connection for themselves:
 
 ## Privacy
 
-Everything stays on this Mac. The manager sends nothing to the internet and saves nothing. Other computers can't open the page, and websites can't use it.
+Everything stays on this Mac. The manager sends nothing to the internet and saves nothing. Other computers can't open the page, and websites can't use it. The links under Signals open a web page only when you click them, and carry no number or value from a recording.
