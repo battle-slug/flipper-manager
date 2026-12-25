@@ -569,7 +569,7 @@ void furi_hal_subghz_rx(void) {
     receiver("the receiver started elsewhere");
     if(!own.set || !own.frequency) violate("a receiver without a setting or a frequency");
     advance(own.now + 90);
-    if(!own.receiving) meter_start(&own.meter, own.now);
+    if(!own.receiving) meter_start(&own.meter, own.now, own.fm);
     own.receiving = true;
 }
 

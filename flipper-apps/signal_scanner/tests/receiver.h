@@ -6,10 +6,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// The strength is right soon after the receiver's start. From then on it follows
-// only slowly. A thermometer with pulses of 0.5 ms and gaps of up to 2 ms looked
+// In the setting for AM, the strength is right soon after the receiver's start. From
+// then on it follows only slowly. A thermometer with pulses of 0.5 ms and gaps of up to 2 ms looked
 // constant for more than 2 ms after each start, and 5 ms later was not to be seen
-// any more, though its pulses came as clearly as before.
+// any more, though its pulses came as clearly as before. In the setting for FM, it
+// follows each pulse: of a sender in AM, as many readings are strong as it is on.
 #define METER_SETTLES 150 // us after the start
 #define METER_SLOW    10000 // us in which it goes about two thirds of the way
 #define METER_STEP    200 // us
@@ -17,15 +18,17 @@
 typedef struct {
     uint64_t start, at; // us
     double says; // dBm
+    bool fm;
 } Meter;
 
-static inline void meter_start(Meter* meter, uint64_t at) {
-    *meter = (Meter){.start = at};
+static inline void meter_start(Meter* meter, uint64_t at, bool fm) {
+    *meter = (Meter){.start = at, .fm = fm};
 }
 
 // meter_read takes the strength on the air at a time.
 static inline double meter_read(Meter* meter, uint64_t at, int (*strength)(uint64_t at)) {
     if(at < meter->start + METER_SETTLES) return -120;
+    if(meter->fm) return strength(at);
     if(meter->at == 0) {
         meter->at = at;
         meter->says = strength(at);

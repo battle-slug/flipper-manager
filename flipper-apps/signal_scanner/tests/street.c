@@ -182,7 +182,7 @@ Street street_listen(uint32_t seed) {
             records = true;
             started = heard = at;
         }
-        if(step != ListenStay && step != ListenRecord) meter_start(&meter, at);
+        if(step != ListenStay && step != ListenRecord) meter_start(&meter, at, fm);
         tuned = listen.band;
         if(listen.pause >= 1000) at = (at / 1000 + listen.pause / 1000) * 1000;
         at += listen.pause % 1000;

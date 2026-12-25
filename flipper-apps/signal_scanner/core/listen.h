@@ -17,6 +17,7 @@ typedef enum {
     ListenStay, // stay there, and go on with what you do
     ListenRecord, // record from now on, with the AM setting
     ListenRecordFm, // forget what was recorded, and record with the FM setting
+    ListenRecordAm, // forget it once more: it is AM after all
     ListenEnd, // the recording is over, and listen->stop describes it. Then tune
 } ListenStep;
 
@@ -48,12 +49,14 @@ typedef struct {
     uint32_t rounds; // finished rounds through all bands
     ListenStop stop; // the present one, or else the last
     // The rest is listen.c's own.
-    uint8_t state, looks, checks;
+    uint8_t state, looks, checks, falls;
     bool gaps;
-    uint32_t even;
+    uint32_t even, fell;
     uint8_t learned[LISTEN_BANDS]; // readings so far, up to those it learns from
     int32_t floors[LISTEN_BANDS]; // in parts of a dB
     int32_t needs[LISTEN_BANDS]; // parts of a dB over the floor that stop the rounds
+    int32_t before[LISTEN_BANDS]; // the floor before a sender that went on and on. 0: none did
+    uint8_t calm[LISTEN_BANDS]; // readings in a row that were near that
 } Listen;
 
 // listen_start begins with the first band: the first step is ListenTune.

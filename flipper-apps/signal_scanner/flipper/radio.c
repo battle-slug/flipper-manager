@@ -85,8 +85,9 @@ static void act(Radio* radio, ListenStep step) {
         if(furi_message_queue_get(radio->empty, &radio->take, 0) == FuriStatusOk) record(radio);
         break;
     case ListenRecordFm: // only the data of a recording can say so
+    case ListenRecordAm:
         furi_hal_subghz_stop_async_rx();
-        load(true);
+        load(step == ListenRecordFm);
         tune(radio);
         record(radio);
         break;

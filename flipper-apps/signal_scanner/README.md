@@ -62,11 +62,11 @@ It prints how many recordings each band has, which models rtl_433 named, the str
 
 - **Rounds.** The radio visits 315, 345, 390, 433.92, 868.35 and 915 MHz in turns, 2 ms each, and reads the strength twice per visit. Changing the band takes most of that. The readings come at different times after the processor's tick, so that they don't keep step with a signal.
 - **Stops.** 7 dB more than the band's silence stops the round. A band whose noise does that again and again needs more, up to 14 dB, until it stops for nothing only about every 12 s.
-- **AM or FM.** After a stop, the app looks at the receiver's data 24 times within 3 ms. Without a single gap the signal is FM, otherwise AM. The strength can't tell: after its start, the receiver gives it right once, and then follows too slowly to show the gaps between pulses.
+- **AM or FM.** After a stop, the app looks at the receiver's data 24 times within 3 ms. Without a single gap the signal is FM, otherwise AM. The strength can't tell: after its start, the receiver gives it right once, and then follows too slowly to show the gaps between pulses. Some remote controls begin with a carrier of about 10 ms, which has no gap either. But with the setting for FM, the strength follows each pulse. So if it goes away 6 times within 50 ms, the signal is AM after all, and the recording begins anew.
 - **How long a signal lasts.** In AM, for as long as its pulses come evenly: 12 lengths in a row of at least 0.1 ms, or 24 of at most 0.15 ms. Noise has short and long ones side by side. Tried on [public recordings](https://github.com/merbanan/rtl_433_tests) of 121 models, this follows 118 to their end. In FM, for as long as the signal is strong. 40 ms without either end the recording.
 - **FM** is recorded with the firmware's setting for it at 4 times the data rate, because short bits need finer steps. What that setting doesn't hear counts as nothing.
-- **The end of a stop** is 40 ms of silence, 12 ms if nothing came at all, or 3 s. What still sends after 3 s becomes part of the band's silence, so that it can't block the others.
-- **Two threads.** The radio has one of its own, with a higher priority. The other one writes the files and the screen. Two places for recordings let the radio go on while the SD card is slow.
+- **The end of a stop** is 40 ms of silence, 12 ms if nothing came at all, or 3 s. What still sends after 3 s becomes part of the band's silence, so that it can't block the others. When it has been away for 0.4 s, the band has its old silence again.
+- **Two threads.** The radio has one of its own, with a higher priority. The other one writes the files and the screen. Three places for recordings let the radio go on while the SD card is slow.
 
 The code is in two parts: `core/` decides and writes texts, without any call to the Flipper, and `flipper/` holds the calls.
 

@@ -11,6 +11,9 @@
 #define NOTHING     30 // ms, if nothing followed the first strong reading
 #define NOTHING_FM  12 // ms, the same in FM, where the strength is enough to know
 #define LONGEST     3000 // ms
+#define FALLS       6 // times that the strength goes away in FM, for a sender in AM
+#define FALLS_MS    50 // ms in which it does so
+#define CALM        64 // readings, about 0.4 s, after which a constant sender has ended
 
 // The ticks of the processor are 1 ms apart. Readings at every tick keep step
 // with a signal whose bits last whole ms, and may always find it off. So the
@@ -72,6 +75,7 @@ static ListenStep stop(Listen* listen, uint32_t now, int strength) {
     listen->state = Checking;
     listen->checks = 0;
     listen->gaps = false;
+    listen->falls = 0;
     listen->even = 0;
     listen->pause = CHECK_PAUSE;
     listen->stop = (ListenStop){
@@ -82,6 +86,19 @@ static ListenStep stop(Listen* listen, uint32_t now, int strength) {
         .floor = (int8_t)listen_floor(listen, listen->band),
     };
     return ListenRecord;
+}
+
+// recover ends the deafness of a band whose quiet is that of a constant sender. As
+// soon as it has ended, the quiet from before is right again. The pauses of a sender
+// in AM are too short for that.
+static void recover(Listen* listen, int strength) {
+    uint8_t band = listen->band;
+    if(listen->before[band] == 0) return;
+    bool calm = strength * PARTS < listen->before[band] + listen->needs[band];
+    listen->calm[band] = calm ? listen->calm[band] + 1 : 0;
+    if(listen->calm[band] < CALM) return;
+    listen->floors[band] = listen->before[band];
+    listen->before[band] = listen->calm[band] = 0;
 }
 
 static ListenStep watch(Listen* listen, uint32_t now, int strength, bool strong) {
@@ -96,6 +113,7 @@ static ListenStep watch(Listen* listen, uint32_t now, int strength, bool strong)
     } else {
         *floor += strength - *floor / PARTS;
         if(listen->needs[listen->band] > LOUD * PARTS) listen->needs[listen->band]--;
+        recover(listen, strength);
     }
     listen->pause = SECOND(listen->rounds);
     if(++listen->looks < LOOKS) return ListenStay;
@@ -115,6 +133,18 @@ static ListenStep check(Listen* listen, uint32_t now, bool on) {
     return listen->stop.fm ? ListenRecordFm : ListenStay;
 }
 
+// A sender in AM may begin with a carrier of some ms, and so pass for one in FM. But
+// then its strength goes away between its pulses, again and again, because the setting
+// for FM follows it at once.
+static bool pulses(Listen* listen, uint32_t now, int strength, bool strong) {
+    if(strong || listen->quiet || strength + LOUD > listen->stop.strength) return false;
+    if(now - listen->fell > FALLS_MS) {
+        listen->fell = now;
+        listen->falls = 0;
+    }
+    return ++listen->falls == FALLS;
+}
+
 static ListenStep record(Listen* listen, uint32_t now, const ListenReading* reading, bool strong) {
     int strength = reading->strength;
     ListenStop* stop = &listen->stop;
@@ -127,12 +157,21 @@ static ListenStep record(Listen* listen, uint32_t now, const ListenReading* read
     if(strength > stop->strength) stop->strength = (int8_t)strength;
     listen->even = reading->even;
     listen->pause = SHIFTED(now);
+    if(stop->fm && pulses(listen, now, strength, strong)) {
+        stop->fm = false;
+        stop->until = now;
+        listen->even = stop->signs = 0;
+        return ListenRecordAm;
+    }
     listen->quiet = stop->fm && !strong;
     bool constant = reading->full || now - stop->since >= LONGEST;
     uint32_t patience = stop->signs ? SILENCE : stop->fm ? NOTHING_FM : NOTHING;
     if(!constant && now - stop->until < patience) return ListenStay;
-    // What goes on and on is the band's quiet from now on.
-    if(constant) listen->floors[stop->band] = stop->strength * PARTS;
+    if(constant) {
+        // What goes on and on is the band's quiet, until it ends.
+        if(listen->before[stop->band] == 0) listen->before[stop->band] = listen->floors[stop->band];
+        listen->floors[stop->band] = stop->strength * PARTS;
+    }
     if(stop->signs == 0) learn(listen, stop->band);
     move_on(listen);
     return ListenEnd;

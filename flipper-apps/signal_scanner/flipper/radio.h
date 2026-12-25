@@ -8,8 +8,9 @@
 #include "../core/recording.h"
 #include "../core/report.h"
 
-// Two, so that one records while the other waits for the SD card.
-#define RADIO_TAKES 2
+// Three, so that one records while two wait for the SD card. It takes longest while
+// the manager reads from it too.
+#define RADIO_TAKES 3
 
 // A stop of the rounds and what was recorded of it.
 typedef struct {

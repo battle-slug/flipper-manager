@@ -158,6 +158,32 @@ TEST(a_sender_in_fm_is_recorded_without_the_noise_in_its_gaps) {
     CHECK(packets(world_file("00002.sub"), am, COUNT(am)) >= 3);
 }
 
+// Its carrier of 9 ms looks like FM, if the round stops within it.
+TEST(a_remote_that_begins_with_a_carrier_is_recorded_in_am) {
+    static const uint16_t carrier[] = {9000};
+    Sound sounds[16];
+    for(uint32_t i = 0; i < COUNT(sounds) / 2; i++) {
+        sounds[2 * i] = (Sound){1500 + 1003 * i, 433920000, false, carrier, 1, 1};
+        sounds[2 * i + 1] = (Sound){1510 + 1003 * i, 433920000, false, am, COUNT(am), 12};
+    }
+    world_reset();
+    world.sounds = sounds;
+    world.sound_count = COUNT(sounds);
+    world.leave = 10000;
+    world_run();
+    CHECK_EQ(lines(world_file("stops.csv")), 9);
+    CHECK_EQ(world_files(), 10);
+    for(uint32_t i = 1; i <= COUNT(sounds) / 2; i++) {
+        char name[16];
+        snprintf(name, sizeof name, "0000%u.sub", (unsigned)i);
+        const char* file = world_file(name);
+        test_row(line(world_file("stops.csv"), i));
+        CHECK(strstr(line(world_file("stops.csv"), i), ",433.92,AM,-59,"));
+        CHECK(file && strstr(file, "Ook650") && packets(file, am, COUNT(am)) >= 8);
+        test_row(NULL);
+    }
+}
+
 // 61 ms apart, the clicks come at every point of a round of 12 ms.
 TEST(a_click_is_a_stop_without_a_file) {
     static const uint16_t click[] = {1000};
@@ -208,12 +234,13 @@ static long lost(void) {
 }
 
 TEST(a_slow_card_holds_nothing_up_until_no_take_is_free) {
-    // Three senders one after the other, on three bands. The card is still busy
-    // with the first when the third comes.
+    // Four senders one after the other, on four bands. The card is still busy
+    // with the first when the fourth comes.
     const Sound sounds[] = {
         {1500, 315000000, false, am, COUNT(am), 4},
         {1800, 433920000, false, am, COUNT(am), 4},
-        {2100, 915000000, false, am, COUNT(am), 4},
+        {2100, 868350000, false, am, COUNT(am), 4},
+        {2400, 915000000, false, am, COUNT(am), 4},
         {9000, 345000000, false, am, COUNT(am), 4},
     };
     world_reset();
@@ -225,16 +252,18 @@ TEST(a_slow_card_holds_nothing_up_until_no_take_is_free) {
     CHECK(lost() > 0);
     CHECK(strstr(line(world_file("stops.csv"), 1), ",315.00,AM,"));
     CHECK(strstr(line(world_file("stops.csv"), 2), ",433.92,AM,"));
-    CHECK(strstr(line(world_file("stops.csv"), 3), ",345.00,AM,"));
-    CHECK_EQ(lines(world_file("stops.csv")), 4);
-    CHECK_EQ(world_files(), 5);
+    CHECK(strstr(line(world_file("stops.csv"), 3), ",868.35,AM,"));
+    CHECK(strstr(line(world_file("stops.csv"), 4), ",345.00,AM,"));
+    CHECK_EQ(lines(world_file("stops.csv")), 5);
+    CHECK_EQ(world_files(), 6);
 }
 
 TEST(a_signal_in_fm_without_a_free_take_is_lost_too) {
     const Sound sounds[] = {
         {1500, 315000000, false, am, COUNT(am), 4},
         {1800, 433920000, false, am, COUNT(am), 4},
-        {2100, 915000000, true, fm, fm_count, 20},
+        {2100, 868350000, false, am, COUNT(am), 4},
+        {2400, 915000000, true, fm, fm_count, 20},
         {9000, 915000000, true, fm, fm_count, 20},
     };
     world_reset();
@@ -244,8 +273,8 @@ TEST(a_signal_in_fm_without_a_free_take_is_lost_too) {
     world.leave = 10000;
     world_run();
     CHECK(lost() > 0);
-    CHECK(strstr(line(world_file("stops.csv"), 3), ",915.00,FM,"));
-    CHECK(packets(world_file("00003.sub"), fm, fm_count) >= 15);
+    CHECK(strstr(line(world_file("stops.csv"), 4), ",915.00,FM,"));
+    CHECK(packets(world_file("00004.sub"), fm, fm_count) >= 15);
 }
 
 TEST(a_sender_that_never_ends_leaves_the_other_bands_alone) {
