@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { Contents, Folder } from './protocol'
-import { contents, nothing, recording, signal, unknown } from './recorded'
+import { contents, nothing, recording, signal, thermometer, unknown } from './recorded'
 import { button, type FakeManager, get, openPage, seen, settle, visit } from './testing'
 
 const today = '2026-12-25_104207'
@@ -314,6 +314,13 @@ test('opens a signal with everything that is known about it', async () => {
   for (const fact of get('#signals').querySelectorAll('.facts > div')) expect(fact.querySelector('.links a'), seen(fact)).not.toBeNull()
   await settle(60_000)
   expect(manager.asked()).toEqual(['/api/signals', folder, `${folder}/00007`])
+})
+
+test('takes many equal packets for a proof, even if rtl_433 reports them as one message', async () => {
+  manager.answers.set(`${folder}/00007`, recording({ devices: [{ ...thermometer, times: 1 }] }))
+  manager.state()
+  await visit(`#signals/${today}/00007`)
+  expect(section()).toContain('2 packets in this recording say the same')
 })
 
 test('explains a signal without a name by what usually sends like that', async () => {

@@ -28,6 +28,10 @@ test('says how sure the name is', () => {
   expect(sure({ times: 1 })).toContain('only once')
   expect(sure({ times: 1 })).toContain('coincidence')
   expect(sure({ times: 1, values: [{ name: 'mic', value: 'CRC' }] })).toContain('its checksum is right')
+  // rtl_433 may report many equal packets as one message.
+  const { shape } = unknown({ packets: 15, same: 10 })
+  expect(deviceFacts({ ...thermometer, times: 1 }, shape)[0]!.meaning).toBe('10 packets in this recording say the same, so it is hardly a coincidence.')
+  expect(deviceFacts({ ...thermometer, times: 1 }, { ...shape!, same: 1 })[0]!.meaning).toContain('only once')
   expect(sure({ times: 1, own: true })).toContain('only once, but its form is so special that it is hardly a coincidence')
 })
 

@@ -178,7 +178,7 @@ export function signalView(
   if (devices[0]) view.append(make('p', { class: 'reading', 'data-key': 'reading' }, reading(devices[0])), ' ')
   view.append(make('p', {}, `${devices[0] ? kindOf(devices[0]) : `${signal.band} MHz`}, heard at ${signal.time}`))
   if (problem) view.append(' ', make('p', { class: 'meaning', 'data-key': 'problem' }, `${problem.text} ${problem.next}`))
-  if (devices.length) view.append(make('h4', {}, 'What it says'), ' ', factList(devices.flatMap(deviceFacts)))
+  if (devices.length) view.append(make('h4', {}, 'What it says'), ' ', factList(devices.flatMap((device) => deviceFacts(device, signal.shape))))
   else if (shape) view.append(factList([guess(signal, shape)]))
   view.append(make('h4', {}, 'What the Flipper heard'), ' ')
   if (recording) view.append(drawPulses(recording), ' ')

@@ -22,18 +22,25 @@ function described(model: string): Link {
     : links.decoders
 }
 
-/** Explains a message that has been read: the device, its kind and all its values. */
-export function deviceFacts(device: Device): Fact[] {
+/** Explains a message that has been read: the device, its kind and all its values. The shape is that of the recording. */
+export function deviceFacts(device: Device, shape: Shape | null = null): Fact[] {
   const { model, decoder, own, times, values } = device
   const checked = values.some(({ name }) => name === 'mic')
-  const again = times > 1 ? `The same message was there ${times} times in this recording` : 'The message was there only once'
+  // rtl_433 reports the packets of some devices one by one, and those of others as one message.
+  const same = shape?.same ?? 1
+  const again =
+    times > 1
+      ? `The same message was there ${times} times in this recording`
+      : same > 1
+        ? `${same} packets in this recording say the same`
+        : 'The message was there only once'
   return [
     {
       name: 'Device',
       value: model,
       about: `${own ? 'The manager itself has read the message, without rtl_433. This is what it knows' : 'The program rtl_433 on your Mac has recognised the message. This is what it says'} about such devices: ${decoder}. Makers sell the same electronics under many names, so yours may be called something else.`,
       meaning:
-        times > 1 || checked
+        times > 1 || same > 1 || checked
           ? `${again}${checked ? ', and its checksum is right' : ''}, so it is hardly a coincidence.`
           : own
             ? `${again}, but its form is so special that it is hardly a coincidence.`
