@@ -131,7 +131,21 @@ test('asks for the pulses again after a failure', async () => {
   expect(manager.asked()).toEqual([])
 })
 
-test('looks every 10 s while an app is open, and once more when it closes', async () => {
+test('leaves the Flipper alone while another app is open', async () => {
+  manager.state()
+  await settle()
+  expect(manager.asked()).toHaveLength(1)
+  manager.state({ appOpen: true, appName: 'NFC' })
+  await settle(60_000)
+  manager.state()
+  await settle(60_000)
+  expect(manager.asked()).toEqual([])
+  manager.state({ appOpen: true, appName: 'Signal Scanner' })
+  await settle(10_000)
+  expect(manager.asked()).toHaveLength(2)
+})
+
+test('looks every 10 s while an app is open that may be Signal Scanner, and once more when it closes', async () => {
   manager.state({ appOpen: true })
   await settle()
   expect(manager.asked()).toHaveLength(1)

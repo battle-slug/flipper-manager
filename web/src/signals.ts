@@ -11,6 +11,9 @@ const noAnswer: Message = { code: '', text: 'The manager does not answer.', next
 /** Whether asking again can't solve a problem. */
 const lasts = (problem: Message | undefined) => ['gone', 'other_version', 'broken', 'too_long'].includes(problem?.code ?? '')
 
+/** Whether Signal Scanner may be open. The manager doesn't always know which app is. Any other one has the Flipper for itself. */
+const mayListen = ({ appOpen, appName }: State) => appOpen && (!appName || /^signal.scanner$/i.test(appName))
+
 /** The place that the address of the page names. */
 function here(): Place {
   const [, folder = '', file = ''] = location.hash.split('/')
@@ -92,7 +95,7 @@ export function createSignals(): (state: State) => void {
     if (signal.aborted || lasts(problems.get(above()))) return
     const { left = 0, listening = false } = (known.get(above()) ?? {}) as Partial<Contents>
     const failed = questions.some((question) => problems.has(question) && !lasts(problems.get(question)))
-    if (failed || left || listening || latest.appOpen) timer = setTimeout(() => void look(), left && !failed ? 0 : pause)
+    if (failed || left || listening || mayListen(latest)) timer = setTimeout(() => void look(), left && !failed ? 0 : pause)
   }
 
   addEventListener('hashchange', () => {
@@ -124,7 +127,7 @@ export function createSignals(): (state: State) => void {
     latest = state
     if (before?.phase !== state.phase) show()
     if (state.phase !== 'ready') rest()
-    else if (before?.phase !== 'ready' || before.appOpen !== state.appOpen) void look()
+    else if (before?.phase !== 'ready' || mayListen(before) !== mayListen(state)) void look()
   }
 }
 
