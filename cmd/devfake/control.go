@@ -108,6 +108,7 @@ func control(in io.Reader, out io.Writer, fake *fakeflipper.Flipper, decoder *fa
 var sounds = map[string]fakesignals.Signal{
 	"thermometer": fakesignals.Thermometer(21.5, 45),
 	"remote":      fakesignals.Remote(),
+	"garage":      fakesignals.Garage(0x9A3C51E6),
 	"door":        fakesignals.Door(),
 	"tyre":        fakesignals.Tyre(),
 	"station":     fakesignals.Station(),

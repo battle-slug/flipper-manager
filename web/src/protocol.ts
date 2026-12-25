@@ -171,11 +171,13 @@ export interface Shape {
   bits: number
 }
 
-/** A device that rtl_433 has recognised. */
+/** A device whose message rtl_433 has recognised, or the manager itself. */
 export interface Device {
   model: string
-  /** What rtl_433 says about the devices with this kind of message. */
+  /** What is known about the devices with this kind of message. */
   decoder: string
+  /** Whether the manager has read it, without rtl_433. */
+  own?: boolean
   /** How often the same message was in the recording. */
   times: number
   values: { name: string; value: unknown }[]

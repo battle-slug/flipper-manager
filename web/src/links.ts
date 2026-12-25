@@ -28,6 +28,7 @@ export const links = {
   decoders: link('All decoders of rtl_433', 'https://github.com/merbanan/rtl_433/tree/master/src/devices'),
   collection: link('Public recordings of known devices (rtl_433)', 'https://github.com/merbanan/rtl_433_tests'),
   // Others
+  keeloq: link('How such a remote control sends: a data sheet of its chip (Microchip, PDF)', 'https://ww1.microchip.com/downloads/en/DeviceDoc/21143C.pdf'),
   urh: link('Universal Radio Hacker', 'https://github.com/jopohl/urh'),
   catalogue: link('Signal Identification Wiki', 'https://www.sigidwiki.com/wiki/Signal_Identification_Guide'),
   periodic: link('How long devices may send in the USA (47 CFR 15.231)', 'https://www.law.cornell.edu/cfr/text/47/15.231'),

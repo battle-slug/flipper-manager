@@ -49,7 +49,7 @@ test('lists the folders, the newest first, in words', async () => {
   expect(seen(link('Friday'))).toBe('Friday 25 December 2026, 10:42 10 minutes, 2 recordings')
   expect(seen(link('Thursday'))).toBe('Thursday 24 December 2026, 22:00 8 hours, 1 recording')
   expect(link('Friday').getAttribute('href')).toBe(`#signals/${today}`)
-  expect(section()).toContain('Names and values come from rtl_433 25.12 on your Mac.')
+  expect(section()).toContain('Most names and values come from rtl_433 25.12 on your Mac.')
   expect(section()).not.toContain('connected')
   await settle(60_000)
   expect(manager.asked()).toEqual([]) // nothing is listening, so nothing changes
@@ -302,7 +302,7 @@ test('opens a signal with everything that is known about it', async () => {
   expect(text).toContain('Nexus-TH 21.5 °C, 45% Weather sensor, heard at 10:51:37 What it says Device')
   expect(text).toContain('Temperature 21.5 °C That is 70.7 °F: a heated room, or a warm day outside. What the thermometer')
   expect(text).toContain('Humidity 45% Most people find 30 to 60% comfortable.')
-  expect(text).toContain('Strength −59 dBm This is 41 dB above the silence: strong.')
+  expect(text).toContain('Strength −59 dBm Clear. The sender is probably in the same building or just outside. That is 41 dB above the silence of the band.')
   expect(text).toContain('Every line is a packet')
   expect(text).toContain('Between the packets: about 4 ms.')
   expect(text).not.toContain('What it could be')

@@ -36,7 +36,7 @@ const factList = (facts: Fact[]) =>
 /** Says where names come from, or how to get them. */
 function decoderNote({ decoder, problem }: { decoder: string; problem: string }): HTMLElement {
   if (problem) return make('p', { class: 'note' }, `rtl_433 does not work on your Mac: ${problem}`)
-  if (decoder) return make('p', { class: 'note' }, `Names and values come from rtl_433 ${decoder} on your Mac.`)
+  if (decoder) return make('p', { class: 'note' }, `Most names and values come from rtl_433 ${decoder} on your Mac.`)
   return make('p', { class: 'note' },
     'With the free program ', outside(links.program), ' on your Mac, many devices get a name here and show their values. To install it with Homebrew, type ',
     make('code', {}, 'brew install rtl_433'), ' in Terminal, then open a folder again.')

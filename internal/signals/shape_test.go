@@ -8,6 +8,9 @@ import (
 	"flippermanager/internal/signals"
 )
 
+// garage is a made-up remote control. The wake-up of real ones has 10 to 16 pulses.
+var garage = fakesignals.KeeLoq{Step: 400, WakeUp: 10, Changes: 0x9A3C51E6, Number: 0x1234567, Button: 2}
+
 func TestShape(t *testing.T) {
 	for name, test := range map[string]struct {
 		frequency int
@@ -19,15 +22,17 @@ func TestShape(t *testing.T) {
 		bits      int
 		step      int // us, about
 	}{
-		"a thermometer":                   {433920000, false, func(s *fakesignals.Sender) { s.InPauses(0xA580D7F2D, 6) }, 6, 6, signals.InPauses, 36, 500},
-		"the end of a thermometer's":      {433920000, false, func(s *fakesignals.Sender) { s.InPauses(0xA580D7F2D, 3); s.Lengths = s.Lengths[32:] }, 3, 2, signals.InPauses, 36, 500},
-		"a remote control":                {433920000, false, func(s *fakesignals.Sender) { s.InPulses(350, 24, 5) }, 5, 5, signals.InPulses, 25, 350},
-		"a garage door opener":            {390000000, false, func(s *fakesignals.Sender) { s.InPulses(500, 10, 4) }, 4, 4, signals.InPulses, 11, 500},
-		"a car key":                       {315000000, false, func(s *fakesignals.Sender) { s.InPulses(400, 66, 2) }, 2, 2, signals.InPulses, 67, 400},
-		"a door contact":                  {345000000, false, func(s *fakesignals.Sender) { s.InChanges(250, 0xFFFE6A93C5D21B47) }, 1, 1, signals.InChanges, 64, 250},
-		"a tyre":                          {315000000, true, func(s *fakesignals.Sender) { s.InChanges(100, 0xFFFE6A93C5D21B47) }, 1, 1, signals.InChanges, 64, 100},
-		"a weather station":               {915000000, true, func(s *fakesignals.Sender) { s.InLevels(200, 40) }, 1, 1, signals.InLevels, 0, 200},
-		"two messages, the second longer": {433920000, false, func(s *fakesignals.Sender) { s.InPulses(350, 12, 1); s.InPulses(350, 24, 1) }, 2, 1, signals.InPulses, 25, 350},
+		"a thermometer":              {433920000, false, func(s *fakesignals.Sender) { s.InPauses(0xA580D7F2D, 6) }, 6, 6, signals.InPauses, 36, 500},
+		"the end of a thermometer's": {433920000, false, func(s *fakesignals.Sender) { s.InPauses(0xA580D7F2D, 3); s.Lengths = s.Lengths[32:] }, 3, 2, signals.InPauses, 36, 500},
+		"a remote control":           {433920000, false, func(s *fakesignals.Sender) { s.InPulses(350, 24, 5) }, 5, 5, signals.InPulses, 25, 350},
+		"a garage door opener":       {390000000, false, func(s *fakesignals.Sender) { s.InPulses(500, 10, 4) }, 4, 4, signals.InPulses, 11, 500},
+		"a car key":                  {315000000, false, func(s *fakesignals.Sender) { s.InPulses(400, 66, 2) }, 2, 2, signals.InPulses, 67, 400},
+		// Pulse and pause are 3 steps together, but not in the wake-up before them.
+		"a garage remote with a changing code": {433920000, false, func(s *fakesignals.Sender) { s.Press(garage, 9) }, 9, 9, signals.InPulses, 76, 400},
+		"a door contact":                       {345000000, false, func(s *fakesignals.Sender) { s.InChanges(250, 0xFFFE6A93C5D21B47) }, 1, 1, signals.InChanges, 64, 250},
+		"a tyre":                               {315000000, true, func(s *fakesignals.Sender) { s.InChanges(100, 0xFFFE6A93C5D21B47) }, 1, 1, signals.InChanges, 64, 100},
+		"a weather station":                    {915000000, true, func(s *fakesignals.Sender) { s.InLevels(200, 40) }, 1, 1, signals.InLevels, 0, 200},
+		"two messages, the second longer":      {433920000, false, func(s *fakesignals.Sender) { s.InPulses(350, 12, 1); s.InPulses(350, 24, 1) }, 2, 1, signals.InPulses, 25, 350},
 		"a message three times without a pause": {433920000, false, func(s *fakesignals.Sender) {
 			s.InChanges(500, 0xFFFF6A93C5D21B47, 0xFFFF6A93C5D21B47, 0xFFFF6A93C5D21B47)
 		}, 1, 1, signals.InChanges, 192, 500},

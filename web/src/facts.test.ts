@@ -34,20 +34,26 @@ test('says nothing about a shape before the recording is read', () => {
 })
 
 test.each([
-  ['Strength', { strength: -92 }, '8 dB above the silence: barely stronger'],
-  ['Strength', { strength: -90 }, '10 dB above the silence: weak'],
-  ['Strength', { strength: -81 }, '19 dB above the silence: weak'],
-  ['Strength', { strength: -80 }, '20 dB above the silence: clear'],
-  ['Strength', { strength: -66 }, '34 dB above the silence: clear'],
-  ['Strength', { strength: -65 }, '35 dB above the silence: strong'],
+  ['Strength', { strength: -81 }, 'Very weak. The sender is far away'],
+  ['Strength', { strength: -80 }, 'Weak. The sender is probably outside'],
+  ['Strength', { strength: -71 }, 'Weak. The sender is probably outside'],
+  ['Strength', { strength: -70 }, 'Clear. The sender is probably in the same building'],
+  ['Strength', { strength: -56 }, 'Clear. The sender is probably in the same building'],
+  ['Strength', { strength: -55 }, 'Strong. The sender is probably in the same room'],
+  ['Strength', { strength: -90 }, '10 dB above the silence of the band.'],
+  ['Strength', { strength: -91 }, '9 dB above the silence of the band, so parts of it may be missing.'],
+  // Another sender may be there all the time.
+  ['Strength', { strength: -43, quiet: -50 }, 'Strong. The sender is probably in the same room or next door. That is 7 dB above'],
   ['Silence of the band', {}, 'Nothing weaker than about −93 dBm'],
   ['Length', { length: 19 }, 'very short'],
   ['Length', { length: 20 }, 'Usual for a sensor'],
-  ['Length', { length: 2899 }, 'Usual for a sensor'],
+  ['Length', { length: 1499 }, 'Usual for a sensor'],
+  ['Length', { length: 1500 }, 'Long for a sensor'],
+  ['Length', { length: 2899 }, 'kept a button pressed'],
   ['Length', { length: 2900 }, 'the longest that the app records'],
   ['Length', { strong: 348 }, 'in 348 of its readings'],
-  ['Modulation', { fm: false }, 'had gaps'],
-  ['Modulation', { fm: true }, 'had no gap'],
+  ['Modulation', { fm: false }, 'had gaps in the first 3 ms, or because the strength came and went with the pulses'],
+  ['Modulation', { fm: true }, 'had no gap in the first 3 ms, and the strength did not come and go'],
   ['Frequency', { band: '315.00' }, 'car keys'],
   ['Frequency', { band: '345.00' }, 'alarm systems'],
   ['Frequency', { band: '390.00' }, 'garage doors'],
@@ -73,6 +79,7 @@ test.each<[string, Partial<Shape>, string, string]>([
   ['Bits in a packet', { bits: 24 }, 'about 24', 'simple remote controls'],
   ['Bits in a packet', { bits: 36 }, 'about 36', 'a temperature'],
   ['Bits in a packet', { bits: 66 }, 'about 66', 'a new code with every press'],
+  ['Bits in a packet', { bits: 78 }, 'about 78', 'KeeLoq'],
   ['Bits in a packet', { bits: 120 }, 'about 120', 'many values'],
 ])('explains the shape: %s of %o', (name, shape, value, meaning) => {
   const fact = about(signalFacts(unknown(shape), contents()), name)
@@ -142,6 +149,10 @@ test.each([
   ['Recordings', { saved: 3000 }, 'The folder is full'],
 ])('says what a number of the listening means: %s with %o', (name, changes, meaning) => {
   expect(about(folderFacts(contents({ totals: { ...totals, ...changes } })), name).meaning).toContain(meaning)
+})
+
+test('says how much the app can keep while the SD card is slow', () => {
+  expect(about(folderFacts(contents()), 'Lost signals').about).toContain('room for three recordings')
 })
 
 test('mentions what is missing from the folder', () => {

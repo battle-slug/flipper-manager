@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { decoderFile } from './decoders'
 import { deviceFacts, guess, kindOf, reading } from './devices'
 import type { Device, Shape, Signal } from './protocol'
-import { thermometer, unknown } from './recorded'
+import { garage, thermometer, unknown } from './recorded'
 
 const device = (values: Record<string, unknown>, others: Partial<Device> = {}): Device => ({
   ...thermometer, values: Object.entries(values).map(([name, value]) => ({ name, value })), ...others,
@@ -28,6 +28,31 @@ test('says how sure the name is', () => {
   expect(sure({ times: 1 })).toContain('only once')
   expect(sure({ times: 1 })).toContain('coincidence')
   expect(sure({ times: 1, values: [{ name: 'mic', value: 'CRC' }] })).toContain('its checksum is right')
+  expect(sure({ times: 1, own: true })).toContain('only once, but its form is so special that it is hardly a coincidence')
+})
+
+test('says which program has read the message, and where its form is described', () => {
+  const [known, own] = [thermometer, garage].map((device) => deviceFacts(device)[0]!)
+  expect(known!.about).toContain('The program rtl_433 on your Mac has recognised the message')
+  expect(own!.about).toContain('The manager itself has read the message, without rtl_433')
+  expect(own!.about).toContain('such as Microchip HCS200, HCS300 and HCS301')
+  expect(own!.links[0]!.href).toBe('https://ww1.microchip.com/downloads/en/DeviceDoc/21143C.pdf')
+})
+
+test('explains a remote control with a changing code', () => {
+  const facts = deviceFacts(garage)
+  expect(facts.map(({ name, value }) => `${name}: ${value}`)).toEqual([
+    'Device: KeeLoq remote',
+    'Kind: Key with a changing code',
+    'Button: 5',
+    'Number of the device: 1234567',
+    'Battery: fine',
+    'Repeated: no',
+    'Encrypted part: 9A3C51E6',
+  ])
+  expect(facts[1]!.about).toContain('a garage')
+  expect(facts[2]!.meaning).toContain('four inputs count 1, 2, 4 and 8')
+  expect(reading(garage)).toBe('button 5')
 })
 
 test('links a model to the decoder that describes it', () => {
@@ -195,6 +220,12 @@ test.each<[Partial<Shape>, Partial<Signal>, string, string]>([
   [{ coding: 'pulses', bits: 10 }, { band: '868.35' }, 'hard to say', 'None of the models'],
   [{ coding: 'changes', bits: 24 }, { fm: true }, 'hard to say', 'Only one model in the collection sends like this: a remote control.'],
   [{ coding: 'none', step: 0, bits: 0 }, {}, 'probably no message at all', ''],
+  // The same for so long: somebody holds a button down.
+  [{ coding: 'pulses', bits: 111, packets: 26, same: 14 }, { length: 2892 }, 'probably a remote control', 'It sent the same for 2.9 seconds.'],
+  [{ coding: 'pauses', bits: 36 }, { length: 1500 }, 'probably a remote control', 'kept a button pressed'],
+  [{ coding: 'pauses', bits: 36 }, { length: 1499 }, 'probably a weather sensor', 'Of the 16 models'],
+  [{ coding: 'pauses', bits: 36, packets: 26, same: 13 }, { length: 2892 }, 'probably a weather sensor', 'Of the 16 models'],
+  [{ coding: 'none', step: 0, bits: 0 }, { length: 2892 }, 'probably no message at all', ''],
 ])('guesses what an unknown signal is from what usually sends like that: %o %o', (shape, others, value, meaning) => {
   const signal = unknown(shape, others)
   const fact = guess(signal, signal.shape!)

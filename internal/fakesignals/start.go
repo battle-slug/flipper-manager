@@ -29,9 +29,35 @@ func Thermometer(celsius float64, humidity int) Signal {
 	return signal("433.92", false, -59, func(s *Sender) { s.InPauses(value, 12) })
 }
 
+// Disturb puts splinters of noise into a signal in AM, as a weak one has them: short
+// pulses in its pauses, and short gaps in its pulses.
+func Disturb(signal Signal) Signal {
+	var lengths []int
+	for i, length := range signal.Lengths {
+		switch {
+		case i%6 == 1:
+			lengths = append(lengths, length/3, 40, length-length/3+40)
+		case i%10 == 2:
+			lengths = append(lengths, length/2, -40, length-length/2-40)
+		default:
+			lengths = append(lengths, length)
+		}
+	}
+	signal.Lengths = lengths
+	return signal
+}
+
 // Remote is a remote control that nobody knows.
 func Remote() Signal {
 	return signal("433.92", false, -48, func(s *Sender) { s.InPulses(350, 24, 5) })
+}
+
+// Garage is the remote control of a garage, with a code that changes. rtl_433 doesn't
+// know it, because its wake-up is shorter than that of others.
+func Garage(changes uint32) Signal {
+	return signal("433.92", false, -46, func(s *Sender) {
+		s.Press(KeeLoq{Step: 400, WakeUp: 10, Changes: changes, Number: 0x1234567, Button: 2}, 20)
+	})
 }
 
 // Door is the sensor of an alarm system.

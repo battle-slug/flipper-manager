@@ -332,19 +332,32 @@ func (l *Library) listen(ctx context.Context, f *folder, file string, d Decoder)
 	return f.learn(ctx, file, recording, d)
 }
 
-// learn keeps what is known of a recording: its shape, and what the decoder says.
+// learn keeps what is known of a recording: its shape, and who sent it. The manager
+// itself reads the remote controls that rtl_433 leaves without a name.
 func (f *folder) learn(ctx context.Context, file string, recording Recording, d Decoder) error {
 	h := &heard{devices: []Device{}}
 	h.shape, _ = recording.Shape()
 	f.heard[file] = h
+	versions := recording.versions(h.shape)
+	for _, version := range versions {
+		if len(h.devices) == 0 {
+			h.devices = append(h.devices, version.KeeLoq()...)
+		}
+	}
 	if d == nil {
 		return nil
 	}
-	devices, err := d.Devices(ctx, recording)
-	if err != nil {
-		return decoderError{err}
+	for _, version := range versions {
+		devices, err := d.Devices(ctx, version)
+		if err != nil {
+			return decoderError{err}
+		}
+		if len(devices) > 0 {
+			h.devices = devices
+			break
+		}
 	}
-	h.asked, h.devices = true, append(h.devices, devices...)
+	h.asked = true
 	return nil
 }
 

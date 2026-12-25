@@ -407,6 +407,7 @@ func TestCommandsLetSignalScannerListen(t *testing.T) {
 		{"evening/listen/exit", "2026-12-25_105230, " + evening},
 		{"listen/hear thermometer/hear remote/hear door/hear tyre/hear station/hear hiss/hear nothing",
 			"2026-01-01_000000 listening 390.00 433.92 915.00 315.00 345.00=Honeywell-Security 433.92 433.92=Nexus-TH"},
+		{"listen/rtl_433 off/hear garage", "2026-01-01_000000 listening 433.92=KeeLoq remote"},
 		{"hear thermometer", ""}, // nobody listens
 		{"listen/hear an elephant", "2026-01-01_000000 listening"},
 	} {

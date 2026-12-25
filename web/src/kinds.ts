@@ -14,6 +14,9 @@ interface About {
   words: RegExp
 }
 
+/** From how many ms on somebody has probably kept a button pressed. Sensors are done after about a second. */
+export const pressed = 1500
+
 /** The kinds of devices. The first whose words fit counts. */
 export const kinds: Record<Kind, About> = {
   tyre: {
@@ -28,7 +31,7 @@ export const kinds: Record<Kind, About> = {
     name: 'Key with a changing code',
     one: 'a key with a changing code',
     many: 'keys with a changing code',
-    about: 'A car key, or a remote control for a gate or an alarm system. It sends another code with every press, so that an old one does not open anything.',
+    about: 'A car key, or a remote control for a garage, a gate or an alarm system. It sends another code with every press, so that an old one does not open anything.',
     links: [wiki('Rolling code'), wiki('KeeLoq'), wiki('Remote keyless system')],
     words: /car key|car remote|keeloq|hcs200|keyfob|key fob/i,
   },

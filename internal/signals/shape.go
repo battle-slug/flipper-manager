@@ -151,6 +151,12 @@ func classes(lengths []int) []class {
 	return all
 }
 
+// steady reports whether at least four fifths of the lengths are about the same. The
+// rest can be a wake-up, which has a beat of its own.
+func steady(lengths []int) bool {
+	return slices.ContainsFunc(classes(lengths), func(c class) bool { return c.count*5 >= len(lengths)*4 })
+}
+
 // coding finds the pattern of a packet, its step in us, and the number of its bits.
 func coding(packet []int) (code Coding, step, bits int) {
 	var on, off, sums []int
@@ -174,7 +180,7 @@ func coding(packet []int) (code Coding, step, bits int) {
 	switch {
 	case len(pulses) == 1 && len(pauses) == 2:
 		return InPauses, pulses[0].mean(), pauses[0].count + pauses[1].count
-	case len(pulses) == 2 && (len(pauses) == 1 || len(pauses) == 2 && len(classes(sums)) == 1):
+	case len(pulses) == 2 && (len(pauses) == 1 || len(pauses) == 2 && steady(sums)):
 		return InPulses, pulses[0].mean(), len(on)
 	case len(pulses) == 2 && len(pauses) == 2 && double(pulses) && double(pauses):
 		step := (pulses[0].mean() + pauses[0].mean()) / 2

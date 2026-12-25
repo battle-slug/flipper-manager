@@ -108,6 +108,19 @@ test('works without the program that names devices, and says how to get it', asy
   await expect(fact(page, 'Temperature')).toContainText('21.5 °C')
 })
 
+test('reads a remote control with a changing code itself', async ({ page, manager }) => {
+  await manager.do('rtl_433 off')
+  await manager.do('listen')
+  await manager.do('hear garage')
+  await connect(page)
+  await link(page, /Listening now/).click()
+  await expect(recordings(page).first()).toContainText('KeeLoq remote button 1')
+  await recordings(page).first().click()
+  await expect(fact(page, 'Device')).toContainText('The manager itself has read the message, without rtl_433.')
+  await expect(fact(page, 'Device').getByRole('link').first()).toHaveAttribute('href', /microchip\.com.*\.pdf$/)
+  await expect(fact(page, 'Kind')).toContainText('Key with a changing code')
+})
+
 test('keeps what it has shown while the Flipper is away', async ({ page, manager }) => {
   await manager.do('evening')
   await connect(page)

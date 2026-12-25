@@ -43,7 +43,7 @@ func (d *Decoder) Devices(_ context.Context, r signals.Recording) ([]signals.Dev
 			Model: "Honeywell-Security", Decoder: "Honeywell Door/Window Sensor, 2Gig DW10/DW11, RE208 repeater", Times: 1,
 			Values: []signals.Value{value("id", 0x12345), value("state", `"open"`), value("battery_ok", 1)},
 		}}, nil
-	case r.Frequency == 433_920_000 && len(r.Lengths)%74 == 0:
+	case r.Frequency == 433_920_000 && len(r.Lengths)%74 == 0 && slices.Max(r.Lengths) < 600:
 		var bits uint64
 		for i := 1; i < 72; i += 2 {
 			bits <<= 1

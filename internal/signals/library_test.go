@@ -445,6 +445,118 @@ func TestAnOpenedRecordingIsNamedAtOnce(t *testing.T) {
 	}
 }
 
+// The manager reads the remote controls of garages itself. If rtl_433 knows a signal,
+// its answer counts.
+func TestARemoteControlNeedsNoDecoder(t *testing.T) {
+	start := fakesignals.NewStart(fakesignals.Now)
+	start.Hear(time.Second, fakesignals.Garage(0x9A3C51E6))
+	start.Hear(time.Minute, fakesignals.Thermometer(21.5, 45))
+	start.Minute(time.Minute)
+	for how, want := range map[string][]string{
+		"off":    {"KeeLoq remote", ""},
+		"broken": {"KeeLoq remote", ""},
+		"on":     {"KeeLoq remote", "Nexus-TH"},
+		"wrong":  {"Something else", "Something else"},
+	} {
+		c := newCard(start.Name())
+		c.files = start.Files()
+		l := signals.NewLibrary(c, func(ctx context.Context) (signals.Decoder, error) {
+			if how == "wrong" {
+				return certain{}, nil
+			}
+			decoder := new(fakesignals.Decoder)
+			decoder.Set(how)
+			return decoder.Find(ctx)
+		})
+		for i, file := range []string{"00001", "00002"} {
+			got, err := l.Recording(t.Context(), start.Name(), file)
+			model := ""
+			for _, d := range got.Devices {
+				model += d.Model
+				if d.Own != (d.Model == "KeeLoq remote") {
+					t.Errorf("rtl_433 %s: who has read %s? %+v", how, file, d)
+				}
+			}
+			if err != nil || model != want[i] {
+				t.Errorf("rtl_433 %s: Recording(%s) = %+v, %v, want %q", how, file, got.Devices, err, want[i])
+			}
+		}
+	}
+}
+
+// rtl_433 can't read a weak message with splinters of noise in it, and finds messages
+// among them that nobody sent. So it gets the message without them. In FM and in quick
+// messages, short lengths are part of the message.
+func TestAWeakSignalIsNamed(t *testing.T) {
+	quick := func(send func(*fakesignals.Sender)) fakesignals.Signal {
+		s := fakesignals.NewSender(false)
+		send(s)
+		return fakesignals.Signal{Band: "433.92", Strength: -60, Lengths: s.Lengths}
+	}
+	weak := fakesignals.Disturb(fakesignals.Thermometer(22.1, 16))
+	fm := weak
+	fm.FM = true
+	for name, test := range map[string]struct {
+		signal fakesignals.Signal
+		model  string
+		asked  string
+	}{
+		"a clear one":              {fakesignals.Thermometer(22.1, 16), "Nexus-TH", "as it is"},
+		"a weak one":               {weak, "Nexus-TH", "clean"},
+		"a weak one, read by us":   {fakesignals.Disturb(fakesignals.Garage(0x9A3C51E6)), "KeeLoq remote", "clean"},
+		"in FM":                    {fm, "", "as it is"},
+		"unknown":                  {fakesignals.Remote(), "", "as it is"},
+		"quick, with a pattern":    {quick(func(s *fakesignals.Sender) { s.InPulses(100, 24, 5) }), "", "as it is, clean"},
+		"quick, without a pattern": {quick(func(s *fakesignals.Sender) { s.Lengths = []int{90, -700, 40, -120, 60, -130, 300, -80} }), "", "as it is"},
+		"nothing but short ones":   {quick(func(s *fakesignals.Sender) { s.InChanges(70, 0xFFFE6A93C5D21B46) }), "", "as it is"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			start := fakesignals.NewStart(fakesignals.Now)
+			start.Hear(time.Second, test.signal)
+			start.Minute(time.Minute)
+			c := newCard()
+			c.files = start.Files()
+			decoder := &curious{Decoder: new(fakesignals.Decoder)}
+			l := signals.NewLibrary(c, func(context.Context) (signals.Decoder, error) { return decoder, nil })
+			got, err := l.Recording(t.Context(), start.Name(), "00001")
+			var asked []string
+			for _, lengths := range decoder.asked {
+				if slices.Equal(lengths, test.signal.Lengths) {
+					asked = append(asked, "as it is")
+				} else if slices.Equal(lengths, signals.Recording{Lengths: test.signal.Lengths}.WithoutSplinters().Lengths) {
+					asked = append(asked, "clean")
+				}
+			}
+			if err != nil || strings.Join(asked, ", ") != test.asked || len(decoder.asked) != len(asked) {
+				t.Errorf("rtl_433 got it %q of %d times, want %q (%v)", asked, len(decoder.asked), test.asked, err)
+			}
+			if len(got.Devices) != min(1, len(test.model)) || test.model != "" && got.Devices[0].Model != test.model {
+				t.Errorf("Recording = %+v, want %q", got.Devices, test.model)
+			}
+		})
+	}
+}
+
+// curious keeps what a decoder is asked.
+type curious struct {
+	signals.Decoder
+	asked [][]int
+}
+
+func (c *curious) Devices(ctx context.Context, r signals.Recording) ([]signals.Device, error) {
+	c.asked = append(c.asked, r.Lengths)
+	return c.Decoder.Devices(ctx, r)
+}
+
+// certain takes everything for the same device.
+type certain struct{}
+
+func (certain) Version() string { return "0" }
+
+func (certain) Devices(context.Context, signals.Recording) ([]signals.Device, error) {
+	return []signals.Device{{Model: "Something else", Times: 1}}, nil
+}
+
 // counting counts the questions to a decoder.
 type counting struct {
 	signals.Decoder

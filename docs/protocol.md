@@ -60,7 +60,7 @@ Three more return what [Signal Scanner](../flipper-apps/signal_scanner/README.md
 | Request | Returns |
 |---|---|
 | `GET /api/signals` | The folders, one per start of the app, the newest first |
-| `GET /api/signals/<folder>` | One of them: its totals and its signals, the newest first, with what rtl_433 says about each |
+| `GET /api/signals/<folder>` | One of them: its totals and its signals, the newest first, with the devices that rtl_433 has recognised in each, or the manager itself |
 | `GET /api/signals/<folder>/<recording>` | One recording: its pulses and pauses, where its packets begin and end, and its devices. It is named at once, before those that wait |
 
 - The fields are described where they are defined: `Folders`, `Contents` and `RecordingContents` in `internal/signals/library.go`, `Signal` and `Totals` in `tables.go`, `Shape` in `shape.go`, and `Device` in `decoder.go`.

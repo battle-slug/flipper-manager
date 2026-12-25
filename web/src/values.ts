@@ -228,6 +228,7 @@ const entries: Entry[] = [
     about: 'Which button somebody pressed. The number says nothing about what is printed on it. Press each one of a remote control of yours to find out.',
     links: [wiki('Remote control')],
     show: plain,
+    meaning: (_, kind) => (kind === 'key' ? 'With a KeeLoq chip, the number is a sum: its four inputs count 1, 2, 4 and 8, and one button can use several of them.' : ''),
     brief: (_, shown) => `button ${shown}`,
   },
   {

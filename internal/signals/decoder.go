@@ -31,9 +31,10 @@ type Finder func(ctx context.Context) (Decoder, error)
 // Device is what a decoder takes a recording for.
 type Device struct {
 	Model   string  `json:"model"`
-	Decoder string  `json:"decoder"` // the decoder's description of the devices that it knows by this signal
-	Times   int     `json:"times"`   // how often the same message was in the recording
-	Values  []Value `json:"values"`  // all that the message says
+	Decoder string  `json:"decoder"`       // the decoder's description of the devices that it knows by this signal
+	Own     bool    `json:"own,omitempty"` // the manager itself has read the message, and not rtl_433
+	Times   int     `json:"times"`         // how often the same message was in the recording
+	Values  []Value `json:"values"`        // all that the message says
 }
 
 // Value is one thing that a device sent.
@@ -149,14 +150,19 @@ func (p *rtl433) Devices(ctx context.Context, r Recording) ([]Device, error) {
 		if device.Model == "" {
 			continue
 		}
-		// Most devices send the same message several times.
-		if i := slices.IndexFunc(devices, device.says); i >= 0 {
-			devices[i].Times++
-		} else {
-			devices = append(devices, device)
-		}
+		devices = hear(devices, device)
 	}
 	return devices, nil
+}
+
+// hear adds a device, or counts it once more. Most devices send the same message
+// several times.
+func hear(devices []Device, device Device) []Device {
+	if i := slices.IndexFunc(devices, device.says); i >= 0 {
+		devices[i].Times++
+		return devices
+	}
+	return append(devices, device)
 }
 
 // read reads one message of rtl_433, in which the order of the values matters.

@@ -48,7 +48,7 @@ A crash takes at most the last 10 seconds of the two tables. The app opens them 
 
 ## Who sent it
 
-[The manager's page](../../docs/setup.md#see-what-sends-around-you) shows what is in the folders, below the Flipper's screen, and explains every signal. If [rtl_433](https://github.com/merbanan/rtl_433) is on your Mac, it names the devices it knows, several hundred kinds: `brew install rtl_433`.
+[The manager's page](../../docs/setup.md#see-what-sends-around-you) shows what is in the folders, below the Flipper's screen, and explains every signal. If [rtl_433](https://github.com/merbanan/rtl_433) is on your Mac, it names the devices it knows, several hundred kinds: `brew install rtl_433`. Remote controls with a KeeLoq chip the manager reads itself.
 
 For a summary of a whole folder, copy it to your Mac, outside this repository:
 

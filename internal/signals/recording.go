@@ -107,3 +107,52 @@ func (r Recording) Samples() []byte {
 	add(tail, 0, 0)
 	return samples
 }
+
+const splinter = 150 // us
+
+// versions are the recordings in which to look for a message: this one, or a clean one,
+// or both. A weak signal in AM is full of splinters of noise. With them, rtl_433 finds
+// no message, or one that nobody has sent. But the short lengths of a quick sender are
+// no splinters: they have a pattern, or are most of its lengths.
+func (r Recording) versions(shape Shape) []Recording {
+	short := 0
+	for _, length := range r.Lengths {
+		if max(length, -length) < splinter {
+			short++
+		}
+	}
+	clean := r.WithoutSplinters()
+	switch {
+	case r.FM || short == 0 || len(clean.Lengths) == 0:
+		return []Recording{r}
+	case shape.Coding != NoCoding:
+		return []Recording{r, clean}
+	case 2*short >= len(r.Lengths):
+		return []Recording{r}
+	}
+	return []Recording{clean}
+}
+
+// WithoutSplinters returns a recording without lengths that are shorter than 0.15 ms.
+// Each becomes part of what is around it: first the pulses in the pauses, then the
+// gaps in the pulses.
+func (r Recording) WithoutSplinters() Recording {
+	for _, on := range []bool{true, false} {
+		var lengths []int
+		for _, length := range r.Lengths {
+			last, us := len(lengths)-1, max(length, -length)
+			short := us < splinter && (length > 0) == on
+			switch {
+			case last < 0 && (short || length < 0): // it begins with a pulse
+			case last < 0 || !short && (length > 0) != (lengths[last] > 0):
+				lengths = append(lengths, length)
+			case lengths[last] > 0:
+				lengths[last] += us
+			default:
+				lengths[last] -= us
+			}
+		}
+		r.Lengths = lengths
+	}
+	return r
+}

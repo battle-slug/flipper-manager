@@ -1,3 +1,4 @@
+import { pressed } from './kinds'
 import { type Link, links, wiki } from './links'
 import type { Contents, Recording, Shape, Signal } from './protocol'
 import { sumUp } from './pulses'
@@ -114,32 +115,32 @@ const modulation = ({ fm }: Signal): Fact =>
         name: 'Modulation',
         value: 'FM',
         about: 'The sender stays on and jumps between two frequencies close to each other, one for each state. Engineers call that frequency-shift keying. It copes better with noise and carries more data, so meters, many sensors in tyres and newer weather stations use it.',
-        meaning: "The app knows this because the receiver's output had no gap in the first 3 ms.",
+        meaning: "The app knows this because the receiver's output had no gap in the first 3 ms, and the strength did not come and go with pulses.",
         links: [wiki('Frequency-shift keying'), links.primer],
       }
     : {
         name: 'Modulation',
         value: 'AM',
         about: 'The sender turns its radio on and off, and the pattern of both is the message. Engineers call that on-off keying, the simplest kind of amplitude modulation. It needs the cheapest parts, so most remote controls and simple sensors work like this.',
-        meaning: "The app knows this because the receiver's output had gaps in the first 3 ms.",
+        meaning: "The app knows this because the receiver's output had gaps in the first 3 ms, or because the strength came and went with the pulses.",
         links: [wiki('On–off keying'), links.primer],
       }
 
 function strength({ strength, quiet }: Signal): Fact {
   const above = strength - quiet
   const near =
-    above < 10
-      ? 'barely stronger than nothing, so parts of it may be missing. The sender is far away, or behind several walls.'
-      : above < 20
-        ? 'weak. The sender is probably outside, some houses away, or behind several walls.'
-        : above < 35
-          ? 'clear. The sender is probably in the same building or just outside.'
-          : 'strong. The sender is probably in the same room or next door.'
+    strength < -80
+      ? 'Very weak. The sender is far away, or behind several walls.'
+      : strength < -70
+        ? 'Weak. The sender is probably outside, some houses away, or behind several walls.'
+        : strength < -55
+          ? 'Clear. The sender is probably in the same building or just outside.'
+          : 'Strong. The sender is probably in the same room or next door.'
   return {
     name: 'Strength',
     value: `${minus(strength)} dBm`,
     about: "How strong the signal was at the Flipper's antenna, at its strongest. 0 dBm is a thousandth of a watt, and every 10 less is a tenth of that. In the open, twice the distance takes 6 dB away. Walls, metal and people take more.",
-    meaning: `This is ${above} dB above the silence: ${near}`,
+    meaning: `${near} That is ${above} dB above the silence of the band${above < 10 ? ', so parts of it may be missing' : ''}.`,
     links: [wiki('DBm', 'dBm'), wiki('Free-space path loss'), wiki('Received signal strength indicator')],
   }
 }
@@ -161,9 +162,11 @@ const length = ({ length, strong, shape }: Signal): Fact => ({
       ? ''
       : length < 20
         ? 'That is very short: the end of something longer, a device with little to say, or one that has jumped to another frequency.'
-        : length < 2900
+        : length < pressed
           ? 'Usual for a sensor or a remote control. They repeat a short message for some tenths of a second.'
-          : 'That is the longest that the app records, so the sender went on, for example because somebody kept a button pressed.',
+          : length < 2900
+            ? 'Long for a sensor, which is done after about a second. Somebody has probably kept a button pressed.'
+            : 'That is the longest that the app records, so the sender went on, for example because somebody kept a button pressed.',
   links: [wiki('Duty cycle'), links.periodic],
 })
 
@@ -234,7 +237,7 @@ function shapeFacts({ packets, same, step, coding, bits }: Shape): Fact[] {
       value: `about ${bits}`,
       about: 'How many zeros and ones one packet carries. It can be a few more or less, because the beginning often only wakes up the receiver, and the manager cannot know where the message begins.',
       meaning: room(bits),
-      links: [wiki('Bit'), ...(bits > 48 && bits <= 72 ? [wiki('Rolling code'), wiki('KeeLoq')] : [links.analyse])],
+      links: [wiki('Bit'), ...(bits > 48 && bits <= 80 ? [wiki('Rolling code'), wiki('KeeLoq')] : [links.analyse])],
     })
   return shape
 }
@@ -244,7 +247,7 @@ function room(bits: number): string {
   if (bits < 20) return 'That is room for little more than the number of a remote control and a few buttons.'
   if (bits < 33) return 'Usual for simple remote controls: a number for the device, and the button. They send the same with every press.'
   if (bits < 49) return 'Room for the number of a device, a temperature, a humidity, and not much more.'
-  if (bits < 73) return 'Room for several values and a checksum, or for a new code with every press, as car keys send it.'
+  if (bits < 81) return 'Room for several values and a checksum, or for a new code with every press, as car keys send it.'
   return 'Messages this long come from weather stations with many values, from meters, and from devices that encrypt what they send.'
 }
 
@@ -314,7 +317,7 @@ function totalFacts({ ms: time, rounds, stopped, tune, saved, lost, free, least,
     {
       name: 'Lost signals',
       value: minus(lost),
-      about: 'The app has room for two recordings in its memory while it saves them. A signal that comes while both are full is lost.',
+      about: 'The app has room for three recordings in its memory while it saves them. A signal that comes while all are full is lost.',
       meaning: lost ? 'The SD card was too slow for so many signals in a short time.' : 'None, so the SD card was quick enough.',
       links: [links.card],
     },

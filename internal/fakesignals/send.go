@@ -71,6 +71,42 @@ func (s *Sender) InPulses(step, count, times int) {
 	}
 }
 
+// KeeLoq is what a remote control with a KeeLoq chip says, the form of which is
+// public. No remote control has this one's numbers.
+type KeeLoq struct {
+	Step    int    // us
+	WakeUp  int    // even pulses at the beginning
+	Changes uint32 // the encrypted part, another one with every press
+	Number  uint32 // of the remote control, 28 bits
+	Button  int    // 4 bits
+	State   int    // 1: the battery is low, 2: the button is still pressed
+}
+
+// Press sends it as often as this, for as long as the button is pressed.
+func (s *Sender) Press(k KeeLoq, times int) {
+	for range times {
+		for range k.WakeUp - 1 {
+			s.Add(k.Step, k.Step)
+		}
+		s.Add(k.Step, 10*k.Step)
+		word := uint64(k.Button)<<60 | uint64(k.Number)<<32 | uint64(k.Changes)
+		for bit := range 66 { // the lowest one first
+			one, pause := word>>bit&1 == 1, 0
+			if bit >= 64 {
+				one = k.State>>(bit-64)&1 == 1
+			}
+			if bit == 65 {
+				pause = 36 * k.Step
+			}
+			if one {
+				s.Add(k.Step, 2*k.Step+pause)
+			} else {
+				s.Add(2*k.Step, k.Step+pause)
+			}
+		}
+	}
+}
+
 // InChanges sends 64 bits for each value, in levels of one or two steps, as
 // Manchester code does.
 func (s *Sender) InChanges(step int, values ...uint64) {

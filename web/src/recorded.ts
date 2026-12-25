@@ -17,6 +17,21 @@ export const thermometer: Device = {
   ],
 }
 
+/** The remote control of a garage, which the manager reads without rtl_433. */
+export const garage: Device = {
+  model: 'KeeLoq remote',
+  decoder: 'remote controls with a KeeLoq chip, such as Microchip HCS200, HCS300 and HCS301',
+  own: true,
+  times: 20,
+  values: [
+    { name: 'id', value: '1234567' },
+    { name: 'battery_ok', value: 1 },
+    { name: 'button', value: 5 },
+    { name: 'repeat', value: 0 },
+    { name: 'encrypted', value: '9A3C51E6' },
+  ],
+}
+
 /** A thermometer that rtl_433 knows, except for these changes. */
 export const signal = (changes: Partial<Signal> = {}): Signal => ({
   time: '10:51:37',

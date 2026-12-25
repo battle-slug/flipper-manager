@@ -56,6 +56,15 @@ func TestSDCardReaderIsKnown(t *testing.T) {
 	}
 }
 
+// While it is open, the Flipper calls it by the name in the app itself.
+func TestSignalScannerIsKnown(t *testing.T) {
+	got := appList(map[string][]session.Entry{"Sub-GHz": {{Name: "signal_scanner.fap"}}})
+	want := []App{{Path: "/ext/apps/Sub-GHz/signal_scanner.fap", Name: "Signal Scanner", Category: "Sub-GHz"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("listed %+v, want %+v", got, want)
+	}
+}
+
 // Opened from the list, Set My Watch would get no time.
 func TestSetMyWatchIsKnown(t *testing.T) {
 	got := appList(map[string][]session.Entry{"Tools": {{Name: "set_my_watch.fap"}}})
