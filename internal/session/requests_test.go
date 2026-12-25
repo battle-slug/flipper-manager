@@ -19,6 +19,7 @@ func TestReplyWithoutTheExpectedContentIsAnError(t *testing.T) {
 		"check for an open app":         func(ctx context.Context, s *Session) error { _, err := s.AppOpen(ctx); return err },
 		"read the space on the SD card": func(ctx context.Context, s *Session) error { _, err := s.Storage(ctx); return err },
 		"list a folder":                 func(ctx context.Context, s *Session) error { _, err := s.List(ctx, "/ext"); return err },
+		"read the size of a file":       func(ctx context.Context, s *Session) error { _, err := s.Size(ctx, "/ext/a"); return err },
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -39,6 +40,7 @@ func TestReplyWithoutTheExpectedContentIsAnError(t *testing.T) {
 func TestPathThatIsNotTextIsAnError(t *testing.T) {
 	for name, request := range map[string]func(*Session) error{
 		"List":     func(s *Session) error { _, err := s.List(context.Background(), "/ext/\xff"); return err },
+		"Read":     func(s *Session) error { _, err := s.Read(context.Background(), "/ext/\xff", 1); return err },
 		"StartApp": func(s *Session) error { return s.StartApp(context.Background(), "/ext/apps/\xff.fap", "") },
 	} {
 		t.Run(name, func(t *testing.T) {

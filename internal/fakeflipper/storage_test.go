@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"flippermanager/internal/flipperpb"
 )
@@ -129,5 +130,87 @@ func TestSomeNamesAreNeverListed(t *testing.T) {
 			listed(2, false, "1.fap", "2.fap", "3.fap", "4.fap", "5.fap", "6.fap", "7.fap", "8.fap"),
 			listed(3, false),
 		)
+	})
+}
+
+func stat(id uint32, path string) *flipperpb.Main {
+	return &flipperpb.Main{CommandId: id, Content: &flipperpb.Main_StorageStatRequest{StorageStatRequest: &flipperpb.StatRequest{Path: path}}}
+}
+
+func read(id uint32, path string) *flipperpb.Main {
+	return &flipperpb.Main{CommandId: id, Content: &flipperpb.Main_StorageReadRequest{StorageReadRequest: &flipperpb.ReadRequest{Path: path}}}
+}
+
+func content(id uint32, more bool, data string) *flipperpb.Main {
+	return &flipperpb.Main{CommandId: id, HasNext: more, Content: &flipperpb.Main_StorageReadResponse{
+		StorageReadResponse: &flipperpb.ReadResponse{File: &flipperpb.File{Data: []byte(data)}},
+	}}
+}
+
+func TestFilesOnTheSDCard(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := New()
+		f.SetApps(nil)
+		f.SetFile("/ext/data/one/a.csv", strings.Repeat("a", 1100))
+		f.SetFile("/ext/data/b.txt", "old")
+		f.SetFile("/ext/data/b.txt", "")
+		m := openSession(t, f)
+		m.request(list(1, "/ext/data"))
+		m.expect(&flipperpb.Main{CommandId: 1, Content: &flipperpb.Main_StorageListResponse{
+			StorageListResponse: &flipperpb.ListResponse{File: []*flipperpb.File{
+				{Type: flipperpb.File_DIR, Name: "one"}, {Name: "b.txt"},
+			}},
+		}})
+		m.request(stat(2, "/ext/data/one/a.csv"), stat(3, "/ext/data/one"))
+		m.expect(
+			&flipperpb.Main{CommandId: 2, Content: &flipperpb.Main_StorageStatResponse{
+				StorageStatResponse: &flipperpb.StatResponse{File: &flipperpb.File{Size: 1100}},
+			}},
+			&flipperpb.Main{CommandId: 3, Content: &flipperpb.Main_StorageStatResponse{
+				StorageStatResponse: &flipperpb.StatResponse{File: &flipperpb.File{Type: flipperpb.File_DIR}},
+			}},
+		)
+		m.request(read(4, "/ext/data/one/a.csv"), read(5, "/ext/data/b.txt"))
+		m.expect(
+			content(4, true, strings.Repeat("a", 512)),
+			content(4, true, strings.Repeat("a", 512)),
+			content(4, false, strings.Repeat("a", 76)),
+			content(5, false, ""),
+		)
+	})
+}
+
+func TestReadingAFileFails(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := New()
+		m := openSession(t, f)
+		m.request(stat(1, "/ext/none"), read(2, "/ext/none"), read(3, "/ext/apps"), stat(4, "/int/a"), read(5, "/int/a"))
+		m.expect(
+			answered(1, flipperpb.CommandStatus_ERROR_STORAGE_NOT_EXIST),
+			answered(2, flipperpb.CommandStatus_ERROR_STORAGE_NOT_EXIST),
+			answered(3, flipperpb.CommandStatus_ERROR_STORAGE_NOT_EXIST),
+			answered(4, flipperpb.CommandStatus_ERROR_STORAGE_INVALID_NAME),
+			answered(5, flipperpb.CommandStatus_ERROR_STORAGE_INVALID_NAME),
+		)
+	})
+}
+
+// In the firmware, storage_file_open waits until nobody has the file open. It
+// runs on the thread that answers all requests.
+func TestAFileThatAnAppHasOpenHoldsEverythingUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := New()
+		f.SetFile("/ext/a.csv", "a")
+		f.SetFile("/ext/b.csv", "b")
+		f.HoldFile("/ext/a.csv")
+		m := openSession(t, f)
+		m.request(read(1, "/ext/b.csv"), stat(2, "/ext/a.csv"))
+		m.expect(content(1, false, "b"), &flipperpb.Main{CommandId: 2, Content: &flipperpb.Main_StorageStatResponse{
+			StorageStatResponse: &flipperpb.StatResponse{File: &flipperpb.File{Size: 1}},
+		}})
+		m.request(read(3, "/ext/a.csv"), read(4, "/ext/b.csv"))
+		m.quiet(time.Minute)
+		f.HoldFile("")
+		m.expect(content(3, false, "a"), content(4, false, "b"))
 	})
 }

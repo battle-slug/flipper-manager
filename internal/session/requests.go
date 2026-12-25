@@ -18,6 +18,8 @@ var (
 	ErrNoCard = errors.New("session: the Flipper has no SD card that it can read")
 	// ErrNotFound means there is nothing at the path on the Flipper.
 	ErrNotFound = errors.New("session: nothing found at this path on the Flipper")
+	// ErrTooLong means that a file is longer than the caller wants.
+	ErrTooLong = errors.New("session: this file on the Flipper is too long")
 	// ErrAppOpen means another app is open.
 	ErrAppOpen = errors.New("session: another app is open")
 	// ErrAppCantStart means the Flipper could not load the app.
@@ -189,6 +191,61 @@ func (s *Session) List(ctx context.Context, dir string) ([]Entry, error) {
 		}
 	}
 	return entries, nil
+}
+
+// Size returns how many bytes a file has. For the Flipper a folder is something
+// else, so its path is ErrNotFound.
+func (s *Session) Size(ctx context.Context, path string) (int, error) {
+	const name = "read the size of a file"
+	reply, err := s.ask(ctx, name, &flipperpb.Main{Content: &flipperpb.Main_StorageStatRequest{StorageStatRequest: &flipperpb.StatRequest{Path: path}}})
+	if err != nil {
+		return 0, storageError(err)
+	}
+	file := reply[0].GetStorageStatResponse().GetFile()
+	switch {
+	case file == nil:
+		return 0, wrongContent(name)
+	case file.GetType() == flipperpb.File_DIR:
+		return 0, ErrNotFound
+	}
+	return int(file.GetSize()), nil
+}
+
+// Read returns what is in a file, if that is not more than most bytes. The Flipper
+// can only send a file as a whole, and answers nothing else meanwhile. While
+// another program on the Flipper has the file open, it waits, and answers nothing
+// either.
+func (s *Session) Read(ctx context.Context, path string, most int) ([]byte, error) {
+	const name = "read a file"
+	size, err := s.Size(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	if size > most {
+		return nil, ErrTooLong
+	}
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	silence := time.AfterFunc(answerLimit, func() { cancel(ErrNoAnswer) })
+	defer silence.Stop()
+	data, understood := make([]byte, 0, size), true
+	err = s.receive(ctx, name, &flipperpb.Main{Content: &flipperpb.Main_StorageReadRequest{StorageReadRequest: &flipperpb.ReadRequest{Path: path}}}, func(part *flipperpb.Main) error {
+		silence.Reset(answerLimit)
+		answer := part.GetStorageReadResponse()
+		understood = understood && answer != nil
+		data = append(data, answer.GetFile().GetData()...)
+		if len(data) > most { // it has grown, or the Flipper is no Flipper
+			return errors.New("session: the Flipper sent a file that is too long")
+		}
+		return nil
+	})
+	switch {
+	case err != nil:
+		return nil, storageError(err)
+	case !understood:
+		return nil, wrongContent(name)
+	}
+	return data, nil
 }
 
 func wrongContent(request string) error {

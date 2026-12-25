@@ -26,6 +26,8 @@ type Service struct {
 	// asked holds a value when a tab has asked for something or the number of open
 	// tabs has changed.
 	asked chan struct{}
+	// readings are what the pages want from the SD card. Nothing waits in it.
+	readings chan reading
 	// usbApp is an app that Run has started and that takes the USB connection. It
 	// explains why no Flipper is there. Only Run uses it.
 	usbApp App
@@ -113,6 +115,7 @@ func New(host usb.Host) *Service {
 		wallClock: func() time.Time { return time.Now().Round(0) },
 		keys:      NewKeys(),
 		asked:     make(chan struct{}, 1),
+		readings:  make(chan reading),
 		changed:   make(chan struct{}),
 		state:     State{Phase: Searching, Screen: ScreenOff},
 	}

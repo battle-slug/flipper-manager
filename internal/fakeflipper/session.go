@@ -45,12 +45,15 @@ func (s *session) receive(b byte) {
 	}
 }
 
-// needsLoader reports whether the request is for the thread that loads apps.
-// While that is busy, the request waits, and so does the reply to a start.
-func (s *session) needsLoader() bool {
-	switch s.request.Content.(type) {
+// waits reports whether a request has to wait. For the thread that loads apps, it
+// does while that is busy, and so does the reply to a start. For a file, it does
+// while an app has that open.
+func (f *Flipper) waits(request *flipperpb.Main) bool {
+	switch content := request.Content.(type) {
 	case *flipperpb.Main_AppStartRequest, *flipperpb.Main_AppLockStatusRequest:
-		return true
+		return f.loading
+	case *flipperpb.Main_StorageReadRequest:
+		return f.held != "" && f.held == content.StorageReadRequest.GetPath()
 	}
 	return false
 }
@@ -142,6 +145,10 @@ func (l *line) handle(request *flipperpb.Main) []*flipperpb.Main {
 		return l.f.space(content.StorageInfoRequest.GetPath())
 	case *flipperpb.Main_StorageListRequest:
 		return l.f.list(content.StorageListRequest.GetPath())
+	case *flipperpb.Main_StorageStatRequest:
+		return l.f.stat(content.StorageStatRequest.GetPath())
+	case *flipperpb.Main_StorageReadRequest:
+		return l.f.read(content.StorageReadRequest.GetPath())
 	case *flipperpb.Main_PropertyGetRequest:
 		category, prefix, _ := strings.Cut(content.PropertyGetRequest.GetKey(), ".")
 		if category != "pwrinfo" {

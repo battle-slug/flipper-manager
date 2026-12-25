@@ -160,9 +160,12 @@ func (s *Session) deliver(reply *flipperpb.Main) error {
 	return take(reply)
 }
 
+// answerLimit is how long the Flipper may be silent when it should answer.
+const answerLimit = 5 * time.Second
+
 // ask is exchange with a limit of 5 seconds.
 func (s *Session) ask(ctx context.Context, name string, request *flipperpb.Main) ([]*flipperpb.Main, error) {
-	ctx, cancel := context.WithTimeoutCause(ctx, 5*time.Second, ErrNoAnswer)
+	ctx, cancel := context.WithTimeoutCause(ctx, answerLimit, ErrNoAnswer)
 	defer cancel()
 	return s.exchange(ctx, name, request)
 }
@@ -171,20 +174,37 @@ func (s *Session) ask(ctx context.Context, name string, request *flipperpb.Main)
 func (s *Session) exchange(ctx context.Context, name string, request *flipperpb.Main) ([]*flipperpb.Main, error) {
 	var reply []*flipperpb.Main
 	size := 0
-	complete := make(chan struct{})
-	err := s.send(ctx, request, func(part *flipperpb.Main) error {
+	err := s.receive(ctx, name, request, func(part *flipperpb.Main) error {
 		size += proto.Size(part)
 		if size > maxReply {
 			return errors.New("session: the Flipper sent a reply that is too long")
 		}
 		reply = append(reply, part)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return reply, nil
+}
+
+// receive sends a request and waits until take has got all parts of the reply.
+// It returns a statusError unless the last one says OK.
+func (s *Session) receive(ctx context.Context, name string, request *flipperpb.Main, take onReply) error {
+	var last *flipperpb.Main
+	complete := make(chan struct{})
+	err := s.send(ctx, request, func(part *flipperpb.Main) error {
+		if err := take(part); err != nil {
+			return err
+		}
 		if !part.GetHasNext() {
+			last = part
 			close(complete)
 		}
 		return nil
 	})
 	if err != nil && s.stream.Err() == nil {
-		return nil, err // nothing was sent
+		return err // nothing was sent
 	}
 	// After a failed write the session ends too, but only when everything that
 	// arrived before has been read. The reply may be part of it.
@@ -199,9 +219,9 @@ func (s *Session) exchange(ctx context.Context, name string, request *flipperpb.
 	s.mu.Unlock()
 	select {
 	case <-complete: // this counts, whatever happened after it
-		return reply, checkStatus(name, reply[len(reply)-1])
+		return checkStatus(name, last)
 	default:
-		return nil, cmp.Or(s.Err(), context.Cause(ctx))
+		return cmp.Or(s.Err(), context.Cause(ctx))
 	}
 }
 

@@ -79,8 +79,10 @@ type Flipper struct {
 	opened         []string  // the folders that Finder was asked to show
 	refuseLend     bool      // the SD Card Reader can't take the card
 	apps           []App
-	freeHeap       int // all free memory while no session runs and no app is open
-	largestBlock   int // the largest block of it
+	files          []file // on the SD card, beside the apps
+	held           string // the path of the file that an app has open
+	freeHeap       int    // all free memory while no session runs and no app is open
+	largestBlock   int    // the largest block of it
 	qFlipper       bool
 	holders        []usb.Holder
 

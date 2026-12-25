@@ -227,7 +227,7 @@ func (l *line) step() bool {
 		return false
 	case len(l.later) > 0:
 		l.out, l.later = l.later, nil
-	case s != nil && s.request != nil && !(l.f.loading && s.needsLoader()):
+	case s != nil && s.request != nil && !l.f.waits(s.request):
 		l.reply()
 	case s != nil && s.streaming && !bytes.Equal(s.shown, l.f.picture()):
 		s.shown = l.f.picture()

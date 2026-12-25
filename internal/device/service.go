@@ -380,6 +380,8 @@ func (c *connection) serve(ctx context.Context) error {
 		case <-c.session.Done():
 			return c.session.Err()
 		case <-c.asked:
+		case r := <-c.readings:
+			c.read(ctx, r)
 		case <-time.After(time.Until(due)):
 		}
 	}
