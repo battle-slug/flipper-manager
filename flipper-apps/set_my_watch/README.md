@@ -5,9 +5,23 @@ An app for the Flipper Zero that sets a radio-controlled watch. It sends the US 
 ## How to use it
 
 1. Connect the Flipper by USB and start "Set my watch" on the manager's page on your Mac. That sends the Mac's time to the Flipper and opens the app. From the Flipper's own menu, the app only says to start it from the manager.
-2. The Flipper shows the time it received, running. Compare it with your Mac's. Left and Right choose how long to send, from 1 to 20 minutes. It starts at 5.
-3. Place the watch as described below, press OK, and start a receive on the watch.
-4. Sending stops by itself when the time is over. Back stops it at once. Back then leaves the app.
+2. The Flipper shows the time it received from the Mac, running, and how to receive on the watch:
+
+   ```
+   GW-9400J Mac=10:02:37
+    /--\   /--\  L1=weak
+   |R/C | |RC  | L3=best
+   |    | |Hold| wait...
+   1\--/   \--/2 GET=set
+   1:tap 2:hold ERR=fail
+   <  5 min >    OK=send
+   ```
+
+   Compare the time with your Mac's. Left and Right choose how long to send, from 1 to 20 minutes. It starts at 5.
+3. Place the watch as described below, and press OK. The last row changes to `ON AIR` and counts down.
+4. Start a receive on the watch. The pictures are of a Casio GW-9400J: press the button at the lower left until R/C appears, then hold the one at the lower right until RC Hold appears and disappears. For another watch, its manual says what to press.
+5. The watch shows how well it hears the signal, from L1, which is weak, to L3, the best. Then wait. GET with the date means that the watch has set itself, and ERR that it failed. After ERR, try another place or more minutes.
+6. Sending stops by itself when the time is over. Back stops it at once. Back then leaves the app.
 
 ## About the watch
 
@@ -38,4 +52,4 @@ The tests' receiver reads the frames that the app sends on its own terms, and re
 
 - From where the coil reaches a watch. That it can is known: on 2026-12-25, a watch showed its strongest signal and set itself.
 - The carrier itself: its frequency, its strength, and whether it is really off between OK and the end.
-- The screen as it looks. The tests check only that each line fits.
+- The screen as it looks. The tests check only what each row says and that it fits.

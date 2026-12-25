@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "check.h"
+#include "screens.h"
 
 // 25 December 2026, 08:20:09.500 UTC.
 #define NOW ((uint64_t)(20812 * 1440 + 500) * 60000 + 9500)
@@ -18,11 +19,19 @@ static Session ready(const char* argument) {
     return session;
 }
 
+// check_text wants a text, which must fit on the screen: 7 rows of 21 characters.
 static void check_text(const Session* session, uint64_t utc, const char* want) {
     char text[SESSION_TEXT_SIZE];
     session_text(session, utc, text);
     test_row(text);
     CHECK(strcmp(text, want) == 0);
+    int rows = 1, columns = 0;
+    for(const char* c = text; *c; c++) {
+        columns = *c == '\n' ? 0 : columns + 1;
+        rows += *c == '\n';
+        CHECK(columns <= 21);
+    }
+    CHECK(rows <= 7);
     test_row(NULL);
 }
 
@@ -75,24 +84,25 @@ TEST(the_time_is_utc_and_the_screen_shows_the_macs) {
         CHECK_EQ(session_utc(&session, 1798186809) + (uint64_t)session.ahead, 1798186809000);
         char text[SESSION_TEXT_SIZE];
         session_text(&session, NOW, text);
-        CHECK(strncmp(text, "Time received: ", 15) == 0 && strncmp(text + 15, rows[i].shown, 8) == 0);
+        CHECK(strncmp(text, "GW-9400J Mac=", 13) == 0 && strncmp(text + 13, rows[i].shown, 8) == 0);
     }
 }
 
 TEST(left_and_right_choose_1_to_20_minutes) {
     Session session = ready("wwvb1,20700004");
-    check_text(&session, NOW, "Time received: 14:05:09\nSend it for 5 minutes.\nLeft and Right change that.\nOK sends, Back leaves.");
+    check_text(&session, NOW, GUIDE("14:05:09", "<  5 min >    OK=send"));
     CHECK(session_key(&session, SessionRight, NOW));
     CHECK_EQ(session.minutes, 6);
     for(int i = 0; i < 20; i++) CHECK(session_key(&session, SessionRight, NOW));
     CHECK_EQ(session.minutes, 20);
+    check_text(&session, NOW, GUIDE("14:05:09", "< 20 min >    OK=send"));
     CHECK(session_key(&session, SessionLeft, NOW));
     CHECK_EQ(session.minutes, 19);
     for(int i = 0; i < 20; i++) CHECK(session_key(&session, SessionLeft, NOW));
     CHECK_EQ(session.minutes, 1);
     CHECK(session_key(&session, SessionOther, NOW));
     CHECK_EQ(session.state, SessionReady);
-    check_text(&session, NOW, "Time received: 14:05:09\nSend it for 1 minute.\nLeft and Right change that.\nOK sends, Back leaves.");
+    check_text(&session, NOW, GUIDE("14:05:09", "<  1 min >    OK=send"));
 }
 
 TEST(ok_sends_until_the_minutes_are_over) {
@@ -101,7 +111,7 @@ TEST(ok_sends_until_the_minutes_are_over) {
     CHECK_EQ(session.state, SessionReady);
     CHECK(session_key(&session, SessionOk, NOW));
     CHECK_EQ(session.state, SessionSending);
-    check_text(&session, NOW, "Sending: 14:05:09\nStops in 5:00.\nStart a receive on the watch.\nBack stops it now.");
+    check_text(&session, NOW, GUIDE("14:05:09", "ON AIR  5:00 Back=off"));
     // No key but Back does anything while sending.
     for(SessionKey key = SessionOther; key < SessionBack; key++) CHECK(session_key(&session, key, NOW + 60000));
     CHECK_EQ(session.minutes, 5);
@@ -109,10 +119,10 @@ TEST(ok_sends_until_the_minutes_are_over) {
     uint64_t end = NOW - 500 + 5 * 60000;
     session_tick(&session, end - 1);
     CHECK_EQ(session.state, SessionSending);
-    check_text(&session, end - 1, "Sending: 14:10:08\nStops in 0:01.\nStart a receive on the watch.\nBack stops it now.");
+    check_text(&session, end - 1, GUIDE("14:10:08", "ON AIR  0:01 Back=off"));
     session_tick(&session, end);
     CHECK_EQ(session.state, SessionDone);
-    check_text(&session, end, "Done: sent for 5 minutes.\nBack leaves.");
+    check_text(&session, end, "Done: sent 5 min.\nBack leaves.");
 }
 
 TEST(back_stops_the_sending_and_leaves_any_other_screen) {
@@ -120,11 +130,11 @@ TEST(back_stops_the_sending_and_leaves_any_other_screen) {
         SessionState state;
         const char* text;
     } rows[] = {
-        {SessionNotStarted, "Start it from the manager\non your Mac.\nBack leaves."},
-        {SessionNoClock, "The Flipper's clock stands\nstill. Restart the Flipper.\nBack leaves."},
-        {SessionCoilBusy, "The coil is busy.\nRestart the Flipper, then\nstart again from the Mac.\nBack leaves."},
-        {SessionStopped, "Stopped. Nothing is sent now.\nBack leaves."},
-        {SessionDone, "Done: sent for 5 minutes.\nBack leaves."},
+        {SessionNotStarted, "Start it from the\nmanager on your Mac.\nBack leaves."},
+        {SessionNoClock, "The Flipper's clock\nstands still. Restart\nthe Flipper.\nBack leaves."},
+        {SessionCoilBusy, "The coil is busy.\nRestart the Flipper,\nthen start again from\nthe Mac.\nBack leaves."},
+        {SessionStopped, "Stopped.\nNothing is sent now.\nBack leaves."},
+        {SessionDone, "Done: sent 5 min.\nBack leaves."},
         {SessionReady, NULL},
     };
     for(size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {

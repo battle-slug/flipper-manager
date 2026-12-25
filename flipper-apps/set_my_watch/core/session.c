@@ -9,6 +9,15 @@
 #define DAY         86400 // seconds
 #define QUARTER     900 // seconds
 
+// GUIDE is how to receive on a Casio GW-9400J: twice the watch, with the button
+// to press and what it shows then, and beside that the signal and the result.
+#define GUIDE                   \
+    " /--\\   /--\\  L1=weak\n" \
+    "|R/C | |RC  | L3=best\n"   \
+    "|    | |Hold| wait...\n"   \
+    "1\\--/   \\--/2 GET=set\n" \
+    "1:tap 2:hold ERR=fail\n"
+
 // parse reads the start argument. It takes nothing that the manager doesn't send.
 static bool parse(const char* text, int32_t* ahead) {
     static const char begin[] = "wwvb1,";
@@ -57,10 +66,10 @@ void session_tick(Session* session, uint64_t utc) {
 
 void session_text(const Session* session, uint64_t utc, char* text) {
     static const char* const texts[] = {
-        [SessionNotStarted] = "Start it from the manager\non your Mac.",
-        [SessionNoClock] = "The Flipper's clock stands\nstill. Restart the Flipper.",
-        [SessionCoilBusy] = "The coil is busy.\nRestart the Flipper, then\nstart again from the Mac.",
-        [SessionStopped] = "Stopped. Nothing is sent now.",
+        [SessionNotStarted] = "Start it from the\nmanager on your Mac.",
+        [SessionNoClock] = "The Flipper's clock\nstands still. Restart\nthe Flipper.",
+        [SessionCoilBusy] = "The coil is busy.\nRestart the Flipper,\nthen start again from\nthe Mac.",
+        [SessionStopped] = "Stopped.\nNothing is sent now.",
     };
     // The Mac's zone is a whole number of quarters of an hour from UTC. The rest
     // of ahead is the error of the Flipper's clock. A day more keeps it above 0.
@@ -68,24 +77,21 @@ void session_text(const Session* session, uint64_t utc, char* text) {
     unsigned clock = ((unsigned)(utc / 1000 % DAY) + quarters * QUARTER) % DAY;
     unsigned hour = clock / 3600, minute = clock / 60 % 60, second = clock % 60;
     unsigned minutes = session->minutes, left = session->end - (unsigned)(utc / 1000);
-    const char* plural = minutes == 1 ? "" : "s";
     // snprintf is called as a function, not through the C library's checking
     // macro, whose branches the coverage would count.
     switch(session->state) {
     case SessionReady:
         (snprintf)(
-            text, SESSION_TEXT_SIZE,
-            "Time received: %02u:%02u:%02u\nSend it for %u minute%s.\nLeft and Right change that.\nOK sends, Back leaves.",
-            hour, minute, second, minutes, plural);
+            text, SESSION_TEXT_SIZE, "GW-9400J Mac=%02u:%02u:%02u\n" GUIDE "< %2u min >    OK=send", hour, minute, second,
+            minutes);
         break;
     case SessionSending:
         (snprintf)(
-            text, SESSION_TEXT_SIZE,
-            "Sending: %02u:%02u:%02u\nStops in %u:%02u.\nStart a receive on the watch.\nBack stops it now.",
-            hour, minute, second, left / 60, left % 60);
+            text, SESSION_TEXT_SIZE, "GW-9400J Mac=%02u:%02u:%02u\n" GUIDE "ON AIR %2u:%02u Back=off", hour, minute, second,
+            left / 60, left % 60);
         break;
     case SessionDone:
-        (snprintf)(text, SESSION_TEXT_SIZE, "Done: sent for %u minute%s.\nBack leaves.", minutes, plural);
+        (snprintf)(text, SESSION_TEXT_SIZE, "Done: sent %u min.\nBack leaves.", minutes);
         break;
     default:
         (snprintf)(text, SESSION_TEXT_SIZE, "%s\nBack leaves.", texts[session->state]);

@@ -3,7 +3,7 @@
 
 #include <furi.h>
 #include <furi_hal.h>
-#include <gui/elements.h>
+#include <gui/canvas.h>
 #include <gui/gui.h>
 
 #include "../core/session.h"
@@ -30,8 +30,18 @@ static void draw_callback(Canvas* canvas, void* context) {
     App* app = context;
     if(furi_mutex_acquire(app->mutex, 0) != FuriStatusOk) return;
     canvas_clear(canvas);
-    canvas_set_font(canvas, FontSecondary);
-    elements_multiline_text(canvas, 0, 10, app->text);
+    // All characters of this font are 6 pixels wide. 7 rows of 21 fit.
+    canvas_set_font(canvas, FontKeyboard);
+    int32_t x = 1, y = 8;
+    for(const char* c = app->text; *c; c++) {
+        if(*c == '\n') {
+            x = 1;
+            y += 9;
+        } else {
+            canvas_draw_glyph(canvas, x, y, *c);
+            x += 6;
+        }
+    }
     furi_mutex_release(app->mutex);
 }
 

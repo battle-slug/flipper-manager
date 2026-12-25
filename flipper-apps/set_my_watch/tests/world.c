@@ -1,7 +1,7 @@
 #include "world.h"
 
 #include <furi_hal.h>
-#include <gui/elements.h>
+#include <gui/canvas.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -79,15 +79,23 @@ static void draw_screen(char* screen, size_t size) {
     }
 }
 
-void elements_multiline_text(Canvas* canvas, int32_t x, int32_t y, const char* text) {
-    for(const char* line = text;; y += 11) {
-        size_t length = strcspn(line, "\n");
-        char row[64];
-        snprintf(row, sizeof row, "%.*s", (int)length, line);
-        canvas_draw_str(canvas, x, y, row); // which refuses a row that doesn't fit
-        if(line[length] == 0) return;
-        line += length + 1;
+// canvas_draw_glyph adds a character to the rows that a draw leaves. The screen
+// holds 7 rows of 21 characters, 9 pixels high and 6 wide, without a gap.
+void canvas_draw_glyph(Canvas* canvas, int32_t x, int32_t y, uint16_t ch) {
+    (void)canvas;
+    if(fake.font != FontKeyboard) violate("a character in another font");
+    if(fake.row_count == 0 || fake.row_y[fake.row_count - 1] != y) {
+        if(fake.row_count == 7 || y != 8 + 9 * (int32_t)fake.row_count) {
+            violate("a row in another place, or below the screen");
+            return;
+        }
+        fake.rows[fake.row_count][0] = 0;
+        fake.row_y[fake.row_count++] = y;
     }
+    char* row = fake.rows[fake.row_count - 1];
+    size_t length = strlen(row);
+    if(length == 21 || x != 1 + 6 * (int32_t)length) violate("a character in another place, or beside the screen");
+    else snprintf(row + length, 2, "%c", ch);
 }
 
 // The clock.

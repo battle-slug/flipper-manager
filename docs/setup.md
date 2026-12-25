@@ -106,9 +106,9 @@ Set My Watch, an app that comes with this project, sends the time to a watch as 
 
 1. Install the app once, and again after every update of the Flipper's firmware. Stop the manager, build it with `make -C flipper-apps/set_my_watch fap`, and install it with `cd flipper-apps/set_my_watch/build/fap && ufbt launch`. ufbt puts it on the Flipper's SD card, under Apps → Tools, and opens it. Press Back on the Flipper to close it, then start the manager again. This needs ufbt, as [the development guide](development.md#the-flipper-apps) says.
 2. Choose **Set my watch** on the page. This sets the Flipper's clock to your Mac's time and opens the app on the Flipper.
-3. Check the time on the Flipper. It also shows for how many minutes it will send. Left and Right change that.
+3. Check the time on the Flipper. The last row says for how many minutes it will send. Left and Right change that.
 4. Lay the Flipper flat, and stand the watch on its side about 25 cm from it, with 3 or 9 o'clock up. Keep both away from metal. Press OK on the Flipper, or on the page, to start sending.
-5. Start a receive on the watch, as its manual says. The Flipper stops by itself when the minutes are over, or at once when you press Back. If the watch hears nothing, [the app's page](../flipper-apps/set_my_watch/README.md#about-the-watch) says what to try.
+5. Start a receive on the watch. The Flipper shows which buttons to press on a Casio GW-9400J, and what the watch says if it worked. For another watch, see its manual. The Flipper stops by itself when the minutes are over, or at once when you press Back. If the watch hears nothing, [the app's page](../flipper-apps/set_my_watch/README.md#about-the-watch) says what to try.
 
 ## What doesn't work from the browser
 

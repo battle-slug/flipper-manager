@@ -4,25 +4,24 @@
 
 #include "check.h"
 #include "decoder.h"
+#include "screens.h"
 #include "world.h"
 
 #define COUNT(steps) (sizeof(steps) / sizeof((steps)[0]))
 // As the manager sends it: the Flipper's clock is 4 ms ahead of the Mac's.
 #define ARGUMENT "wwvb1,20700004"
-#define KEYS     "\nLeft and Right change that.\nOK sends, Back leaves."
-#define SENDING  "\nStart a receive on the watch.\nBack stops it now."
 
 TEST(the_time_received_goes_out_until_the_timeout) {
     static const Step steps[] = {
-        {5000, InputKeyLeft, "Time received: 14:05:13\nSend it for 5 minutes." KEYS},
+        {5000, InputKeyLeft, GUIDE("14:05:13", "<  5 min >    OK=send")},
         {5200, InputKeyLeft, NULL},
         {5400, InputKeyLeft, NULL},
-        {5500, InputKeyLeft, "Time received: 14:05:13\nSend it for 2 minutes." KEYS},
-        {5600, InputKeyRight, "Time received: 14:05:13\nSend it for 1 minute." KEYS},
-        {10000, InputKeyOk, "Time received: 14:05:18\nSend it for 2 minutes." KEYS},
-        {10001, InputKeyUp, "Sending: 14:05:18\nStops in 2:00." SENDING},
-        {129993, InputKeyDown, "Sending: 14:07:17\nStops in 0:01." SENDING},
-        {130500, InputKeyBack, "Done: sent for 2 minutes.\nBack leaves."},
+        {5500, InputKeyLeft, GUIDE("14:05:13", "<  2 min >    OK=send")},
+        {5600, InputKeyRight, GUIDE("14:05:13", "<  1 min >    OK=send")},
+        {10000, InputKeyOk, GUIDE("14:05:18", "<  2 min >    OK=send")},
+        {10001, InputKeyUp, GUIDE("14:05:18", "ON AIR  2:00 Back=off")},
+        {129993, InputKeyDown, GUIDE("14:07:17", "ON AIR  0:01 Back=off")},
+        {130500, InputKeyBack, "Done: sent 2 min.\nBack leaves."},
     };
     world_reset();
     fake.now = UINT32_MAX - 60000; // the tick wraps while the app sends
@@ -54,8 +53,8 @@ TEST(the_time_received_goes_out_until_the_timeout) {
 TEST(back_stops_the_carrier_at_once) {
     static const Step steps[] = {
         {5000, InputKeyOk, NULL},
-        {7560, InputKeyBack, "Sending: 14:05:15\nStops in 4:58." SENDING},
-        {7560, InputKeyOk, "Stopped. Nothing is sent now.\nBack leaves."},
+        {7560, InputKeyBack, GUIDE("14:05:15", "ON AIR  4:58 Back=off")},
+        {7560, InputKeyOk, "Stopped.\nNothing is sent now.\nBack leaves."},
         {9000, InputKeyBack, NULL},
     };
     world_reset();
@@ -70,8 +69,8 @@ TEST(back_stops_the_carrier_at_once) {
 
 TEST(only_the_manager_starts_a_session) {
     static const Step steps[] = {
-        {1, InputKeyOk, "Start it from the manager\non your Mac.\nBack leaves."},
-        {2, InputKeyBack, "Start it from the manager\non your Mac.\nBack leaves."},
+        {1, InputKeyOk, "Start it from the\nmanager on your Mac.\nBack leaves."},
+        {2, InputKeyBack, "Start it from the\nmanager on your Mac.\nBack leaves."},
     };
     static const char* const arguments[] = {NULL, "/ext/a.txt"};
     for(size_t i = 0; i < COUNT(arguments); i++) {
@@ -84,7 +83,7 @@ TEST(only_the_manager_starts_a_session) {
 
 TEST(a_clock_that_stands_still_starts_nothing) {
     static const Step steps[] = {
-        {1, InputKeyOk, "The Flipper's clock stands\nstill. Restart the Flipper.\nBack leaves."},
+        {1, InputKeyOk, "The Flipper's clock\nstands still. Restart\nthe Flipper.\nBack leaves."},
         {1, InputKeyBack, NULL},
     };
     world_reset();
@@ -97,7 +96,7 @@ TEST(a_clock_that_stands_still_starts_nothing) {
 TEST(a_busy_coil_is_left_alone) {
     static const Step steps[] = {
         {5000, InputKeyOk, NULL},
-        {5001, InputKeyBack, "The coil is busy.\nRestart the Flipper, then\nstart again from the Mac.\nBack leaves."},
+        {5001, InputKeyBack, "The coil is busy.\nRestart the Flipper,\nthen start again from\nthe Mac.\nBack leaves."},
     };
     world_reset();
     world.coil_taken = true;

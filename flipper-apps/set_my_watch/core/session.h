@@ -31,7 +31,9 @@ typedef struct {
     uint32_t end; // the second of UTC since 1970 at which sending ends
 } Session;
 
-#define SESSION_TEXT_SIZE 128
+// The screen holds 7 rows of 21 characters, which take 154 bytes. The Flipper's
+// compiler wants 6 more, for a number of minutes that can't occur.
+#define SESSION_TEXT_SIZE 160
 
 // session_start reads the start argument, wwvb1,D, where D is the Flipper's
 // clock minus UTC in ms. The state is then SessionNoClock, until the glue has
