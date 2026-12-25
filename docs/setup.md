@@ -59,11 +59,11 @@ SD Card Reader, an app that comes with this project, lends the Flipper's SD card
 
 ### Install SD Card Reader
 
-You do this once, and again after every update of the Flipper's firmware, because the app runs only on the firmware it was built for. You need ufbt and the SDK it builds with, as [the development guide](development.md#the-flipper-apps-c-code) says.
+You do this once, and again after every update of the Flipper's firmware, because the app runs only on the firmware it was built for. You need ufbt and the SDK it builds with, as [the development guide](development.md#the-flipper-apps) says.
 
-1. Build it: `make -C flipper-app fap`
+1. Build it: `make -C flipper-apps/sd_card_reader fap`
 2. Stop the manager, because ufbt uses the Flipper's USB connection.
-3. Install it: `cd flipper-app/build/fap && ufbt launch`. ufbt puts it on the Flipper's SD card, under Apps → USB, and opens it. Press Back on the Flipper to close it.
+3. Install it: `cd flipper-apps/sd_card_reader/build/fap && ufbt launch`. ufbt puts it on the Flipper's SD card, under Apps → USB, and opens it. Press Back on the Flipper to close it.
 4. Start the manager again. The page now offers **Show SD card in Finder**.
 
 SD Card Reader is built for firmware 1.5.1. After a firmware update, build it for the new firmware and install it again, as above. Until then the page says that it doesn't match the Flipper's firmware.

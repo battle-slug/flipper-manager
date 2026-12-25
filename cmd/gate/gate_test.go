@@ -1,14 +1,19 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/iotest"
+	"time"
 
 	"flippermanager/internal/gate"
 )
@@ -109,7 +114,7 @@ func (r repo) expect(want string, args ...string) string {
 func (r repo) expectFor(input, want string, args ...string) string {
 	r.t.Helper()
 	var out strings.Builder
-	code := gate.Main(r.dir, args, strings.NewReader(input), &out)
+	code := gate.Main(r.t.Context(), r.dir, args, strings.NewReader(input), &out)
 	switch {
 	case want == "" && code != 0:
 		r.t.Errorf("gate %s refused:\n%s", strings.Join(args, " "), out.String())
@@ -284,6 +289,52 @@ func TestPreCommitIgnoresWhatIsNotStaged(t *testing.T) {
 	}
 }
 
+// The hook runs the gate's code from the work folder, and go run also compiles
+// files that Git does not know. So a change there that is not staged would check
+// the commit with code that the commit does not hold. With -a and with a path,
+// Git gives the hook a staging area of its own.
+func TestPreCommitRefusesChecksThatAreNotStaged(t *testing.T) {
+	changed := func(r repo) { r.write("internal/gate/gate.go", "package gate // new\n") }
+	staged := func(r repo) { changed(r); r.git("add", "internal/gate") }
+	for _, c := range []struct {
+		name   string
+		change func(r repo)
+		commit string // what comes after git commit
+		want   string // the file that is refused, if any
+	}{
+		{"a changed file goes in with -a", changed, "-a", ""},
+		{"a staged file goes in", staged, "", ""},
+		{"a new file stays out with -a", func(r repo) { r.write("cmd/gate/new.go", "package main\n") }, "-a", "cmd/gate/new.go"},
+		{"a changed file stays out with a path", changed, "plan.md", "internal/gate/gate.go"},
+		{"a staged file stays out with a path", staged, "plan.md", "internal/gate/gate.go"},
+		{"a staged file that changed again", func(r repo) { staged(r); r.write("internal/gate/gate.go", "package gate\n") }, "", "internal/gate/gate.go"},
+		{"a file that git add -N only announces", func(r repo) { r.write("cmd/gate/new.go", "package main\n"); r.git("add", "-N", ".") }, "", "cmd/gate/new.go"},
+		{"a lost file", func(r repo) { r.git("rm", "-q", "internal/gate/gate.go"); r.git("reset", "-q", "--", "internal") }, "", "internal/gate/gate.go"},
+		{"go.mod", func(r repo) { r.write("go.mod", "module example.com/m\n") }, "", "go.mod"},
+		{"go.sum", func(r repo) { r.write("go.sum", "\n") }, "", "go.sum"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRepo(t)
+			r.write("cmd/gate/main.go", "package main\n")
+			r.write("internal/gate/gate.go", "package gate\n")
+			r.git("add", ".")
+			r.git("commit", "-qm", "docs: plan")
+			r.hook("pre-commit", asHook+"=1 exec '"+os.Args[0]+"' pre-commit")
+			r.git("config", "status.showUntrackedFiles", "no") // the user's own setting
+			r.write("plan.md", "# A better plan\n")
+			r.git("add", "plan.md")
+			c.change(r)
+			commit := append([]string{"commit", "-qm", "docs: better plan"}, strings.Fields(c.commit)...)
+			if c.want == "" {
+				r.git(commit...)
+				return
+			}
+			r.expectStopped("gate: the checks' own code has changes that are not staged, and they would check this commit. Stage them or undo them:\n  "+c.want+"\n", commit...)
+		})
+	}
+}
+
 // A branch made on Linux can hold both names. The disk of a Mac cannot.
 func TestPreCommitAcceptsNamesThatDifferOnlyInCase(t *testing.T) {
 	t.Parallel()
@@ -320,6 +371,52 @@ func TestPreCommitLeavesNothingInTheTemporaryFolder(t *testing.T) {
 	r.expect("notes.md:1: a word from your private list", "pre-commit")
 	if left, err := os.ReadDir(temp); err != nil || len(left) > 0 {
 		t.Errorf("got %v and %v, want an empty temporary folder", left, err)
+	}
+}
+
+// Ctrl-C, the end of the session and a closed window stop the gate. What it
+// started ends with it, and no copy of the staged files stays behind.
+func TestASignalStopsTheChecksAndLeavesNothing(t *testing.T) {
+	for _, s := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP} {
+		t.Run(s.String(), func(t *testing.T) {
+			t.Parallel()
+			r := newRepo(t)
+			r.writeApp("door", `@sleep 60 & echo $$! > "$$HOME/child"; wait`)
+			r.git("add", ".")
+			home, temp := t.TempDir(), t.TempDir()
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			var out strings.Builder
+			checks := exec.CommandContext(ctx, os.Args[0], "pre-commit")
+			checks.Dir, checks.Stdout, checks.Stderr = r.dir, &out, &out
+			checks.Env = append(os.Environ(), asHook+"=1", "HOME="+home, "TMPDIR="+temp)
+			if err := checks.Start(); err != nil {
+				t.Fatal(err)
+			}
+			child := 0
+			for ; child == 0 && ctx.Err() == nil; time.Sleep(time.Millisecond) {
+				content, _ := os.ReadFile(filepath.Join(home, "child"))
+				child, _ = strconv.Atoi(strings.TrimSpace(string(content)))
+			}
+			checks.Process.Signal(s)
+			checks.Wait()
+			if child == 0 {
+				t.Fatalf("make did not start:\n%s", out.String())
+			}
+			if code, want := checks.ProcessState.ExitCode(), "gate: make check: "+s.String()+" signal received"; code != 1 || !strings.Contains(out.String(), want) {
+				t.Errorf("got exit code %d and\n%s\nwant 1 and %q", code, out.String(), want)
+			}
+			// A program ends a moment after the signal.
+			for end := time.Now().Add(5 * time.Second); !errors.Is(syscall.Kill(child, 0), syscall.ESRCH); time.Sleep(time.Millisecond) {
+				if time.Now().After(end) {
+					syscall.Kill(child, syscall.SIGKILL)
+					t.Fatal("what make started still runs")
+				}
+			}
+			if left, err := os.ReadDir(temp); err != nil || len(left) > 0 {
+				t.Errorf("got %v and %v, want an empty temporary folder", left, err)
+			}
+		})
 	}
 }
 
@@ -471,27 +568,65 @@ func TestPreCommitRunsThePageTests(t *testing.T) {
 	})
 }
 
-// The Flipper app has its own checks, which make runs on the staged copy.
+// writeApp writes a Flipper app whose make check runs a command.
+func (r repo) writeApp(name, check string) {
+	r.t.Helper()
+	r.write("flipper-apps/"+name+"/application.fam", "App(\n    appid=\""+name+"\",\n)\n")
+	r.write("flipper-apps/"+name+"/Makefile", "check:\n\t"+check+"\n")
+}
+
+// Every Flipper app has its own checks, which make runs on the staged copy.
 func TestPreCommitRunsTheAppChecks(t *testing.T) {
-	newApp := func(t *testing.T, check string) repo {
+	t.Run("they pass", func(t *testing.T) {
 		t.Parallel()
 		r := newRepo(t)
-		r.write("flipper-app/Makefile", "check:\n\t"+check+"\n")
+		r.writeApp("door", "@echo 7 tests, all passed")
+		r.writeApp("bell", "@echo 5 tests, all passed")
 		r.git("add", ".")
-		return r
-	}
-	t.Run("they pass", func(t *testing.T) {
-		newApp(t, "@echo 7 tests, all passed").expect("", "pre-commit")
+		out := r.expect("", "pre-commit")
+		if want := regexp.MustCompile(`^make -C flipper-apps/bell check took \d+s\nmake -C flipper-apps/door check took \d+s\n$`); !want.MatchString(out) {
+			t.Errorf("got\n%s\nwant how long each app took", out)
+		}
 	})
 	t.Run("they fail", func(t *testing.T) {
-		r := newApp(t, "@echo core/bot.c leaves 1 of 18 branches untested; exit 1")
-		r.write("flipper-app/Makefile", "check:\n\t@echo 7 tests, all passed\n")
-		out := r.expect("Run them with: make -C flipper-app check\ngate: make check: exit status 2\n", "pre-commit")
+		t.Parallel()
+		r := newRepo(t)
+		r.writeApp("door", "@echo core/bot.c leaves 1 of 18 branches untested; exit 1")
+		r.git("add", ".")
+		r.writeApp("door", "@echo 7 tests, all passed")
+		out := r.expect("Run them with: make -C flipper-apps/door check\ngate: make check: exit status 2\n", "pre-commit")
 		// Each version of make words its own line about the error differently.
 		if want := "\ncore/bot.c leaves 1 of 18 branches untested\n"; !strings.Contains(out, want) {
 			t.Errorf("got\n%s\nwant what the staged checks printed, %q", out, want)
 		}
 	})
+}
+
+// An app that the checks do not look at would go in untested.
+func TestPreCommitRefusesAnAppThatItWouldMiss(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		change func(r repo)
+		want   string
+	}{
+		{"in another folder", func(r repo) { r.write("tools/lamp/application.fam", "App(\n)\n") }, "gate: tools/lamp/application.fam is outside flipper-apps/<appid>"},
+		{"in the old folder", func(r repo) { r.write("flipper-app/Makefile", "check:\n") }, "gate: flipper-app is no longer checked"},
+		{"with a link in it", func(r repo) {
+			if err := os.Symlink("../Makefile", filepath.Join(r.dir, "flipper-apps/door/core/bot.c")); err != nil {
+				r.t.Fatal(err)
+			}
+		}, "gate: flipper-apps/door/core/bot.c is a symlink"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRepo(t)
+			r.writeApp("door", "@echo 7 tests, all passed")
+			r.write("flipper-apps/door/core/usb.c", "int usb;\n")
+			c.change(r)
+			r.git("add", ".")
+			r.expect(c.want, "pre-commit")
+		})
+	}
 }
 
 // A branch made on Linux can hold a Makefile beside a makefile or a
@@ -516,9 +651,9 @@ func TestPreCommitRefusesAMakefileBesideTheMakefile(t *testing.T) {
 			for name, content := range c.files {
 				r.write("draft", content)
 				id := strings.TrimSpace(r.git("hash-object", "-w", "draft"))
-				r.git("update-index", "--add", "--cacheinfo", "100644,"+id+",flipper-app/"+name)
+				r.git("update-index", "--add", "--cacheinfo", "100644,"+id+",flipper-apps/door/"+name)
 			}
-			r.expect("gate: flipper-app has "+c.want+", which make may read instead of its Makefile", "pre-commit")
+			r.expect("gate: flipper-apps/door has "+c.want+", which make may read instead of its Makefile", "pre-commit")
 		})
 	}
 }
@@ -531,7 +666,7 @@ func TestPreCommitKeepsGitSettingsAwayFromTests(t *testing.T) {
 	r.write("web/package.json", `{"scripts": {"test": "node check.js"}}`)
 	r.write("web/node_modules/.package-lock.json", "{}")
 	r.write("web/check.js", "if ('GIT_INDEX_FILE' in process.env) { console.log('the page inherited it'); process.exit(1) }")
-	r.write("flipper-app/Makefile", "check:\n\t@if [ -n \"$${GIT_INDEX_FILE+set}\" ]; then echo the app inherited it; exit 1; fi\n")
+	r.writeApp("door", "@if [ -n \"$${GIT_INDEX_FILE+set}\" ]; then echo the app inherited it; exit 1; fi")
 	r.write(".gitignore", "node_modules/\n")
 	r.git("add", ".")
 	t.Setenv("GIT_INDEX_FILE", filepath.Join(r.dir, ".git", "index"))
@@ -945,7 +1080,7 @@ func TestHistoryAcceptsARepositoryWithoutCommits(t *testing.T) {
 func TestMainExplainsWhatItCanDo(t *testing.T) {
 	for _, args := range [][]string{nil, {"nonsense"}, {"commit-msg"}, {"history", "extra"}} {
 		var out strings.Builder
-		if code := gate.Main(t.TempDir(), args, strings.NewReader(""), &out); code != 2 {
+		if code := gate.Main(t.Context(), t.TempDir(), args, strings.NewReader(""), &out); code != 2 {
 			t.Errorf("%q: got exit code %d, want 2", args, code)
 		}
 		for _, command := range []string{"install", "pre-commit", "commit-msg", "history"} {
@@ -1085,7 +1220,7 @@ func TestInstallCreatesThePrivateWordList(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out strings.Builder
-	if code := gate.Main(r.dir, []string{"install"}, strings.NewReader(""), &out); code != 0 || !strings.Contains(out.String(), "/.git/info/private-terms") {
+	if code := gate.Main(t.Context(), r.dir, []string{"install"}, strings.NewReader(""), &out); code != 0 || !strings.Contains(out.String(), "/.git/info/private-terms") {
 		t.Errorf("got exit code %d and %q, want to learn where the list is", code, out.String())
 	}
 	info, err := os.Stat(list)
@@ -1178,7 +1313,7 @@ func TestChecksFailOutsideARepository(t *testing.T) {
 	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
 	for _, args := range [][]string{{"pre-commit"}, {"commit-msg", "missing"}, {"history"}, {"install"}} {
 		var out strings.Builder
-		if code := gate.Main(dir, args, strings.NewReader(""), &out); code != 1 || out.Len() == 0 {
+		if code := gate.Main(t.Context(), dir, args, strings.NewReader(""), &out); code != 1 || out.Len() == 0 {
 			t.Errorf("%q: got exit code %d and %q, want 1 and a reason", args, code, out.String())
 		}
 	}
@@ -1196,6 +1331,8 @@ func TestPreCommitRefusesTestsThatCoverNothing(t *testing.T) {
 // A check that cannot run must refuse the commit, never let it pass.
 func TestEveryToolThatFailsRefusesTheCommit(t *testing.T) {
 	r := newModule(t)
+	r.write("cmd/gate/main.go", "package main\n\nfunc main() {}\n")
+	r.git("add", ".")
 	r.git("commit", "-qm", "feat: add sums")
 	r.write(".git/COMMIT_EDITMSG", "feat: add sums\n")
 	r.git("init", "-q", "--bare", "server.git")
@@ -1205,7 +1342,7 @@ func TestEveryToolThatFailsRefusesTheCommit(t *testing.T) {
 		r.replace(name, "if [ \""+name+" $1\" = \"$BROKEN\" ]; then echo broken >&2; exit 1; fi")
 	}
 	for _, c := range []struct{ check, tools string }{
-		{"pre-commit", "id -un, git rev-parse, git rev-list, git write-tree, git var, git cat-file, gitleaks stdin, git read-tree, git checkout-index, git ls-tree, gofmt -l, go vet, go list, go test"},
+		{"pre-commit", "git status, id -un, git rev-parse, git rev-list, git write-tree, git var, git cat-file, gitleaks stdin, git read-tree, git checkout-index, git ls-tree, gofmt -l, go vet, go list, go test"},
 		{"commit-msg .git/COMMIT_EDITMSG", "id -un, git rev-parse, git var, gitleaks stdin"},
 		{"pre-push origin server.git", "git ls-remote, id -un, git rev-parse, git rev-list, git cat-file, gitleaks stdin"},
 		{"history", "id -un, git rev-parse, git for-each-ref, git rev-list, git cat-file, gitleaks stdin"},
@@ -1235,7 +1372,7 @@ func TestUnreadableAnswersRefuseTheCommit(t *testing.T) {
 func TestAnUnreadablePushIsRefused(t *testing.T) {
 	t.Parallel()
 	var out strings.Builder
-	if code := gate.Main(newServer(t).dir, []string{"pre-push", "origin", "server.git"}, iotest.ErrReader(errors.New("broken pipe")), &out); code != 1 || !strings.Contains(out.String(), "broken pipe") {
+	if code := gate.Main(t.Context(), newServer(t).dir, []string{"pre-push", "origin", "server.git"}, iotest.ErrReader(errors.New("broken pipe")), &out); code != 1 || !strings.Contains(out.String(), "broken pipe") {
 		t.Errorf("got exit code %d and %q, want 1 and the reason", code, out.String())
 	}
 }

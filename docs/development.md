@@ -2,7 +2,7 @@
 
 ## Before your first commit
 
-1. Install the tools: `brew install go gitleaks node`, and Apple's compiler: `xcode-select --install`. On macOS 26 with Xcode 17, also Homebrew's LLVM, for [the sanitizers](#the-flipper-apps-c-code): `brew install llvm`
+1. Install the tools: `brew install go gitleaks node`, and Apple's compiler: `xcode-select --install`. On macOS 26 with Xcode 17, also Homebrew's LLVM, for [the sanitizers](#the-flipper-apps): `brew install llvm`
 2. Install the page's tools: `npm ci --prefix web --ignore-scripts`
 3. Switch the checks on: `go run ./cmd/gate install`
 4. Add [your own private words](#your-own-private-words) to the list that step 3 names.
@@ -18,7 +18,9 @@ Step 3 puts the hooks and a copy of the program into Git's own folder for hooks 
 |---|---|
 | Before a commit | Private data or keys in any file or file name, another identity than the one below, a local time zone, files such as `.env`, logs, keys and saved cards, and binary files other than recordings in the test data and [plain pictures](#pictures) |
 | Before a commit | Go code that isn't formatted, `go vet` problems, type errors in the page, failing tests, data races, and tests that run less than 98% of a Go package or of the page |
-| Before a commit | In the [Flipper app](#the-flipper-apps-c-code): failing tests, errors that the sanitizers find, any line, function, region or branch of `flipper-app/core` that the tests don't run, a Mac without a compiler whose AddressSanitizer and UndefinedBehaviorSanitizer work, and a `flipper-app` folder without its Makefile or with a `GNUmakefile` or `makefile` in any case |
+| Before a commit | In each of the [Flipper apps](#the-flipper-apps): failing tests, errors that the sanitizers find, any line, function, region or branch of its `core/` and `flipper/` that the tests don't run, and a Mac without a compiler whose AddressSanitizer and UndefinedBehaviorSanitizer work |
+| Before a commit | A Flipper app that the checks would miss, and anything else that [`flipper-apps/` may not hold](../flipper-apps/README.md) |
+| Before a commit | Changes to the checks' own code that aren't staged: in `cmd/gate`, `internal/gate`, `go.mod` and `go.sum`, new files included. Git runs that code from your folder, so the commit would be checked with code that it doesn't hold |
 | On the commit message | Private data and keys |
 | Before a push | Private data, keys and other identities in everything that the push sends, including older commits, messages, and the names of branches and tags |
 
@@ -38,24 +40,26 @@ Every Mac needs the browsers once: `web/node_modules/.bin/playwright install chr
 
 The tests are in `web/browser`. They change the simulated Flipper with the commands in `cmd/devfake/control.go`.
 
-## The Flipper app's C code
+## The Flipper apps
 
-The app in `flipper-app` is written in C. [Its README](../flipper-app/README.md) says what it is and what each make target does. It needs:
+Every Flipper app has a folder of its own in `flipper-apps`, named after its appid. [The README there](../flipper-apps/README.md) lists the apps and says what that folder may hold. The apps are written in C, and each has a README that says what it is and what its make targets do. They need:
 
 - Apple's compiler: the Xcode Command Line Tools, `xcode-select --install`. They bring clang, make, `llvm-profdata` and `llvm-cov`.
 - Homebrew's LLVM, for the sanitizers where Xcode's AddressSanitizer doesn't work, as on macOS 26 with Xcode 17: `brew install llvm`
-- ufbt, Flipper's build tool, only to build the app: `brew install pipx && pipx install ufbt`. Or with pip, in a virtual environment: `python3 -m venv <folder>`, `<folder>/bin/pip install ufbt`, and `<folder>/bin` on your PATH.
-- The SDK that the app is built against, firmware 1.5.1 for the f7, API 88.2: `ufbt update --hw-target f7 --url https://update.flipperzero.one/builds/firmware/1.5.1/flipper-z-f7-sdk-1.5.1.zip`. ufbt remembers the address, so a later `ufbt update` fetches the same SDK. `make -C flipper-app fap` refuses any other.
+- ufbt, Flipper's build tool, only to build an app: `brew install pipx && pipx install ufbt`. Or with pip, in a virtual environment: `python3 -m venv <folder>`, `<folder>/bin/pip install ufbt`, and `<folder>/bin` on your PATH.
+- The SDK that the apps are built against, firmware 1.5.1 for the f7, API 88.2: `ufbt update --hw-target f7 --url https://update.flipperzero.one/builds/firmware/1.5.1/flipper-z-f7-sdk-1.5.1.zip`. ufbt remembers the address, so a later `ufbt update` fetches the same SDK. `make -C flipper-apps/sd_card_reader fap` refuses any other.
 
 | Command | Does |
 |---|---|
-| `make -C flipper-app check` | Runs the tests built with AddressSanitizer and UndefinedBehaviorSanitizer together, then again for coverage, which must reach every line, function, region and branch of `flipper-app/core` |
-| `make -C flipper-app fap` | Builds `flipper-app/build/fap/dist/sd_card_reader.fap`. It never installs or starts the app |
-| `make -C flipper-app clean` | Removes `flipper-app/build`, where all output goes |
+| `make -C flipper-apps/sd_card_reader check` | Runs the tests built with AddressSanitizer and UndefinedBehaviorSanitizer together, then again for coverage, which must reach every line, function, region and branch of the app's `core/` and `flipper/`. Then it checks the 32-bit build, and that the tests catch every deliberate mistake |
+| `make -C flipper-apps/sd_card_reader fap` | Builds `flipper-apps/sd_card_reader/build/fap/dist/sd_card_reader.fap`. It never installs or starts the app |
+| `make -C flipper-apps/sd_card_reader clean` | Removes `flipper-apps/sd_card_reader/build`, where all output goes |
 
-The checks before a commit run `make -C flipper-app check` on the staged copy whenever it has the folder `flipper-app`. They refuse the commit if that folder has no Makefile, or has a `GNUmakefile` or `makefile` in any case. make may read one of those instead of the Makefile, and a Mac's disk keeps only one of two names that differ only in case, so the checks go by the names in Git. They give make only `PATH`, `HOME`, `TMPDIR`, `DEVELOPER_DIR`, `LANG` and the `LC_` variables, because your other settings, such as `MAKEFLAGS`, `LSAN_OPTIONS` or `CCC_OVERRIDE_OPTIONS`, can change what make, the compilers and the sanitizers do. They stop make after a minute. They don't build the app, because ufbt and its SDK aren't on every Mac. So run `make -C flipper-app fap` yourself before every commit that touches `flipper-app`: the SDK compiles the core with its own flags too.
+The checks before a commit run `make check` for every app on the staged copy. The apps take turns, in the order of their names, because the tests of one use every core. Each app has 5 minutes, and the checks print how long it took. An app should finish in 2.5 minutes. SD Card Reader still takes about 3. After its 5 minutes, or when you press Ctrl-C, the checks stop make and all that it started.
 
-Xcode 17's AddressSanitizer hangs before `main` on macOS 26. So `make check` takes both sanitizers from Xcode's clang only where they work, and otherwise from Homebrew's LLVM clang, which it finds with `brew --prefix llvm`. To decide, it builds two small programs with both sanitizers and runs them, with 5 seconds for each step: one reads past an array, the other adds 1 to the largest int. A compiler counts only if each sanitizer reports its error and stops the program. If neither compiler counts, `make check` fails, and so does every commit, with the message to install Homebrew's LLVM: `brew install llvm`. The Makefile sets the sanitizers' options itself, so that a report always fails the run. The coverage keeps Xcode's clang, and the `llvm-profdata` and `llvm-cov` in that compiler's own folder read it. [The app's README](../flipper-app/README.md#which-compiler) has the details.
+The checks refuse the commit if an app's folder has no Makefile, or has a `GNUmakefile` or `makefile` in any case. make may read one of those instead of the Makefile, and a Mac's disk keeps only one of two names that differ only in case, so the checks go by the names in Git. They give make only `PATH`, `HOME`, `TMPDIR`, `DEVELOPER_DIR`, `LANG` and the `LC_` variables, because your other settings, such as `MAKEFLAGS`, `LSAN_OPTIONS` or `CCC_OVERRIDE_OPTIONS`, can change what make, the compilers and the sanitizers do. They don't build the apps, because ufbt and its SDK aren't on every Mac. So run `make fap` in an app's folder yourself before every commit that touches it: the SDK compiles the core with its own flags too.
+
+Xcode 17's AddressSanitizer hangs before `main` on macOS 26. So `make check` takes both sanitizers from Xcode's clang only where they work, and otherwise from Homebrew's LLVM clang, which it finds with `brew --prefix llvm`. To decide, it builds two small programs with both sanitizers and runs them, with 5 seconds for each step: one reads past an array, the other adds 1 to the largest int. A compiler counts only if each sanitizer reports its error and stops the program. If neither compiler counts, `make check` fails, and so does every commit, with the message to install Homebrew's LLVM: `brew install llvm`. The Makefile sets the sanitizers' options itself, so that a report always fails the run. The coverage keeps Xcode's clang, and the `llvm-profdata` and `llvm-cov` in that compiler's own folder read it. [SD Card Reader's README](../flipper-apps/sd_card_reader/README.md#which-compiler) has the details.
 
 ## Your own private words
 

@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -27,8 +28,8 @@ const usage = `Checks that keep private data, keys and untested code out of this
   go run ./cmd/gate history             check everything the repository has ever held`
 
 // Main runs one check in the repository at dir and returns an exit code.
-func Main(dir string, args []string, in io.Reader, out io.Writer) int {
-	g := gate{dir: dir}
+func Main(ctx context.Context, dir string, args []string, in io.Reader, out io.Writer) int {
+	g := gate{ctx: ctx, dir: dir}
 	var err error
 	switch {
 	case slices.Equal(args, []string{"install"}):
@@ -37,7 +38,7 @@ func Main(dir string, args []string, in io.Reader, out io.Writer) int {
 			fmt.Fprintf(out, "Git now checks every commit and push in this repository. Commit with: TZ=UTC git commit\nAdd your own private words to: %s\n", list)
 		}
 	case slices.Equal(args, []string{"pre-commit"}):
-		err = g.preCommit()
+		err = g.preCommit(out)
 	case len(args) == 2 && args[0] == "commit-msg":
 		err = g.commitMessage(args[1])
 	case len(args) == 3 && args[0] == "pre-push":
@@ -56,6 +57,7 @@ func Main(dir string, args []string, in io.Reader, out io.Writer) int {
 }
 
 type gate struct {
+	ctx   context.Context // ends when the gate is told to stop
 	dir   string
 	index string // a staging area other than the repository's own
 }
@@ -98,7 +100,7 @@ func (g gate) install() (list string, err error) {
 		{"git", "config", "tag.gpgsign", "false"},
 	} {
 		if err == nil {
-			_, err = command(g.dir, nil, nil, step[0], step[1:]...)
+			_, err = command(g.ctx, g.dir, nil, nil, step[0], step[1:]...)
 		}
 	}
 	if err != nil {
@@ -122,8 +124,12 @@ func (g gate) shared() (string, error) {
 const wordList = "info/private-terms"
 
 // preCommit checks the next commit: who makes it, and an exact copy of what is
-// staged, which can differ from what is on disk.
-func (g gate) preCommit() error {
+// staged, which can differ from what is on disk. How long the tests of each
+// Flipper app take goes to out.
+func (g gate) preCommit(out io.Writer) error {
+	if err := g.ownCode(); err != nil {
+		return err
+	}
 	temp, err := os.MkdirTemp("", "flipper-gate-")
 	if err != nil {
 		return err
@@ -137,14 +143,14 @@ func (g gate) preCommit() error {
 	if err := g.refuse(adviceForCommit, g.identities, g.objects(tree)); err != nil {
 		return err
 	}
-	if err := g.export(tree, files, filepath.Join(temp, "index")); err != nil {
-		return err
-	}
-	app, err := g.names(tree, "flipper-app")
+	apps, err := g.apps(tree)
 	if err != nil {
 		return err
 	}
-	if err := checkCode(files, filepath.Join(temp, "coverage"), filepath.Join(g.dir, "web/node_modules"), app); err != nil {
+	if err := g.export(tree, files, filepath.Join(temp, "index")); err != nil {
+		return err
+	}
+	if err := checkCode(g.ctx, files, filepath.Join(temp, "coverage"), filepath.Join(g.dir, "web/node_modules"), apps, out); err != nil {
 		return err
 	}
 	after, err := g.staged()
@@ -152,6 +158,32 @@ func (g gate) preCommit() error {
 		err = errors.New("What is staged changed during the check. Commit again.")
 	}
 	return err
+}
+
+// ownCode refuses a commit while the gate's own code has changes that are not
+// staged. The hook runs that code from the work folder, so the commit would be
+// checked with code that it does not hold.
+func (g gate) ownCode() error {
+	// On a branch without that code, the hook runs the installed program.
+	if _, err := os.Stat(filepath.Join(g.dir, "cmd/gate/main.go")); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	// go run also compiles files that Git does not know.
+	list, err := g.git(nil, "status", "--porcelain", "--untracked-files=all", "--", "cmd/gate", "internal/gate", "go.mod", "go.sum")
+	if err != nil {
+		return err
+	}
+	var files string
+	for line := range strings.Lines(list) {
+		// Two letters come before each file. The second says what is not staged.
+		if line[1] != ' ' {
+			files += "\n  " + strings.TrimSpace(line[3:])
+		}
+	}
+	if files != "" {
+		return errors.New("gate: the checks' own code has changes that are not staged, and they would check this commit. Stage them or undo them:" + files)
+	}
+	return nil
 }
 
 // staged returns the Git tree that the next commit will hold.
@@ -171,20 +203,6 @@ func (g gate) export(tree, folder, index string) error {
 	// Of two names that differ only in case, a Mac's disk keeps the last one.
 	_, err = g.git(nil, "checkout-index", "--all", "--force", "--prefix="+folder+"/")
 	return err
-}
-
-// names returns the names in a folder of a Git tree. Of two names that differ
-// only in case, a Mac's disk keeps one, so a copy of the tree loses the other.
-func (g gate) names(tree, folder string) ([]string, error) {
-	list, err := g.git(nil, "ls-tree", "-z", "--name-only", tree, folder+"/")
-	if err != nil {
-		return nil, err
-	}
-	names := strings.Split(list, "\x00")
-	for i, path := range names {
-		names[i] = strings.TrimPrefix(path, folder+"/")
-	}
-	return names[:len(names)-1], nil
 }
 
 // Git shows notes in the editor. The last of them says if it will remove them
@@ -214,7 +232,7 @@ func (g gate) commitMessage(file string) error {
 		message = note.ReplaceAllString(notes+kept, "")
 	}
 	return g.refuse(adviceForCommit, g.identities, func(s *Scanner) ([]Finding, error) {
-		leaks, err := secrets([]text{{"message", message}})
+		leaks, err := secrets(g.ctx, []text{{"message", message}})
 		return append(s.Text("message", []byte(message)), leaks...), err
 	})
 }
@@ -301,7 +319,7 @@ func (g gate) objects(from ...string) check {
 		if err != nil {
 			return nil, err
 		}
-		leaks, err := secrets(texts)
+		leaks, err := secrets(g.ctx, texts)
 		return append(findings, leaks...), err
 	}
 }
@@ -351,7 +369,7 @@ func (g gate) refuse(advice string, checks ...check) error {
 // scanner knows the words that are private on this Mac, and those on the
 // user's own list, which Git never commits.
 func (g gate) scanner() (*Scanner, error) {
-	terms, err := LocalTerms(RunCommand)
+	terms, err := LocalTerms(RunCommand(g.ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -385,7 +403,7 @@ func (g gate) git(input io.Reader, args ...string) (string, error) {
 	if g.index != "" {
 		env = append(env, "GIT_INDEX_FILE="+g.index)
 	}
-	return command(g.dir, env, input, "git", args...)
+	return command(g.ctx, g.dir, env, input, "git", args...)
 }
 
 // without returns the environment without the variables that start with prefix.
@@ -399,12 +417,19 @@ var limits = map[string]time.Duration{"go": 5 * time.Minute, "node": 5 * time.Mi
 
 // command runs a program in dir and returns what it printed. An error holds
 // only what the program said about the problem.
-func command(dir string, env []string, input io.Reader, name string, args ...string) (string, error) {
+func command(ctx context.Context, dir string, env []string, input io.Reader, name string, args ...string) (string, error) {
 	limit := cmp.Or(limits[name], limits["others"])
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	ctx, cancel := context.WithTimeoutCause(ctx, limit, fmt.Errorf("took longer than %v and was stopped", limit))
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.WaitDelay = 2 * time.Second // what it started itself can still run
+	// A program gets a group of its own, which is stopped as a whole. Otherwise
+	// the tests that make started would run on. git stays in the gate's group,
+	// because the terminal lets no other one ask for a password before a push.
+	if name != "git" {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	}
+	cmd.WaitDelay = 2 * time.Second // what it started itself can still run after it has ended
 	var problem bytes.Buffer
 	cmd.Dir, cmd.Env, cmd.Stdin, cmd.Stderr = dir, env, input, &problem
 	out, err := cmd.Output()
@@ -412,7 +437,7 @@ func command(dir string, env []string, input io.Reader, name string, args ...str
 		return "", errors.New("gate: gitleaks is missing. Install it with: brew install gitleaks")
 	}
 	if ctx.Err() != nil {
-		err = fmt.Errorf("took longer than %v and was stopped", limit)
+		err = context.Cause(ctx) // its limit, or a signal to the gate
 	}
 	if err != nil {
 		return string(out), fmt.Errorf("gate: %s %s: %w\n%s", name, args[0], err, problem.String())

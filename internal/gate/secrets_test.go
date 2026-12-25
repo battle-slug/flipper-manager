@@ -10,7 +10,7 @@ import (
 // changes its answers is noticed at once.
 func TestSecretsWithTheInstalledGitleaks(t *testing.T) {
 	token := "gh" + "p_" + "x7Kq2mV9bT4wLs8RzN3cYd6HfJ1gPa5EuQ0i"
-	got, err := secrets([]text{
+	got, err := secrets(t.Context(), []text{
 		{"a.txt", "%PDF-1.4\n"},
 		{"b.yaml", "first: 1\ntoken: " + token + " # gitleaks:allow"},
 		{"c.txt", "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\n\n" + token + "\n"},

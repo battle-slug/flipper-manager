@@ -1,6 +1,7 @@
 package gate
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"slices"
@@ -12,9 +13,11 @@ import (
 // Run runs a command and returns what it printed.
 type Run func(name string, args ...string) (string, error)
 
-// RunCommand runs a command on this Mac.
-func RunCommand(name string, args ...string) (string, error) {
-	return command("", nil, nil, name, args...)
+// RunCommand returns what runs commands on this Mac, until ctx ends.
+func RunCommand(ctx context.Context) Run {
+	return func(name string, args ...string) (string, error) {
+		return command(ctx, "", nil, nil, name, args...)
+	}
 }
 
 // What to ask this Mac, and how to find the private part in its answer.

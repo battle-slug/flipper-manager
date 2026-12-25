@@ -11,16 +11,18 @@ import (
 	"testing"
 )
 
-// Each hook must run the right check and pass a refusal on to Git.
+// Each hook must run the right check and pass a refusal on to Git. The user's own
+// settings for Go, such as another go.mod or a workspace, must not change what
+// runs. An empty GOFLAGS would let in the one that "go env -w" saved.
 func TestHooksRunTheGate(t *testing.T) {
 	for _, c := range []struct {
 		hook string
 		args []string
 		want string
 	}{
-		{"pre-commit", nil, "run\n./cmd/gate\npre-commit\n"},
-		{"commit-msg", []string{"a message file"}, "run\n./cmd/gate\ncommit-msg\na message file\n"},
-		{"pre-push", []string{"origin", "https://example.com/r"}, "run\n./cmd/gate\npre-push\norigin\nhttps://example.com/r\n"},
+		{"pre-commit", nil, "-mod=readonly off\nrun\n./cmd/gate\npre-commit\n"},
+		{"commit-msg", []string{"a message file"}, "-mod=readonly off\nrun\n./cmd/gate\ncommit-msg\na message file\n"},
+		{"pre-push", []string{"origin", "https://example.com/r"}, "-mod=readonly off\nrun\n./cmd/gate\npre-push\norigin\nhttps://example.com/r\n"},
 	} {
 		t.Run(c.hook, func(t *testing.T) {
 			t.Parallel()
@@ -29,12 +31,12 @@ func TestHooksRunTheGate(t *testing.T) {
 				t.Fatal(err)
 			}
 			tools := t.TempDir()
-			if err := os.WriteFile(filepath.Join(tools, "go"), []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\nexit 3\n"), 0o755); err != nil {
+			if err := os.WriteFile(filepath.Join(tools, "go"), []byte("#!/bin/sh\nprintf '%s\\n' \"$GOFLAGS $GOWORK\" \"$@\"\nexit 3\n"), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			cmd := exec.Command(script, c.args...)
 			cmd.Dir = "../.." // Git runs hooks in the top folder
-			cmd.Env = []string{"PATH=" + tools + ":/usr/bin:/bin"}
+			cmd.Env = []string{"PATH=" + tools + ":/usr/bin:/bin", "GOFLAGS=-modfile=other.mod", "GOWORK=other.work"}
 			out, err := cmd.Output()
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) || exit.ExitCode() != 3 || string(out) != c.want {
@@ -87,7 +89,7 @@ func TestChecksAreOn(t *testing.T) {
 	}
 	writeFiles(t, dir, map[string]string{"go.mod": "module example.com/m\n", "cmd/gate/main.go": "package main\n\nfunc main() {}\n"})
 	var out strings.Builder
-	if Main(dir, []string{"install"}, strings.NewReader(""), &out) != 0 {
+	if Main(t.Context(), dir, []string{"install"}, strings.NewReader(""), &out) != 0 {
 		t.Fatal(out.String())
 	}
 	if !checksAreOn(t, dir) {
@@ -97,7 +99,7 @@ func TestChecksAreOn(t *testing.T) {
 	if checksAreOn(t, dir) {
 		t.Error("the checks count as on although a hook is from an older version")
 	}
-	if Main(dir, []string{"install"}, strings.NewReader(""), &out) != 0 {
+	if Main(t.Context(), dir, []string{"install"}, strings.NewReader(""), &out) != 0 {
 		t.Fatal(out.String())
 	}
 	git("config", "core.hooksPath", ".husky/_") // what another tool does

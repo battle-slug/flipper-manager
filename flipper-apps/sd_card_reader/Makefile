@@ -34,7 +34,7 @@ TEST_CC = $(shell cat build/test/compiler)
 # stops it, with status 142. A program that can't start fails with 127.
 limit = perl -e 'alarm $(1); exec { $$ARGV[0] } @ARGV; print STDERR "could not start $$ARGV[0]: $$!\n"; exit 127'
 # Every program that the tests build runs for at most 20 seconds, well within
-# the commit checks' minute.
+# the 5 minutes that the commit checks give the app.
 SECONDS_MAX = 20
 LIMIT = $(call limit,$(SECONDS_MAX))
 # Building a probe and running it get 5 seconds each. That is how long make

@@ -1,6 +1,7 @@
 package gate
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -32,7 +33,7 @@ regexes = ['^dGhlIHNhbXBsZSBub25jZQ==$']
 // secrets asks gitleaks for keys, passwords and tokens. It sees all texts as
 // one, because it skips some files by their names. It gets no other settings,
 // because one that allows a single false alarm can switch off every rule.
-func secrets(texts []text) ([]Finding, error) {
+func secrets(ctx context.Context, texts []text) ([]Finding, error) {
 	empty, err := os.MkdirTemp("", "flipper-gate-")
 	if err != nil {
 		return nil, err
@@ -47,7 +48,7 @@ func secrets(texts []text) ([]Finding, error) {
 		starts = append(starts, line)
 		line += strings.Count(t.content, "\n")
 	}
-	out, err := command(empty, append(without("GITLEAKS_"), settings), strings.NewReader(all.String()), "gitleaks", "stdin", "--no-banner", "--redact",
+	out, err := command(ctx, empty, append(without("GITLEAKS_"), settings), strings.NewReader(all.String()), "gitleaks", "stdin", "--no-banner", "--redact",
 		"--ignore-gitleaks-allow", "--log-level=error", "--exit-code=0", "--report-format=json", "--report-path=-")
 	if err != nil {
 		return nil, err

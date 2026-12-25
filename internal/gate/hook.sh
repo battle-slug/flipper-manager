@@ -9,6 +9,8 @@
 # Git programs with a window often leave out where Homebrew and Go put programs.
 PATH=$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/local/go/bin
 if [ -f cmd/gate/main.go ]; then
-	exec go run ./cmd/gate "${0##*/}" "$@"
+	# The user's own settings for Go must not change what runs. An empty GOFLAGS
+	# would let in the one that "go env -w" saved.
+	exec env GOFLAGS=-mod=readonly GOWORK=off go run ./cmd/gate "${0##*/}" "$@"
 fi
 exec "${0%/*}/gate" "${0##*/}" "$@"

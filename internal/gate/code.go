@@ -1,26 +1,27 @@
 package gate
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 	"time"
 )
 
 // checkCode checks that the code in tree is formatted, sound and tested. The
-// tools that test the page are in the folder pageTools. app holds the names in
-// the folder flipper-app as Git has them.
-func checkCode(tree, coverage, pageTools string, app []string) error {
+// tools that test the page are in the folder pageTools. apps are the folders of
+// the Flipper apps. How long each app's tests take goes to out.
+func checkCode(ctx context.Context, tree, coverage, pageTools string, apps []string, out io.Writer) error {
 	problems := together(
-		func() error { return checkProgram(tree, coverage) },
-		func() error { return checkPage(filepath.Join(tree, "web"), pageTools) },
-		func() error { return checkApp(filepath.Join(tree, "flipper-app"), app) },
+		func() error { return checkProgram(ctx, tree, coverage) },
+		func() error { return checkPage(ctx, filepath.Join(tree, "web"), pageTools) },
+		func() error { return checkApps(ctx, tree, apps, out) },
 	)
 	if problems != nil {
 		return fmt.Errorf("Refused: the code is not ready.\n\n%w", problems)
@@ -39,21 +40,21 @@ func together(steps ...func() error) error {
 	return errors.Join(problems...)
 }
 
-func checkProgram(tree, coverage string) error {
+func checkProgram(ctx context.Context, tree, coverage string) error {
 	if _, err := os.Stat(filepath.Join(tree, "go.mod")); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	files, err := command(tree, nil, nil, "gofmt", "-l", ".")
+	files, err := command(ctx, tree, nil, nil, "gofmt", "-l", ".")
 	if err != nil {
 		return err
 	}
 	if files != "" {
 		return errors.New(strings.ReplaceAll(files, "\n", " is not formatted\n"))
 	}
-	if err := goCommand(tree, "vet", "./..."); err != nil {
+	if err := goCommand(ctx, tree, "vet", "./..."); err != nil {
 		return err
 	}
-	profile, err := testProgram(tree, coverage)
+	profile, err := testProgram(ctx, tree, coverage)
 	if err != nil {
 		return err
 	}
@@ -68,10 +69,10 @@ func checkProgram(tree, coverage string) error {
 }
 
 // goCommand runs a Go command. An error holds all that it printed.
-func goCommand(tree string, args ...string) error {
+func goCommand(ctx context.Context, tree string, args ...string) error {
 	// Hooks set variables that point Git at the user's repository. Tests that use
 	// Git would change it.
-	if out, err := command(tree, without("GIT_"), nil, "go", args...); err != nil {
+	if out, err := command(ctx, tree, without("GIT_"), nil, "go", args...); err != nil {
 		return fmt.Errorf("%w%s", err, out)
 	}
 	return nil
@@ -82,8 +83,8 @@ func goCommand(tree string, args ...string) error {
 var gatePackage = regexp.MustCompile(`/(?:cmd|internal)/gate$`)
 
 // testProgram runs all tests and returns a profile of the code that they ran.
-func testProgram(tree, coverage string) (profile string, err error) {
-	list, err := command(tree, nil, nil, "go", "list", "./...")
+func testProgram(ctx context.Context, tree, coverage string) (profile string, err error) {
+	list, err := command(ctx, tree, nil, nil, "go", "list", "./...")
 	if err != nil {
 		return "", err
 	}
@@ -103,7 +104,7 @@ func testProgram(tree, coverage string) (profile string, err error) {
 			// Go stops a test that hangs before the gate stops Go, and names it.
 			// Without -trimpath, Go would run every test again in each new copy.
 			timeout := limits["go"] - time.Minute
-			err := goCommand(tree, append([]string{"test", mode, "-trimpath", "-timeout=" + timeout.String(),
+			err := goCommand(ctx, tree, append([]string{"test", mode, "-trimpath", "-timeout=" + timeout.String(),
 				"-coverpkg=" + strings.Join(packages, ","), "-coverprofile=" + coverage + mode}, packages...)...)
 			if err != nil {
 				return err
@@ -119,7 +120,7 @@ func testProgram(tree, coverage string) (profile string, err error) {
 }
 
 // checkPage runs the page's own tests, which also measure their coverage.
-func checkPage(page, tools string) error {
+func checkPage(ctx context.Context, page, tools string) error {
 	if _, err := os.Stat(filepath.Join(page, "package.json")); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -134,40 +135,8 @@ func checkPage(page, tools string) error {
 		return err
 	}
 	// The same variables would point the page's tests at the user's repository.
-	if out, err := command(page, without("GIT_"), nil, "node", "--run", "test"); err != nil {
+	if out, err := command(ctx, page, without("GIT_"), nil, "node", "--run", "test"); err != nil {
 		return fmt.Errorf("%w%s", err, out)
-	}
-	return nil
-}
-
-// checkApp runs the Flipper app's tests, which also measure their coverage.
-// names are those in the folder app as Git has them.
-func checkApp(app string, names []string) error {
-	if len(names) == 0 {
-		return nil
-	}
-	// make reads a GNUmakefile or a makefile before the Makefile. A Mac's disk
-	// keeps only one of two names that differ only in case, so the copy that the
-	// checks run on can hold another file than Git does, whatever the case.
-	for _, name := range names {
-		if strings.EqualFold(name, "GNUmakefile") || (strings.EqualFold(name, "makefile") && name != "Makefile") {
-			return fmt.Errorf("gate: flipper-app has a %s, which make may read instead of its Makefile", name)
-		}
-	}
-	if !slices.Contains(names, "Makefile") {
-		return errors.New("gate: flipper-app has no Makefile, so its tests can't run")
-	}
-	// make gets only what it needs: where programs and temporary files are, the
-	// home folder that Homebrew needs, Xcode's folder and the language. The
-	// developer's other settings would change what the checks do: MAKEFLAGS=n
-	// runs nothing, LSAN_OPTIONS can let AddressSanitizer go on after a report,
-	// and CCC_OVERRIDE_OPTIONS changes every call of clang.
-	env := slices.DeleteFunc(os.Environ(), func(v string) bool {
-		name, _, _ := strings.Cut(v, "=")
-		return !slices.Contains([]string{"PATH", "HOME", "TMPDIR", "DEVELOPER_DIR", "LANG"}, name) && !strings.HasPrefix(name, "LC_")
-	})
-	if out, err := command(app, env, nil, "make", "check"); err != nil {
-		return fmt.Errorf("The Flipper app's tests or their coverage fail. Run them with: make -C flipper-app check\n%w%s", err, out)
 	}
 	return nil
 }

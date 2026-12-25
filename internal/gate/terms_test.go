@@ -137,7 +137,7 @@ func TestLocalTermsRefusesToGuess(t *testing.T) {
 }
 
 func TestLocalTermsWorksOnThisMac(t *testing.T) {
-	terms, err := LocalTerms(RunCommand)
+	terms, err := LocalTerms(RunCommand(t.Context()))
 	if err != nil {
 		t.Fatal(err)
 	}
