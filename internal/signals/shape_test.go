@@ -33,12 +33,14 @@ func TestShape(t *testing.T) {
 		"a tyre":                               {315000000, true, func(s *fakesignals.Sender) { s.InChanges(100, 0xFFFE6A93C5D21B47) }, 1, 1, signals.InChanges, 64, 100},
 		"a weather station":                    {915000000, true, func(s *fakesignals.Sender) { s.InLevels(200, 40) }, 1, 1, signals.InLevels, 0, 200},
 		"a fast weather station":               {868350000, true, func(s *fakesignals.Sender) { s.InLevels(58, 40) }, 1, 1, signals.InLevels, 0, 58},
+		"a fast meter":                         {868350000, true, func(s *fakesignals.Sender) { s.InLevels(31, 40) }, 1, 1, signals.InLevels, 0, 31},
 		"two messages, the second longer":      {433920000, false, func(s *fakesignals.Sender) { s.InPulses(350, 12, 1); s.InPulses(350, 24, 1) }, 2, 1, signals.InPulses, 25, 350},
 		"a message three times without a pause": {433920000, false, func(s *fakesignals.Sender) {
 			s.InChanges(500, 0xFFFF6A93C5D21B47, 0xFFFF6A93C5D21B47, 0xFFFF6A93C5D21B47)
 		}, 1, 1, signals.InChanges, 192, 500},
 		"an alarm sensor":   {433920000, false, func(s *fakesignals.Sender) { s.InLevels(250, 30) }, 1, 1, signals.InLevels, 0, 250},
 		"nothing but noise": {433920000, false, func(s *fakesignals.Sender) { s.Hiss(200) }, 1, 1, signals.NoCoding, 0, 0},
+		"noise in FM":       {868350000, true, func(s *fakesignals.Sender) { s.Hiss(200) }, 1, 1, signals.NoCoding, 0, 0},
 		"too little to say": {433920000, false, func(s *fakesignals.Sender) { s.Add(500, 1000, 500, 2000, 500, 1000) }, 1, 1, signals.NoCoding, 0, 0},
 	} {
 		t.Run(name, func(t *testing.T) {

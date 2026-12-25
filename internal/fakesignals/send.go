@@ -11,12 +11,13 @@ type Sender struct {
 	Lengths []int // us, negative for off
 
 	chance *rand.Rand
+	fm     bool
 	error  int // us, by which a length is too long or too short
 }
 
 // NewSender has the errors of the Flipper's receiver, which are smaller in FM.
 func NewSender(fm bool) *Sender {
-	s := &Sender{chance: rand.New(rand.NewPCG(3, 4)), error: 40}
+	s := &Sender{chance: rand.New(rand.NewPCG(3, 4)), fm: fm, error: 40}
 	if fm {
 		s.error = 7
 	}
@@ -138,11 +139,15 @@ func (s *Sender) InLevels(step, count int) {
 	s.Add(step, 36_000)
 }
 
-// Hiss is what a receiver makes of no signal at all. In AM it looks only every 33 us,
-// so all lengths are a multiple of that.
+// Hiss is what a receiver makes of no signal at all. It looks only every 33 us in AM,
+// and every 6.5 us in FM, so all lengths are a multiple of that.
 func (s *Sender) Hiss(count int) {
+	step, fewest, more := 33.0, 1, 6.0
+	if s.fm {
+		step, fewest, more = 6.5, 3, 11
+	}
 	for i := range count {
-		length := 33 * (1 + int(6*s.chance.ExpFloat64()))
+		length := int(step * float64(fewest+int(more*s.chance.ExpFloat64())))
 		if i%2 == 1 {
 			length = -length
 		}

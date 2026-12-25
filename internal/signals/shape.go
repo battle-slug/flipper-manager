@@ -30,8 +30,9 @@ const (
 // fewestPulses is how many a packet needs before its pattern means anything.
 const fewestPulses = 8
 
-// finest is the shortest step in us that can be a sender's. The receiver in the Flipper
-// looks only every 33 us in AM and every 26 us in FM, so noise has such a step too.
+// finest is the shortest step in us that can be a sender's in AM. There the receiver
+// looks only every 33 us, so noise has this step too. In FM it looks every 6.5 us, and
+// what it takes for a length is always several of these.
 const finest = 40
 
 // Shape looks for packets, repetitions and a pattern. It also returns the packets
@@ -39,7 +40,7 @@ const finest = 40
 func (r Recording) Shape() (Shape, [][2]int) {
 	packets, same, packet := split(r.Lengths)
 	code, step, bits := coding(body(r.Lengths, packet))
-	if step < finest {
+	if !r.FM && step < finest {
 		code, step, bits = NoCoding, 0, 0
 	}
 	return Shape{len(packets), same, step, code, bits}, packets
