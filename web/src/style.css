@@ -78,7 +78,8 @@ dialog button:focus {
   outline-offset: 2px;
 }
 
-/* Small actions: Refresh, Check again, Dismiss, the SD card's, the watch's and the answers in a dialog. */
+/* Small actions: Refresh, Check again, Dismiss, the SD card's, the watch's, the signals' and the answers in a dialog. */
+#signals button,
 #refresh,
 #retry,
 #dismiss,
@@ -121,7 +122,7 @@ details {
     cursor: pointer;
   }
 
-  & p {
+  & > p {
     max-height: 144px;
     margin-top: 6px;
     overflow: auto;
@@ -157,13 +158,13 @@ h1 {
 }
 
 /* On one line with the larger name. Aligned by the baseline, they would make the header a fraction of a pixel higher. */
-dl,
+header dl,
 #connection {
   position: relative;
   top: 1px;
 }
 
-dl {
+header dl {
   display: flex;
   flex-wrap: wrap;
   gap: 0 28px;
@@ -195,21 +196,23 @@ dl {
 #connection {
   margin-left: auto;
   font-size: 13px;
+}
 
-  /* A full dot for connected, an empty one for anything else. */
-  &:not(:empty)::before {
-    content: "";
-    display: inline-block;
-    width: 9px;
-    height: 9px;
-    margin-right: 8px;
-    border: 2px solid var(--ink);
-    border-radius: 50%;
-  }
+/* A full dot for connected and for listening, an empty one for anything else. */
+#connection:not(:empty)::before,
+#signals .listening::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
 
-  &[data-ready]::before {
-    background: var(--ink);
-  }
+#connection[data-ready]::before,
+#signals .listening::before {
+  background: var(--ink);
 }
 
 #note {
@@ -228,7 +231,7 @@ dl {
 
 /* Keeps its lines while they are empty, so nothing moves when the Flipper connects. */
 @media (max-width: 999px) {
-  dl {
+  header dl {
     order: 1;
     width: 100%;
     min-height: 22px;
@@ -522,6 +525,306 @@ canvas {
   }
 }
 
+/* Signals: what Signal Scanner has recorded. As wide as the screen with its buttons, but never too narrow for a row. */
+
+#signals {
+  container-type: inline-size;
+  padding: 20px 14px 40px;
+
+  & > * {
+    width: min(100cqw, max(132 * var(--dot) + var(--beside), 720px));
+    margin-inline: auto;
+  }
+
+  & article,
+  & .facts,
+  & .facts dd {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  & h2 {
+    margin-bottom: 10px;
+    font-size: 17px;
+    font-weight: 650;
+  }
+
+  & h3 {
+    margin-bottom: -10px;
+    font-size: 20px;
+    font-weight: 650;
+    line-height: 1.25;
+  }
+
+  & h4 {
+    margin-top: 14px;
+    font-size: 15px;
+    font-weight: 650;
+  }
+
+  /* So that the links above it are in view, too, when it gets the keyboard. */
+  & h2,
+  & h3,
+  & li a {
+    scroll-margin-block: 64px;
+  }
+
+  /* Only the keyboard has been moved here. Nothing can be done with a heading. */
+  & h2:focus,
+  & h3:focus {
+    outline: none;
+  }
+
+  & article > p,
+  & .facts p,
+  & figcaption,
+  & #no-signals {
+    max-width: 70ch;
+  }
+
+  & a {
+    color: inherit;
+    text-underline-offset: 3px;
+    text-decoration-color: var(--soft);
+
+    &:hover {
+      text-decoration-color: inherit;
+    }
+  }
+
+  /* It opens beside this page. */
+  & a[target]::after {
+    content: "\2197" / "";
+    margin-left: 3px;
+    color: var(--soft);
+    font-size: 12px;
+  }
+
+  & nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    font-size: 14px;
+
+    & .up {
+      margin-right: auto;
+
+      &::before {
+        content: "\2190\a0" / "";
+      }
+    }
+  }
+
+  & ul {
+    padding: 0;
+    list-style: none;
+  }
+
+  & li {
+    border-top: 1px solid var(--line);
+
+    & > * {
+      display: grid;
+      align-items: baseline;
+      gap: 0 16px;
+      padding: 8px 10px;
+      border-radius: 5px;
+      color: var(--soft);
+      font-size: 14px;
+      text-decoration: none;
+    }
+
+    & a:hover {
+      background: var(--hover);
+    }
+  }
+
+  & li b,
+  & .folders span:first-child {
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 550;
+  }
+
+  & .folders a {
+    grid-template-columns: 1fr;
+  }
+
+  /* What a device says is what people come for. */
+  & .devices a {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+
+    & .reading {
+      grid-area: 1 / 2 / span 2;
+      align-self: center;
+      color: var(--ink);
+      font-size: 20px;
+      font-weight: 550;
+      text-align: right;
+    }
+
+    & span:last-child {
+      grid-column: 1;
+    }
+  }
+
+  & article > .reading {
+    margin-bottom: -10px;
+    font-size: 28px;
+    font-weight: 550;
+    line-height: 1.25;
+  }
+
+  & .columns,
+  & .signals li > * {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr) 112px 72px 96px;
+    gap: 0 16px;
+    padding-inline: 10px;
+  }
+
+  & .columns {
+    max-width: none;
+    margin-bottom: -10px;
+    color: var(--soft);
+    font-size: 13px;
+  }
+
+  /* Numbers below each other can be compared. */
+  & .signals {
+    font-variant-numeric: tabular-nums;
+
+    & b {
+      margin-right: 6px;
+    }
+  }
+
+  & .columns span:nth-child(n + 4),
+  & .signals li > * > span:nth-child(n + 4) {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  @container (max-width: 599px) {
+    & .columns {
+      display: none;
+    }
+
+    & .signals li > * {
+      grid-template-columns: 64px auto auto 1fr;
+      gap: 0 12px;
+
+      & .time {
+        grid-row: span 2;
+      }
+
+      & .what {
+        grid-column: span 3;
+      }
+    }
+  }
+
+  & .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
+  & .facts {
+    gap: 0;
+    color: var(--ink);
+    font-size: 15px;
+
+    & > div {
+      display: grid;
+      grid-template-columns: 208px minmax(0, 1fr);
+      gap: 0 24px;
+      padding: 12px 0 14px;
+      border-top: 1px solid var(--line);
+
+      @container (max-width: 599px) {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 6px;
+      }
+    }
+
+    & dt {
+      color: var(--soft);
+      font-size: 14px;
+    }
+
+    & .value {
+      font-size: 17px;
+      font-weight: 550;
+    }
+
+    /* Its name and the value on the left, what they mean on the right. */
+    & dd:last-child {
+      gap: 6px;
+
+      @container (min-width: 600px) {
+        grid-area: 1 / 2 / span 2;
+        grid-row-end: span 9;
+      }
+    }
+
+    & p:not(.meaning) {
+      color: var(--soft);
+    }
+  }
+
+  & .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 18px;
+    font-size: 14px;
+  }
+
+  & .pulses {
+    color: var(--soft);
+    font-size: 14px;
+
+    & svg {
+      display: block;
+      width: 100%;
+      fill: var(--ink);
+    }
+
+    & .scale {
+      display: flex;
+      justify-content: space-between;
+      margin: 2px 0 8px;
+      font-size: 13px;
+    }
+  }
+
+  & details summary {
+    font-size: 15px;
+  }
+
+  & .note,
+  & .waiting,
+  & #no-signals {
+    color: var(--soft);
+    font-size: 14px;
+  }
+
+  & #no-signals:not(:empty),
+  & #signals-problem:has(p:not(:empty)) {
+    margin-bottom: 14px;
+  }
+
+  & #signals-problem [role="status"] p:first-child {
+    font-weight: 650;
+  }
+
+  & code {
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+}
+
 /* Apps */
 
 #apps {
@@ -776,10 +1079,19 @@ dialog::backdrop {
     border-right: 1px solid var(--line);
   }
 
-  #remote {
+  /* The gutter keeps the screen in its place when the signals arrive below it. */
+  #bench {
     grid-area: 1 / 2;
     overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  #remote {
     padding: 24px;
+  }
+
+  #signals {
+    padding-inline: 24px;
   }
 
   #message {
@@ -813,7 +1125,7 @@ dialog::backdrop {
   #stage,
   #buttons {
     @media (min-width: 1000px) {
-      margin-top: round(down, max(0px, (100dvh - var(--others) - 68 * var(--dot)) / 3), 1px);
+      margin-top: round(down, clamp(0px, (100dvh - var(--others) - 68 * var(--dot)) / 3, 96px), 1px);
     }
   }
 

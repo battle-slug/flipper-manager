@@ -27,6 +27,25 @@ export class FakeManager {
   /** Every connection the page has asked for. */
   readonly connections: Connection[] = []
 
+  /** What the page gets when it asks for an address. A function can change that every time. Nothing: the manager doesn't answer. */
+  readonly answers = new Map<string, unknown>([['/api/signals', { folders: [], left: 0, decoder: '25.12', problem: '' }]])
+  private readonly questions: string[] = []
+
+  /** The addresses that the page has asked for since the last look. */
+  asked(): string[] {
+    return this.questions.splice(0)
+  }
+
+  /** Stands in for fetch. An answer comes as soon as the test lets the page go on. */
+  async fetch(address: string, { signal }: { signal: AbortSignal }): Promise<Pick<Response, 'json'>> {
+    this.questions.push(address)
+    const set = this.answers.get(address)
+    const answer = typeof set === 'function' ? await set() : set
+    signal.throwIfAborted()
+    if (!answer) throw new TypeError('Failed to fetch')
+    return { json: async () => structuredClone(answer) }
+  }
+
   /** What the page has sent since the last look. */
   received(): ToManager[] {
     return this.connections.flatMap((connection) => connection.sent.splice(0))
@@ -86,9 +105,34 @@ class Connection extends EventTarget {
   }
 }
 
-/** Opens the real page, with time standing still, and returns the manager it talks to. */
-export async function openPage(): Promise<FakeManager> {
+let closed = new AbortController()
+const listenToWindow = addEventListener.bind(window)
+const listenToDocument = document.addEventListener.bind(document)
+
+// happy-dom reports a new address late, often in the middle of the next test. visit does it in time.
+listenToWindow('hashchange', (event) => {
+  if ((event as HashChangeEvent).newURL) event.stopImmediatePropagation()
+})
+
+/** Goes to another place on the page, as a click on a link or the browser's Back does. */
+export async function visit(hash: string): Promise<void> {
+  history.pushState(null, '', hash)
+  dispatchEvent(new HashChangeEvent('hashchange'))
+  await settle()
+}
+
+/** Opens the real page, with time standing still, and returns the manager it talks to. The page before it is closed. */
+export async function openPage(hash = ''): Promise<FakeManager> {
   vi.useFakeTimers()
+  vi.clearAllTimers()
+  ;(document.activeElement as HTMLElement).blur()
+  history.replaceState(null, '', location.pathname + hash)
+  closed.abort()
+  closed = new AbortController()
+  const { signal } = closed
+  vi.stubGlobal('addEventListener', (type: string, listener: EventListener) => listenToWindow(type, listener, { signal }))
+  vi.spyOn(document, 'addEventListener').mockImplementation((type: string, listener: unknown) =>
+    listenToDocument(type, listener as EventListener, { signal }))
   const manager = new FakeManager()
   vi.stubGlobal('WebSocket', class extends Connection {
     constructor(url: string) {
@@ -96,11 +140,15 @@ export async function openPage(): Promise<FakeManager> {
       manager.connections.push(this)
     }
   })
+  vi.stubGlobal('fetch', (address: string, options: { signal: AbortSignal }) => manager.fetch(address, options))
   document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML
   vi.resetModules()
   await import('./main')
   return manager
 }
+
+/** Lets the page take the answers that are ready, and then some time pass. */
+export const settle = (time = 0): Promise<unknown> => vi.advanceTimersByTimeAsync(time)
 
 /** Finds an element the test relies on. */
 export const get = (selector: string): HTMLElement => find(selector, HTMLElement)

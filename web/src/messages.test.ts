@@ -15,7 +15,8 @@ test('says what is wrong and what to do while the Flipper is not ready', async (
   manager.state({ phase: 'searching', problem: noFlipper, device: null, battery: null, storage: null, screen: 'off' })
   expect(seen()).toBe(
     'Flipper Manager Not connected No Flipper found. Connect it with a data cable and unlock it. Technical details ' +
-      'Up ↑ Left ← OK Enter Right → Down ↓ Back Esc Apps Your apps appear here once the Flipper is connected.',
+      'Up ↑ Left ← OK Enter Right → Down ↓ Back Esc ' +
+      'Signals Your recordings appear here once the Flipper is connected. Apps Your apps appear here once the Flipper is connected.',
   )
 })
 

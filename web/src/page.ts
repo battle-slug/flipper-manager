@@ -38,3 +38,43 @@ export function arrange(parent: Element, children: Element[]): void {
     if (there !== child) parent.insertBefore(child, there ?? null)
   })
 }
+
+/** Makes an element with these attributes and children. */
+export function make<K extends keyof HTMLElementTagNameMap>(
+  tag: K, attributes: Record<string, string> = {}, ...children: (Element | string)[]
+): HTMLElementTagNameMap[K] {
+  const element = document.createElement(tag)
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value)
+  element.append(...children.map((child) => (typeof child === 'string' ? child.replace(invisible, '') : child)))
+  return element
+}
+
+/** Whether two nodes stand for the same thing, going by their data-key if they have one. */
+const same = (a: Node, b: Node) =>
+  a.nodeName === b.nodeName && (!(a instanceof Element) || a.getAttribute('data-key') === (b as Element).getAttribute('data-key'))
+
+/**
+ * Makes an element like another one that was built anew. Every part that is in both
+ * stays, and with it the keyboard, a selection, and what a person has opened.
+ */
+export function become(element: Element, next: Element): void {
+  for (const name of element.getAttributeNames()) if (name !== 'open' && !next.hasAttribute(name)) element.removeAttribute(name)
+  for (const name of next.getAttributeNames()) {
+    const value = next.getAttribute(name)!
+    if (element.getAttribute(name) !== value) element.setAttribute(name, value)
+  }
+  const old = [...element.childNodes]
+  const children = [...next.childNodes].map((child) => {
+    const at = old.findIndex((node) => same(node, child))
+    if (at < 0) return child
+    const [kept] = old.splice(at, 1) as [ChildNode]
+    if (kept instanceof Element) become(kept, child as Element)
+    else if (kept.nodeValue !== child.nodeValue) kept.nodeValue = child.nodeValue
+    return kept
+  })
+  for (const gone of old) gone.remove()
+  children.forEach((child, i) => {
+    const there = element.childNodes[i]
+    if (there !== child) element.insertBefore(child, there ?? null)
+  })
+}

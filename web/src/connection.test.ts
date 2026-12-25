@@ -9,7 +9,7 @@ test('connects to the manager that served the page', async () => {
 test('offers nothing that does not work yet before the first state', async () => {
   const manager = await openPage()
   manager.accept()
-  expect(seen()).toBe('Flipper Manager Up ↑ Left ← OK Enter Right → Down ↓ Back Esc Apps')
+  expect(seen()).toBe('Flipper Manager Up ↑ Left ← OK Enter Right → Down ↓ Back Esc Signals Apps')
   expect(get('[role=application]').closest('[hidden]')).not.toBeNull()
   const names = ['Up', 'Left', 'OK', 'Right', 'Down', 'Back']
   expect(names.filter((name) => button(name).getAttribute('aria-disabled') !== 'true')).toEqual([])
@@ -53,7 +53,7 @@ test('says only that the manager has stopped when the connection drops, and keep
   expect(seen()).toBe(
     'Flipper Manager Not connected The manager has stopped. Start it again on your Mac. ' +
       'Up ↑ Left ← OK Enter Right → Down ↓ Back Esc The Flipper is busy. Wait a moment. Dismiss ' +
-      'Apps Your apps appear here once the Flipper is connected.',
+      'Signals Your recordings appear here once the Flipper is connected. Apps Your apps appear here once the Flipper is connected.',
   )
   expect(get('[role=application]').closest('[hidden]')).not.toBeNull()
 })

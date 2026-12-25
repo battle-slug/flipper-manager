@@ -7,6 +7,7 @@ import { createNotice } from './messages'
 import { find, mark, setText } from './page'
 import type { Message, State, ToManager } from './protocol'
 import { drawPicture, followDevicePixels } from './screen'
+import { createSignals } from './signals'
 import { createStatus } from './status'
 import { createWatch } from './watch'
 
@@ -77,6 +78,7 @@ const start = (message: ToManager) => {
 }
 const showLend = createLend(start)
 const showWatch = createWatch(start)
+const showSignals = createSignals()
 const dialog = createDialog(send)
 // Both buttons go away, Check again once the Flipper is ready. Then the screen gets the keyboard, also in Safari, where a click does not give it to the button.
 for (const button of [retry, dismiss]) button.addEventListener('click', () => (keyboardLost = true))
@@ -135,6 +137,7 @@ function show(state: State, connectingTo = 'Flipper'): void {
   showApps(state)
   showLend(state)
   showWatch(state)
+  showSignals(state)
   showKeys(state)
   if (!ready && !screen.hidden) drawPicture(canvas, blank)
   screen.toggleAttribute('hidden', !ready)

@@ -1,0 +1,69 @@
+import { decoderFile } from './decoders'
+import type { Fact } from './facts'
+import { alike, kindFrom, kinds } from './kinds'
+import { type Link, links } from './links'
+import type { Device, Shape, Signal } from './protocol'
+import { explain } from './values'
+import { listing } from './words'
+
+const kind = (device: Device) => kinds[kindFrom(device.decoder)]
+
+export const kindOf = (device: Device): string => kind(device).name
+
+/** What a device measures or says, in a few words. */
+export const reading = ({ decoder, values }: Device): string =>
+  values.map(({ name, value }) => explain(name, value, kindFrom(decoder)).brief).filter(Boolean).slice(0, 3).join(', ')
+
+/** The page that describes the message of a model, and often its makers. Its address comes from a list, not from the recording. */
+function described(model: string): Link {
+  const file = decoderFile(model)
+  return file
+    ? { text: 'How this device sends: its decoder in rtl_433', href: `https://github.com/merbanan/rtl_433/blob/master/src/devices/${file}.c` }
+    : links.decoders
+}
+
+/** Explains what rtl_433 has recognised: the device, its kind and all its values. */
+export function deviceFacts(device: Device): Fact[] {
+  const { model, decoder, times, values } = device
+  const checked = values.some(({ name }) => name === 'mic')
+  const again = times > 1 ? `The same message was there ${times} times in this recording` : 'The message was there only once'
+  return [
+    {
+      name: 'Device',
+      value: model,
+      about: `The program rtl_433 on your Mac has recognised the message. This is what it says about such devices: ${decoder}. Makers sell the same electronics under many names, so yours may be called something else.`,
+      meaning:
+        times > 1 || checked
+          ? `${again}${checked ? ', and its checksum is right' : ''}, so it is hardly a coincidence.`
+          : `${again}, and it has no checksum. That can be a coincidence, because noise looks like a message now and then. Wait and see whether it comes again.`,
+      links: [described(model), links.program],
+    },
+    { name: 'Kind', value: kindOf(device), about: kind(device).about, meaning: '', links: kind(device).links },
+    // First what it has measured or done, then the rest, such as its number.
+    ...values.map(({ name, value }) => explain(name, value, kindFrom(decoder))).sort((a, b) => Number(!a.brief) - Number(!b.brief)),
+  ]
+}
+
+/** Says what an unknown signal could be, going by the known devices that send in the same way. */
+export function guess(signal: Signal, shape: Shape): Fact {
+  const like = alike(signal, shape)
+  const all = like.reduce((sum, [, count]) => sum + count, 0)
+  const [first, most = 0] = like[0] ?? []
+  const parts = like.map(([kind, count]) => (count === 1 ? `1 is ${kinds[kind].one}` : `${count} are ${kinds[kind].many}`))
+  const noise = shape.coding === 'none' && all < 5
+  return {
+    name: 'What it could be',
+    value: noise ? 'probably no message at all' : all < 5 || most < all * 0.4 ? 'hard to say' : `${most < all * 0.75 ? 'perhaps' : 'probably'} ${kinds[first!].one}`,
+    about: 'Nobody has named this signal, so this is a guess. The people behind rtl_433 collect recordings of devices that they know. The manager compares how those send: AM or FM, the frequency, where the bits are, and about how many. Most of the collection are sensors, so a remote control or a key is likelier than it says.',
+    meaning: noise
+      ? 'The lengths have no pattern. Noise and several senders at once look like that.'
+      : all === 0
+        ? 'None of the models in the collection sends like this.'
+        : all === 1
+          ? `Only one model in the collection sends like this: ${kinds[first!].one}.`
+          : all < 5
+            ? `Only ${all} of the models in the collection send like this: ${listing(parts)}.`
+            : `Of the ${all} models that send like this, ${listing(parts)}.`,
+    links: [links.collection, links.devices, links.catalogue, links.analyse],
+  }
+}

@@ -110,20 +110,20 @@ Each step is test first and ends with a commit through the gate.
 - [x] **2. Reading over the connection.** `internal/session`: size and content of a file. `internal/device`: readings take their turn with everything else, and fail at once without a connection. The fake Flipper has files, and hangs on one that is open, like the real one.
 - [x] **3. What a folder says.** `internal/signals`: folders, tables, devices with all values, shape, from any card, so that `cmd/signals` uses the same code. rtl_433's description of its decoders.
 - [x] **4. The three addresses.** `internal/web`, wired in `internal/manager`, described in `docs/protocol.md`. `cmd/devfake` gets made-up folders, and a stand-in for rtl_433.
-- [ ] **5. The page.** `web/src/signals.ts` and its parts: folders, folder, signal, the picture of the pulses, explanations and links. Browser tests: browse, go back, keyboard, no key reaches the Flipper, no connection, no data, no rtl_433.
+- [x] **5. The page.** `web/src/signals.ts` and its parts: folders, folder, signal, the picture of the pulses, explanations and links. Browser tests: browse, go back, keyboard, no key reaches the Flipper, no connection, no data, no rtl_433.
 - [ ] **6. On the Flipper, with the owner's OK:** fresh backup, the new build, then the page while it listens. Measure how fast files are read, and whether rounds get slower or recordings get lost.
 - [ ] **7. Words.** `README.md`, `docs/setup.md` (rtl_433), the app's README. Open every link once.
 
 ## Acceptance criteria
 
 - [ ] With the app listening, the page shows today's folders, and an open folder grows by itself.
-- [ ] A made-up thermometer shows its model, 21.5 °C and 45 %, each with an explanation and a link.
-- [ ] Without rtl_433, every signal still opens with its picture, its numbers and what usually sends like that, and one line says how to get names.
-- [ ] No value in the opened signal is without an explanation, and no explanation without a link.
-- [ ] No link contains a device's number or anything else that was recorded.
-- [ ] The page makes no request to another address, in any browser test.
+- [x] A made-up thermometer shows its model, 21.5 °C and 45 %, each with an explanation and a link.
+- [x] Without rtl_433, every signal still opens with its picture, its numbers and what usually sends like that, and one line says how to get names.
+- [x] No value in the opened signal is without an explanation, and no explanation without a link.
+- [x] No link contains a device's number or anything else that was recorded.
+- [x] The page makes no request to another address, in any browser test.
 - [ ] Reading a folder never delays a key by more than the time for one file.
-- [ ] A name outside the app's folder is refused, whatever the page asks for.
+- [x] A name outside the app's folder is refused, whatever the page asks for.
 
 ## Risks
 

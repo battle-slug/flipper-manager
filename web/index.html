@@ -20,41 +20,49 @@
       <div id="note"></div>
     </header>
     <main>
-      <section id="remote" aria-labelledby="remote-title">
-        <h2 id="remote-title" class="visually-hidden">Screen and buttons</h2>
-        <div id="stage">
-          <div id="screen" role="application" tabindex="0" aria-label="Flipper screen" aria-describedby="keys" hidden>
-            <canvas width="128" height="64"></canvas>
-          </div>
-          <p id="keys" hidden>Arrow keys, Enter for OK, Escape or Backspace for Back. Tab leaves the screen.</p>
-          <p id="pause" aria-hidden="true"></p>
-          <p id="progress" class="visually-hidden" role="status"></p>
-          <div id="trouble">
-            <div id="problem"></div>
-            <button id="retry" type="button" hidden>Check again</button>
-            <div id="card-actions">
-              <button id="open-card" type="button" hidden>Open in Finder</button>
-              <button id="eject-card" type="button" hidden>Eject</button>
+      <div id="bench">
+        <section id="remote" aria-labelledby="remote-title">
+          <h2 id="remote-title" class="visually-hidden">Screen and buttons</h2>
+          <div id="stage">
+            <div id="screen" role="application" tabindex="0" aria-label="Flipper screen" aria-describedby="keys" hidden>
+              <canvas width="128" height="64"></canvas>
+            </div>
+            <p id="keys" hidden>Arrow keys, Enter for OK, Escape or Backspace for Back. Tab leaves the screen.</p>
+            <p id="pause" aria-hidden="true"></p>
+            <p id="progress" class="visually-hidden" role="status"></p>
+            <div id="trouble">
+              <div id="problem"></div>
+              <button id="retry" type="button" hidden>Check again</button>
+              <div id="card-actions">
+                <button id="open-card" type="button" hidden>Open in Finder</button>
+                <button id="eject-card" type="button" hidden>Eject</button>
+              </div>
             </div>
           </div>
-        </div>
-        <div id="caption">
-          <p id="hint"></p>
-          <p id="lock" role="status"></p>
-        </div>
-        <div id="buttons" role="group" aria-label="Flipper buttons">
-          <button type="button" aria-disabled="true" data-key="up">Up <kbd aria-hidden="true">↑</kbd></button>
-          <button type="button" aria-disabled="true" data-key="left">Left <kbd aria-hidden="true">←</kbd></button>
-          <button type="button" aria-disabled="true" data-key="ok">OK <kbd aria-hidden="true">Enter</kbd></button>
-          <button type="button" aria-disabled="true" data-key="right">Right <kbd aria-hidden="true">→</kbd></button>
-          <button type="button" aria-disabled="true" data-key="down">Down <kbd aria-hidden="true">↓</kbd></button>
-          <button type="button" aria-disabled="true" data-key="back">Back <kbd aria-hidden="true">Esc</kbd></button>
-        </div>
-        <div id="message">
-          <div id="message-text"></div>
-          <button id="dismiss" type="button" hidden>Dismiss</button>
-        </div>
-      </section>
+          <div id="caption">
+            <p id="hint"></p>
+            <p id="lock" role="status"></p>
+          </div>
+          <div id="buttons" role="group" aria-label="Flipper buttons">
+            <button type="button" aria-disabled="true" data-key="up">Up <kbd aria-hidden="true">↑</kbd></button>
+            <button type="button" aria-disabled="true" data-key="left">Left <kbd aria-hidden="true">←</kbd></button>
+            <button type="button" aria-disabled="true" data-key="ok">OK <kbd aria-hidden="true">Enter</kbd></button>
+            <button type="button" aria-disabled="true" data-key="right">Right <kbd aria-hidden="true">→</kbd></button>
+            <button type="button" aria-disabled="true" data-key="down">Down <kbd aria-hidden="true">↓</kbd></button>
+            <button type="button" aria-disabled="true" data-key="back">Back <kbd aria-hidden="true">Esc</kbd></button>
+          </div>
+          <div id="message">
+            <div id="message-text"></div>
+            <button id="dismiss" type="button" hidden>Dismiss</button>
+          </div>
+        </section>
+        <section id="signals" aria-labelledby="signals-title">
+          <h2 id="signals-title" tabindex="-1">Signals</h2>
+          <p id="no-signals"></p>
+          <div id="signals-problem"></div>
+          <div id="signals-view"></div>
+        </section>
+      </div>
       <section id="apps" aria-labelledby="apps-title">
         <h2 id="apps-title">Apps</h2>
         <button id="refresh" type="button" hidden>Refresh</button>
