@@ -20,10 +20,18 @@ typedef enum {
     ListenEnd, // the recording is over, and listen->stop describes it. Then tune
 } ListenStep;
 
+// What the radio tells after each pause.
+typedef struct {
+    int strength; // dBm
+    bool on; // the level of the receiver's data, while it records
+    uint32_t even; // lengths of this recording that came as a sender's do
+    bool full; // the recording has no more room
+} ListenReading;
+
 // A stop of the rounds, for a signal or for noise.
 typedef struct {
-    uint32_t since, until; // the ticks of the first and the last strong reading
-    uint32_t strong; // strong readings after the first. 0: there was nothing
+    uint32_t since, until; // the ticks of the first and the last sign of it
+    uint32_t signs; // readings with a sign of it, once AM or FM was known. 0: nothing
     uint8_t band;
     bool fm;
     int8_t strength; // dBm, the strongest reading
@@ -41,16 +49,19 @@ typedef struct {
     ListenStop stop; // the present one, or else the last
     // The rest is listen.c's own.
     uint8_t state, looks, checks;
+    bool gaps;
+    uint32_t even;
     uint8_t learned[LISTEN_BANDS]; // readings so far, up to those it learns from
     int32_t floors[LISTEN_BANDS]; // in parts of a dB
+    int32_t needs[LISTEN_BANDS]; // parts of a dB over the floor that stop the rounds
 } Listen;
 
 // listen_start begins with the first band: the first step is ListenTune.
 void listen_start(Listen* listen);
 
-// listen_next takes the strength in dBm at the tick now, and whether the
-// recording has no more room. It returns the next step.
-ListenStep listen_next(Listen* listen, uint32_t now, int strength, bool full);
+// listen_next takes what the radio tells at the tick now, and returns the next
+// step.
+ListenStep listen_next(Listen* listen, uint32_t now, const ListenReading* reading);
 
 // listen_floor is a band's strength without a signal, in dBm.
 int listen_floor(const Listen* listen, uint8_t band);

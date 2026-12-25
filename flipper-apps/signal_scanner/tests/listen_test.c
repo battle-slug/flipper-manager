@@ -6,12 +6,18 @@
 #define QUIET (-98)
 #define LOUD  (-70)
 
+// hear is a reading in which the data say the same as the strength.
+static ListenStep hear(Listen* listen, uint32_t now, int strength) {
+    const ListenReading reading = {.strength = strength, .on = strength > QUIET + 9};
+    return listen_next(listen, now, &reading);
+}
+
 // begin listens until every band's quiet is known, and leaves the band's
 // second reading as the next one due.
 static uint32_t begin(Listen* listen) {
     uint32_t now = 1000;
     listen_start(listen);
-    while(listen->rounds < 20) listen_next(listen, ++now, QUIET, false);
+    while(listen->rounds < 20) hear(listen, ++now, QUIET);
     CHECK_EQ(listen->band, 0);
     return now;
 }
@@ -25,9 +31,9 @@ TEST(a_round_reads_every_band_twice) {
         // Tuning takes up to 1.3 ms, and the receiver needs a while after it. If
         // the second reading came much later, a band would take 3 ms.
         CHECK_EQ(listen.pause, 200);
-        CHECK_EQ(listen_next(&listen, band * 2 + 1, QUIET, false), ListenStay);
+        CHECK_EQ(hear(&listen, band * 2 + 1, QUIET), ListenStay);
         CHECK(listen.pause >= 1000 && listen.pause <= 1375);
-        CHECK_EQ(listen_next(&listen, band * 2 + 2, QUIET, false), ListenTune);
+        CHECK_EQ(hear(&listen, band * 2 + 2, QUIET), ListenTune);
     }
     CHECK_EQ(listen.band, 0);
     CHECK_EQ(listen.rounds, 1);
@@ -40,16 +46,16 @@ TEST(the_readings_dont_keep_step_with_a_signal) {
     for(uint32_t round = listen.rounds; round < 24; round = listen.rounds) {
         while(listen.rounds == round) {
             if(listen.pause >= 1000) seen |= 1u << listen.pause % 1000 / 125;
-            listen_next(&listen, ++now, QUIET, false);
+            hear(&listen, ++now, QUIET);
         }
     }
     CHECK_EQ(seen, 15);
-    CHECK_EQ(listen_next(&listen, ++now, LOUD, false), ListenRecord);
-    for(uint32_t i = 0; listen.pause < 1000; i++) listen_next(&listen, now, i % 2 ? LOUD : QUIET, false);
+    CHECK_EQ(hear(&listen, ++now, LOUD), ListenRecord);
+    for(uint32_t i = 0; listen.pause < 1000; i++) hear(&listen, now, i % 2 ? LOUD : QUIET);
     seen = 0;
     for(uint32_t i = 0; i < 4; i++) {
         seen |= 1u << listen.pause % 1000 / 250;
-        CHECK_EQ(listen_next(&listen, ++now, LOUD, false), ListenStay);
+        CHECK_EQ(hear(&listen, ++now, LOUD), ListenStay);
         CHECK(listen.pause >= 1000 && listen.pause < 2000);
     }
     CHECK_EQ(seen, 15);
@@ -63,8 +69,8 @@ TEST(the_bands_are_those_of_the_plan) {
 TEST(a_strong_reading_stops_the_round) {
     Listen listen;
     uint32_t now = begin(&listen);
-    CHECK_EQ(listen_next(&listen, ++now, QUIET + 9, false), ListenStay);
-    CHECK_EQ(listen_next(&listen, ++now, QUIET + 11, false), ListenRecord);
+    CHECK_EQ(hear(&listen, ++now, QUIET + 6), ListenStay);
+    CHECK_EQ(hear(&listen, ++now, QUIET + 8), ListenRecord);
     CHECK_EQ(listen.band, 0);
     CHECK_EQ(listen.stop.since, now);
     CHECK_EQ(listen.stop.band, 0);
@@ -72,36 +78,39 @@ TEST(a_strong_reading_stops_the_round) {
     CHECK(listen.pause > 0 && listen.pause <= 200);
 }
 
+// The strength stays up in the gaps of a sender in AM. Its data don't.
 TEST(gaps_in_the_first_ms_mean_am) {
-    Listen listen;
-    uint32_t now = begin(&listen);
-    CHECK_EQ(listen_next(&listen, ++now, LOUD, false), ListenRecord);
-    uint32_t readings = 0;
-    while(listen.pause < 1000) {
-        CHECK_EQ(listen_next(&listen, now + readings / 8, readings % 8 ? LOUD : QUIET, false), ListenStay);
-        readings++;
+    for(uint32_t gap = 0; gap < 24; gap++) {
+        Listen listen;
+        uint32_t now = begin(&listen);
+        CHECK_EQ(hear(&listen, ++now, LOUD), ListenRecord);
+        uint32_t readings = 0;
+        while(listen.pause < 1000) {
+            const ListenReading reading = {.strength = LOUD, .on = readings++ != gap};
+            CHECK_EQ(listen_next(&listen, now, &reading), ListenStay);
+        }
+        CHECK_EQ(readings, 24);
+        CHECK(!listen.stop.fm);
+        CHECK(!listen.quiet);
     }
-    CHECK(readings >= 20 && readings <= 30);
-    CHECK(!listen.stop.fm);
-    CHECK(!listen.quiet);
 }
 
-TEST(a_steady_strength_means_fm) {
+TEST(data_without_a_gap_mean_fm) {
     Listen listen;
     uint32_t now = begin(&listen);
-    CHECK_EQ(listen_next(&listen, ++now, LOUD, false), ListenRecord);
+    CHECK_EQ(hear(&listen, ++now, LOUD), ListenRecord);
     ListenStep step = ListenStay;
-    while(step == ListenStay) step = listen_next(&listen, now, LOUD, false);
+    while(step == ListenStay) step = hear(&listen, now, LOUD);
     CHECK_EQ(step, ListenRecordFm);
     CHECK(listen.stop.fm);
     CHECK(listen.pause >= 1000);
-    CHECK_EQ(listen.stop.strong, 0);
+    CHECK_EQ(listen.stop.signs, 0);
     // In a gap, the receiver gives noise. The recording must know.
-    CHECK_EQ(listen_next(&listen, ++now, QUIET, false), ListenStay);
+    CHECK_EQ(hear(&listen, ++now, QUIET), ListenStay);
     CHECK(listen.quiet);
-    CHECK_EQ(listen_next(&listen, ++now, LOUD, false), ListenStay);
+    CHECK_EQ(hear(&listen, ++now, LOUD), ListenStay);
     CHECK(!listen.quiet);
-    CHECK_EQ(listen.stop.strong, 1);
+    CHECK_EQ(listen.stop.signs, 1);
 }
 
 // On the Flipper, a strength often is steady for a while and gone as soon as
@@ -109,78 +118,141 @@ TEST(a_steady_strength_means_fm) {
 TEST(a_strength_that_the_setting_for_fm_doesnt_have_is_nothing) {
     Listen listen;
     uint32_t start = begin(&listen) + 1, now = start;
-    CHECK_EQ(listen_next(&listen, now, LOUD, false), ListenRecord);
+    CHECK_EQ(hear(&listen, now, LOUD), ListenRecord);
     ListenStep step = ListenStay;
-    while(step == ListenStay) step = listen_next(&listen, now, LOUD, false);
+    while(step == ListenStay) step = hear(&listen, now, LOUD);
     CHECK_EQ(step, ListenRecordFm);
-    while(now < start + 11) CHECK_EQ(listen_next(&listen, ++now, QUIET, false), ListenStay);
-    CHECK_EQ(listen_next(&listen, ++now, QUIET, false), ListenEnd);
-    CHECK_EQ(listen.stop.strong, 0);
+    while(now < start + 11) CHECK_EQ(hear(&listen, ++now, QUIET), ListenStay);
+    CHECK_EQ(hear(&listen, ++now, QUIET), ListenEnd);
+    CHECK_EQ(listen.stop.signs, 0);
     CHECK_EQ(listen.stop.strength, LOUD);
-}
-
-TEST(a_single_gap_is_enough_for_am) {
-    Listen listen;
-    uint32_t now = begin(&listen);
-    CHECK_EQ(listen_next(&listen, ++now, LOUD, false), ListenRecord);
-    for(uint32_t i = 0; listen.pause < 1000; i++) {
-        CHECK_EQ(listen_next(&listen, now, i == 11 ? QUIET : LOUD, false), ListenStay);
-    }
-    CHECK(!listen.stop.fm);
 }
 
 // record stops a round for a signal in AM, and leaves the check behind.
 static uint32_t record(Listen* listen, uint32_t now, int first) {
-    CHECK_EQ(listen_next(listen, now, first, false), ListenRecord);
-    for(uint32_t i = 0; listen->pause < 1000; i++) listen_next(listen, now, i % 2 ? first : QUIET, false);
+    CHECK_EQ(hear(listen, now, first), ListenRecord);
+    for(uint32_t i = 0; listen->pause < 1000; i++) hear(listen, now, i % 2 ? first : QUIET);
     return now;
 }
 
-TEST(a_signal_is_over_after_40_ms_of_silence) {
-    Listen listen;
-    uint32_t start = record(&listen, begin(&listen) + 1, LOUD), now = start;
-    for(uint32_t i = 0; i < 500; i++) CHECK_EQ(listen_next(&listen, ++now, i % 39 ? QUIET : -60, false), ListenStay);
-    uint32_t last = now - (499 % 39);
-    while(now < last + 39) CHECK_EQ(listen_next(&listen, ++now, QUIET, false), ListenStay);
-    CHECK_EQ(listen_next(&listen, ++now, QUIET, false), ListenEnd);
-    CHECK_EQ(listen.stop.since, start);
-    CHECK_EQ(listen.stop.until, last);
-    CHECK(listen.stop.strong > 13);
-    CHECK(listen.stop.strength == -60);
-    CHECK(!listen.quiet);
-    CHECK_EQ(listen.band, 1); // so that one busy band can't keep the others waiting
-    CHECK_EQ(listen_next(&listen, ++now, QUIET, false), ListenStay);
+// pulses is a reading of a sender whose strength is gone, after so many lengths
+// that came evenly.
+static ListenStep pulses(Listen* listen, uint32_t now, uint32_t even) {
+    const ListenReading reading = {.strength = QUIET, .even = even};
+    return listen_next(listen, now, &reading);
 }
 
-TEST(a_stop_with_nothing_there_is_over_sooner) {
+TEST(even_pulses_keep_a_sender_that_seems_to_be_gone) {
     Listen listen;
-    uint32_t start = begin(&listen) + 1, now = start;
-    CHECK_EQ(listen_next(&listen, now, LOUD, false), ListenRecord);
-    while(listen.pause < 1000) CHECK_EQ(listen_next(&listen, now, QUIET, false), ListenStay);
-    while(now < start + 11) CHECK_EQ(listen_next(&listen, ++now, QUIET, false), ListenStay);
-    CHECK_EQ(listen_next(&listen, ++now, QUIET, false), ListenEnd);
-    CHECK_EQ(listen.stop.strong, 0);
+    uint32_t start = record(&listen, begin(&listen) + 1, QUIET + 9), now = start, even = 0;
+    while(now < start + 29) CHECK_EQ(pulses(&listen, ++now, even), ListenStay);
+    for(uint32_t i = 0; i < 20; i++) {
+        CHECK_EQ(pulses(&listen, now += 39, even += 1 + i % 3), ListenStay);
+    }
+    uint32_t last = now;
+    while(now < last + 39) CHECK_EQ(pulses(&listen, ++now, even), ListenStay);
+    CHECK_EQ(pulses(&listen, ++now, even), ListenEnd);
+    CHECK_EQ(listen.stop.since, start);
+    CHECK_EQ(listen.stop.until, last);
+    CHECK_EQ(listen.stop.signs, 20);
+    CHECK(listen.stop.strength == QUIET + 9);
+    CHECK(!listen.quiet);
+    CHECK_EQ(listen.band, 1); // so that one busy band can't keep the others waiting
+    CHECK_EQ(hear(&listen, ++now, QUIET), ListenStay);
+}
+
+// After a click, the strength stays up for a while.
+TEST(strength_alone_is_nothing_in_am) {
+    Listen listen;
+    uint32_t start = record(&listen, begin(&listen) + 1, LOUD), now = start;
+    while(now < start + 29) CHECK_EQ(hear(&listen, ++now, LOUD + 5), ListenStay);
+    CHECK_EQ(hear(&listen, ++now, LOUD), ListenEnd);
+    CHECK_EQ(listen.stop.signs, 0);
     CHECK_EQ(listen.stop.until, start);
+    CHECK(listen.stop.strength == LOUD + 5);
+}
+
+// One recording says nothing about the next.
+TEST(a_click_after_a_signal_is_a_click) {
+    Listen listen;
+    uint32_t now = record(&listen, begin(&listen) + 1, LOUD);
+    for(uint32_t even = 1; even < 30; even++) CHECK_EQ(pulses(&listen, ++now, even), ListenStay);
+    while(pulses(&listen, ++now, 29) != ListenEnd) {
+    }
+    while(listen.band) hear(&listen, ++now, QUIET);
+    uint32_t start = record(&listen, ++now, LOUD);
+    while(now < start + 29) CHECK_EQ(hear(&listen, ++now, QUIET), ListenStay);
+    CHECK_EQ(hear(&listen, ++now, QUIET), ListenEnd);
+    CHECK_EQ(listen.stop.signs, 0);
+}
+
+// In FM, the noise can come evenly too.
+TEST(pulses_alone_are_nothing_in_fm) {
+    Listen listen;
+    uint32_t now = begin(&listen) + 1, start = now;
+    CHECK_EQ(hear(&listen, now, LOUD), ListenRecord);
+    for(uint32_t i = 0; i < 23; i++) CHECK_EQ(hear(&listen, now, LOUD), ListenStay);
+    CHECK_EQ(hear(&listen, now, LOUD), ListenRecordFm);
+    while(now < start + 11) CHECK_EQ(pulses(&listen, now + 1, now), ListenStay), now++;
+    CHECK_EQ(pulses(&listen, now + 1, now), ListenEnd);
+}
+
+// stops counts the stops for nothing in a minute in which every so many readings
+// are this much above the band's quiet.
+static uint32_t stops(Listen* listen, uint32_t* now, int above, uint32_t every) {
+    uint32_t count = 0, readings = 0;
+    for(uint32_t end = *now + 60000; *now < end; ++*now) {
+        bool click = listen->band == 0 && listen->pause >= 1000 && ++readings % every == 0;
+        count += hear(listen, *now, click ? QUIET + above : QUIET) == ListenRecord;
+        while(listen->pause < 200) hear(listen, *now, QUIET);
+    }
+    return count;
+}
+
+TEST(a_band_that_stops_the_rounds_for_nothing_needs_more) {
+    Listen listen;
+    uint32_t now = begin(&listen);
+    // At first, 60 stops in a minute would be possible. 1 dB more ends them.
+    CHECK(stops(&listen, &now, 8, 80) < 15);
+    CHECK_EQ(stops(&listen, &now, 5, 80), 0);
+    // A sender that is louder is still found, however noisy the band is.
+    for(uint32_t i = 0; i < 5; i++) stops(&listen, &now, 40, 2);
+    CHECK(stops(&listen, &now, 15, 80) > 30);
+    // And after some quiet minutes, all is as before.
+    for(uint32_t i = 0; i < 6; i++) stops(&listen, &now, 0, 80);
+    CHECK(stops(&listen, &now, 8, 3000) > 0);
+}
+
+TEST(a_band_with_many_senders_needs_no_more) {
+    Listen listen;
+    uint32_t now = begin(&listen);
+    for(uint32_t i = 0; i < 30; i++) {
+        record(&listen, ++now, QUIET + 8);
+        CHECK_EQ(pulses(&listen, ++now, 1), ListenStay);
+        while(pulses(&listen, ++now, 1) != ListenEnd) {
+        }
+        while(listen.band) hear(&listen, ++now, QUIET);
+    }
 }
 
 TEST(a_constant_sender_stops_the_rounds_once) {
     Listen listen;
     uint32_t start = record(&listen, begin(&listen) + 1, LOUD), now = start;
-    while(now < start + 2999) CHECK_EQ(listen_next(&listen, ++now, LOUD, false), ListenStay);
-    CHECK_EQ(listen_next(&listen, ++now, LOUD, false), ListenEnd);
+    while(now < start + 2999) CHECK_EQ(pulses(&listen, now + 1, now), ListenStay), now++;
+    CHECK_EQ(pulses(&listen, now + 1, now), ListenEnd), now++;
     // From now on it is the band's quiet, for as long as it lasts.
     CHECK(listen_floor(&listen, 0) == LOUD);
-    while(now < start + 60000) CHECK(listen_next(&listen, ++now, listen.band ? QUIET : LOUD + 3, false) != ListenRecord);
+    while(now < start + 60000) CHECK(hear(&listen, ++now, listen.band ? QUIET : LOUD + 3) != ListenRecord);
     // After it, the band's own quiet comes back within a minute.
-    while(now < start + 120000) CHECK(listen_next(&listen, ++now, QUIET, false) != ListenRecord);
+    while(now < start + 120000) CHECK(hear(&listen, ++now, QUIET) != ListenRecord);
     CHECK(listen_floor(&listen, 0) <= QUIET + 3);
 }
 
 TEST(a_full_recording_is_over) {
     Listen listen;
     uint32_t now = record(&listen, begin(&listen) + 1, LOUD);
-    CHECK_EQ(listen_next(&listen, ++now, LOUD, false), ListenStay);
-    CHECK_EQ(listen_next(&listen, ++now, LOUD, true), ListenEnd);
+    CHECK_EQ(hear(&listen, ++now, LOUD), ListenStay);
+    CHECK_EQ(listen_next(&listen, ++now, &(ListenReading){.strength = LOUD, .full = true}), ListenEnd);
     CHECK(listen_floor(&listen, 0) == LOUD);
 }
 
@@ -189,7 +261,7 @@ TEST(a_signal_during_the_first_readings_is_not_taken_for_quiet) {
     listen_start(&listen);
     uint32_t now = 0;
     while(listen.rounds < 20) {
-        CHECK(listen_next(&listen, ++now, listen.rounds < 5 ? LOUD : QUIET, false) != ListenRecord);
+        CHECK(hear(&listen, ++now, listen.rounds < 5 ? LOUD : QUIET) != ListenRecord);
     }
     for(uint8_t band = 0; band < LISTEN_BANDS; band++) CHECK(listen_floor(&listen, band) == QUIET);
 }
@@ -197,10 +269,10 @@ TEST(a_signal_during_the_first_readings_is_not_taken_for_quiet) {
 TEST(the_ticks_may_wrap) {
     Listen listen;
     begin(&listen);
-    uint32_t now = record(&listen, UINT32_MAX - 20, LOUD);
-    for(uint32_t i = 0; i < 30; i++) CHECK_EQ(listen_next(&listen, ++now, LOUD, false), ListenStay);
-    for(uint32_t i = 0; i < 39; i++) CHECK_EQ(listen_next(&listen, ++now, QUIET, false), ListenStay);
-    CHECK_EQ(listen_next(&listen, ++now, QUIET, false), ListenEnd);
+    uint32_t now = record(&listen, UINT32_MAX - 20, LOUD), even = 0;
+    for(uint32_t i = 0; i < 30; i++) CHECK_EQ(pulses(&listen, ++now, ++even), ListenStay);
+    for(uint32_t i = 0; i < 39; i++) CHECK_EQ(pulses(&listen, ++now, even), ListenStay);
+    CHECK_EQ(pulses(&listen, ++now, even), ListenEnd);
 }
 
 // The rounds alone can't catch a sender's single short packet. The others they
@@ -210,7 +282,7 @@ TEST(the_rounds_catch_the_senders_that_repeat) {
     for(uint32_t seed = 1; seed <= 3; seed++) {
         Street street = street_listen(seed);
         CHECK(street_share(&street) >= 45);
-        CHECK(street.empty * 10 <= street.stops);
+        CHECK(street.empty <= STREET_MS / 20);
         for(uint32_t i = 0; i < STREET_SENDERS; i++) {
             if(i == 4 || i == 5) continue;
             sent += street.sent[i];

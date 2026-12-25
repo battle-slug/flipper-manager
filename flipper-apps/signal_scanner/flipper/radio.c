@@ -80,11 +80,11 @@ static void act(Radio* radio, ListenStep step) {
         tune(radio);
         break;
     case ListenRecord:
-        // Without a free take, the radio stays with the signal all the same.
+        // Without a free take, the radio learns nothing about the signal, and goes
+        // on after a while.
         if(furi_message_queue_get(radio->empty, &radio->take, 0) == FuriStatusOk) record(radio);
         break;
-    case ListenRecordFm:
-        if(radio->take == NULL) break;
+    case ListenRecordFm: // only the data of a recording can say so
         furi_hal_subghz_stop_async_rx();
         load(true);
         tune(radio);
@@ -113,9 +113,13 @@ static int32_t run(void* context) {
     while(!radio->leave) {
         act(radio, step);
         rest(radio->listen.pause);
-        int strength = (int)furi_hal_subghz_get_rssi();
-        bool full = radio->take && recording_full(&radio->take->recording);
-        step = listen_next(&radio->listen, furi_get_tick(), strength, full);
+        ListenReading reading = {.strength = (int)furi_hal_subghz_get_rssi()};
+        if(radio->take) {
+            reading.on = furi_hal_gpio_read(furi_hal_subghz_get_data_gpio());
+            reading.even = radio->take->recording.even;
+            reading.full = recording_full(&radio->take->recording);
+        }
+        step = listen_next(&radio->listen, furi_get_tick(), &reading);
         if(radio->take) radio->take->recording.quiet = radio->listen.quiet;
     }
     if(radio->take) finish(radio);

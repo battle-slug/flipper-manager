@@ -1,14 +1,16 @@
 #include "street.h"
 
+#include <stddef.h>
+
 #include "../core/listen.h"
+#include "../core/recording.h"
+#include "receiver.h"
 
 // What the radio needs, in us: to change the band, to change the setting and
 // the band, and for one reading of the strength.
 #define TUNE    1250
 #define SETTING 1650
 #define READING 30
-// The receiver doesn't know the strength until it has settled.
-#define SETTLING 150
 
 typedef struct {
     uint32_t frequency; // MHz, rounded down
@@ -61,25 +63,70 @@ static uint64_t burst_length(const Sender* sender) {
     return (uint64_t)sender->packet * sender->packets;
 }
 
-// strength is what the receiver measures on a band at a time in us.
-static int strength(uint8_t band, uint64_t at) {
-    int strongest = -99 + (int)random_below(4);
+static uint8_t tuned; // the band
+static uint64_t started; // the recording
+static bool fm;
+static Noise noise;
+
+// sender_at finds who sends on the band at a time in us, and whether it is on.
+static const Sender* sender_at(uint64_t at, bool* on) {
+    const Sender* found = NULL;
     for(uint32_t i = 0; i < STREET_SENDERS; i++) {
         const Sender* sender = &senders[i];
-        if(listen_bands[band] / 1000000 != sender->frequency) continue;
+        if(listen_bands[tuned] / 1000000 != sender->frequency) continue;
         while(first[i] < counts[i] && bursts[i][first[i]].start + burst_length(sender) <= at) first[i]++;
         if(first[i] == counts[i] || bursts[i][first[i]].start > at) continue;
         uint32_t into = (uint32_t)((at - bursts[i][first[i]].start) % sender->packet);
-        if(sender->fm || sends(sender, into)) strongest = -75 + (int)random_below(3);
+        found = sender;
+        *on = sender->fm || sends(sender, into);
     }
-    return strongest;
+    return found;
+}
+
+// strength is what is on the air. The noise is 3 dB more or less at each look.
+static int strength(uint64_t at) {
+    bool on = false;
+    sender_at(at, &on);
+    if(on) return -75 + (int)random_below(3);
+    int sum = 0;
+    for(uint32_t i = 0; i < 4; i++) sum += (int)random_below(5);
+    return -91 - 8 + sum;
+}
+
+// level is what the receiver makes of it: a sender's pulses, or noise.
+static bool level(uint64_t at) {
+    bool on = false;
+    const Sender* sender = sender_at(at, &on);
+    if(sender && !fm) return on;
+    if(sender && sender->fm) return (at / 60 * 2654435761u >> 31) & 1;
+    return noise_level(&noise, at);
+}
+
+static Recording recording;
+
+// record takes the lengths up to a time. It returns the level at the end.
+static bool record(uint64_t* at, uint64_t to) {
+    static uint64_t edge;
+    static bool was;
+    if(*at == started) {
+        edge = *at;
+        was = level(*at);
+    }
+    for(; *at + 40 <= to; *at += 40) {
+        bool on = level(*at);
+        if(on == was) continue;
+        recording_add(&recording, was, (uint32_t)(*at - edge));
+        was = on;
+        edge = *at;
+    }
+    return was;
 }
 
 // note marks the transmissions that a recording holds well enough.
-static void note(uint8_t band, bool fm, uint64_t from, uint64_t to) {
+static void note(uint8_t band, bool in_fm, uint64_t from, uint64_t to) {
     for(uint32_t i = 0; i < STREET_SENDERS; i++) {
         const Sender* sender = &senders[i];
-        if(listen_bands[band] / 1000000 != sender->frequency || sender->fm != fm) continue;
+        if(listen_bands[band] / 1000000 != sender->frequency || sender->fm != in_fm) continue;
         for(uint32_t n = 0; n < counts[i]; n++) {
             uint32_t whole = 0;
             for(uint32_t p = 0; p < sender->packets; p++) {
@@ -112,27 +159,40 @@ Street street_listen(uint32_t seed) {
     fill(seed);
     listen_start(&listen);
     ListenStep step = ListenTune;
-    uint64_t at = 0, from = 0, tuned = 0;
+    Meter meter;
+    uint64_t at = 0, heard = 0;
+    bool records = false;
+    fm = false;
+    noise = (Noise){.state = seed};
     while(at < (uint64_t)STREET_MS * 1000) {
         if(step == ListenEnd) {
-            note(listen.stop.band, listen.stop.fm, from, at);
+            note(listen.stop.band, listen.stop.fm, started, at);
             street.stops++;
-            if(listen.stop.strong == 0) street.empty++;
+            if(listen.stop.signs == 0) street.empty += (uint32_t)(at / 1000) - listen.stop.since;
             at += listen.stop.fm ? SETTING : TUNE;
+            records = fm = false;
         } else if(step == ListenTune) {
             at += TUNE;
-        } else if(step == ListenRecord) {
-            from = at;
         } else if(step == ListenRecordFm) {
             at += SETTING;
-            from = at;
+            fm = true;
         }
-        if(step != ListenStay && step != ListenRecord) tuned = at;
+        if(step == ListenRecord || step == ListenRecordFm) {
+            recording_start(&recording);
+            records = true;
+            started = heard = at;
+        }
+        if(step != ListenStay && step != ListenRecord) meter_start(&meter, at);
+        tuned = listen.band;
         if(listen.pause >= 1000) at = (at / 1000 + listen.pause / 1000) * 1000;
         at += listen.pause % 1000;
-        int measured = at - tuned < SETTLING ? -120 : strength(listen.band, at);
+        ListenReading reading = {.strength = (int)meter_read(&meter, at, strength)};
         at += READING;
-        step = listen_next(&listen, (uint32_t)(at / 1000), measured, false);
+        if(records) {
+            reading.on = record(&heard, at);
+            reading.even = recording.even;
+        }
+        step = listen_next(&listen, (uint32_t)(at / 1000), &reading);
     }
     for(uint32_t i = 0; i < STREET_SENDERS; i++) {
         street.sent[i] = counts[i];

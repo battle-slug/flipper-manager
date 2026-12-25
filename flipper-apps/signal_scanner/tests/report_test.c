@@ -5,7 +5,7 @@
 #include "check.h"
 
 static const ListenStop stop = {
-    .since = 5000, .until = 5152, .strong = 61, .band = 3, .fm = false, .strength = -67, .floor = -98};
+    .since = 5000, .until = 5152, .signs = 61, .band = 3, .fm = false, .strength = -67, .floor = -98};
 
 static void same(const char* got, const char* want) {
     test_row(got);
@@ -82,7 +82,7 @@ TEST(no_number_is_too_long_for_its_row_or_line) {
     char line[REPORT_LINE];
     report_minute(line, &report);
     CHECK(line[strlen(line) - 1] == '\n');
-    ListenStop longest = {.since = 0, .until = UINT32_MAX, .strong = UINT32_MAX, .strength = -128, .floor = -128};
+    ListenStop longest = {.since = 0, .until = UINT32_MAX, .signs = UINT32_MAX, .strength = -128, .floor = -128};
     report_stop(line, 86399, UINT32_MAX, &longest, UINT32_MAX, 99999);
     CHECK(line[strlen(line) - 1] == '\n');
 }

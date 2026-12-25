@@ -8,14 +8,29 @@
 
 #define LONGEST     UINT16_MAX // us
 #define LINE_VALUES 512 // the most that the Flipper's own files have in a line
+#define SLOW        100 // us
+#define SLOW_ROW    12
+#define FAST        150 // us
+#define FAST_ROW    24
+#define SURE        8
 
 void recording_start(Recording* recording) {
     recording->quiet = false;
-    recording->count = 0;
+    recording->count = recording->even = recording->slow = recording->fast = 0;
 }
 
 bool recording_full(const Recording* recording) {
     return recording->count == RECORDING_MAX;
+}
+
+bool recording_holds_a_sender(const Recording* recording) {
+    return recording->even >= SURE;
+}
+
+static void compare(Recording* recording, uint32_t us) {
+    recording->slow = us >= SLOW ? recording->slow + 1 : 0;
+    recording->fast = us <= FAST ? recording->fast + 1 : 0;
+    if(recording->slow >= SLOW_ROW || recording->fast >= FAST_ROW) recording->even++;
 }
 
 void recording_add(Recording* recording, bool on, uint32_t us) {
@@ -29,6 +44,7 @@ void recording_add(Recording* recording, bool on, uint32_t us) {
         uint32_t sum = recording->lengths[count - 1] + us;
         recording->lengths[count - 1] = (uint16_t)(sum > LONGEST ? LONGEST : sum);
     } else if(count < RECORDING_MAX) {
+        if(count) compare(recording, recording->lengths[count - 1]); // now it is whole
         recording->lengths[count] = (uint16_t)us;
         recording->count = count + 1;
     }

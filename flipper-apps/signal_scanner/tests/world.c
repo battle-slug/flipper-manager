@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "check.h"
+#include "receiver.h"
 
 #undef malloc
 #undef free
@@ -98,7 +99,9 @@ static struct {
     // The receiver.
     bool set, fm, calibrates, receiving, async, asleep;
     uint32_t frequency;
-    uint64_t receiving_since, edge;
+    Meter meter;
+    Noise noise;
+    uint64_t edge;
     bool level;
     FuriHalSubGhzCaptureCallback captured;
     void* captured_context;
@@ -122,11 +125,7 @@ static void only(int thread, const char* what) {
 }
 
 // The air. Between the sounds there is noise, which the receiver gives as
-// lengths too, as the real one does.
-
-static uint32_t noise(uint64_t at) {
-    return (uint32_t)(at / 70) * 2654435761u >> 28;
-}
+// lengths too.
 
 // sound_at finds what is on the air at the receiver's frequency, and how far
 // into its lengths it is.
@@ -153,7 +152,7 @@ static bool on_at(const Sound* sound, uint32_t into) {
 static bool level_at(uint64_t at) {
     uint32_t into;
     const Sound* sound = sound_at(at, &into);
-    if(sound == NULL || (own.fm && !sound->fm)) return noise(at) & 1;
+    if(sound == NULL || (own.fm && !sound->fm)) return noise_level(&own.noise, at);
     return sound->fm == own.fm ? on_at(sound, into) : true;
 }
 
@@ -161,7 +160,7 @@ static int strength_at(uint64_t at) {
     uint32_t into;
     const Sound* sound = sound_at(at, &into);
     if(sound && (sound->fm || on_at(sound, into))) return -60;
-    return QUIET + (int)noise(at) % 4;
+    return QUIET + (int)((uint32_t)(at / 70) * 2654435761u >> 30);
 }
 
 // advance lets time pass. The receiver's interrupt comes at every edge.
@@ -570,7 +569,7 @@ void furi_hal_subghz_rx(void) {
     receiver("the receiver started elsewhere");
     if(!own.set || !own.frequency) violate("a receiver without a setting or a frequency");
     advance(own.now + 90);
-    if(!own.receiving) own.receiving_since = own.now;
+    if(!own.receiving) meter_start(&own.meter, own.now);
     own.receiving = true;
 }
 
@@ -578,8 +577,20 @@ float furi_hal_subghz_get_rssi(void) {
     receiver("the strength read elsewhere");
     if(!own.receiving) violate("the strength of a receiver that is off");
     advance(own.now + 30);
-    // Right after its start, the receiver doesn't know yet.
-    return own.now - own.receiving_since < 150 ? -120.0f : (float)strength_at(own.now) + 0.5f;
+    return (float)meter_read(&own.meter, own.now, strength_at) + 0.5f;
+}
+
+static const GpioPin data = {0};
+
+const GpioPin* furi_hal_subghz_get_data_gpio(void) {
+    return &data;
+}
+
+// Unless the receiver records, the firmware has turned the pin off.
+bool furi_hal_gpio_read(const GpioPin* gpio) {
+    receiver("the data read elsewhere");
+    if(gpio != &data) violate("another pin");
+    return own.async && own.level;
 }
 
 void furi_hal_subghz_start_async_rx(FuriHalSubGhzCaptureCallback callback, void* context) {

@@ -33,7 +33,7 @@ void report_stop(
         stop->strength,
         stop->floor,
         (unsigned)(stop->until - stop->since),
-        (unsigned)stop->strong,
+        (unsigned)stop->signs,
         (unsigned)lengths,
         name);
 }

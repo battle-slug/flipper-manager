@@ -18,6 +18,13 @@ typedef struct {
 FuriHalCortexTimer furi_hal_cortex_timer_get(uint32_t timeout_us);
 uint32_t furi_hal_cortex_instructions_per_microsecond(void);
 
+typedef struct {
+    int unused;
+} GpioPin;
+
+bool furi_hal_gpio_read(const GpioPin* gpio);
+const GpioPin* furi_hal_subghz_get_data_gpio(void);
+
 typedef void (*FuriHalSubGhzCaptureCallback)(bool level, uint32_t duration, void* context);
 
 void furi_hal_subghz_load_custom_preset(const uint8_t* preset_data);

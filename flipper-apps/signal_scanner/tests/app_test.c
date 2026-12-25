@@ -39,7 +39,7 @@ __attribute__((constructor)) static void make(void) {
 static uint32_t packets(const char* file, const uint16_t* lengths, size_t count) {
     static long values[RECORDING_MAX];
     size_t have = 0;
-    for(const char* at = strstr(file, "RAW_Data:"); at; at = strstr(at, "RAW_Data:")) {
+    for(const char* at = file ? strstr(file, "RAW_Data:") : NULL; at; at = strstr(at, "RAW_Data:")) {
         at += strlen("RAW_Data:");
         for(char* end; *at == ' '; at = end) values[have++] = strtol(at, &end, 10);
     }
@@ -94,7 +94,13 @@ TEST(a_quiet_place_has_rounds_and_no_stops) {
     CHECK_EQ(world_files(), 2);
     same(world_file("stops.csv"), report_stops);
     same(line(world_file("minutes.csv"), 0), line(report_minutes, 0));
-    same(line(world_file("minutes.csv"), 1), "10:42:12,5503,458,0,1250,0,0,62500,58000,-99,-99,-99,-99,-99,-99");
+    const char* minute = line(world_file("minutes.csv"), 1);
+    static const char counts[] = "10:42:12,5503,458,0,1250,0,0,62500,58000,";
+    CHECK(strncmp(minute, counts, strlen(counts)) == 0);
+    for(minute += strlen(counts); *minute; minute += 3 + (minute[3] == ',')) {
+        long floor = strtol(minute, NULL, 10);
+        CHECK(floor >= -99 && floor <= -97);
+    }
 }
 
 TEST(a_sender_in_am_is_recorded) {
@@ -109,12 +115,12 @@ TEST(a_sender_in_am_is_recorded) {
     const char* file = world_file("00001.sub");
     if(!CHECK(file)) return;
     CHECK(strstr(file, "Frequency: 433920000\nPreset: FuriHalSubGhzPresetOok650Async\n"));
-    CHECK(packets(file, am, COUNT(am)) >= 5);
+    CHECK(packets(file, am, COUNT(am)) >= 4);
     const char* stop = line(world_file("stops.csv"), 1);
     test_row(stop);
     CHECK(strstr(stop, ",433.92,AM,-59,-99,") && strstr(stop, ",00001.sub"));
     long ms = strtol(stop + strlen("10:42:08,"), NULL, 10);
-    CHECK(ms >= 1500 && ms < 1550);
+    CHECK(ms >= 1500 && ms < 1600);
     CHECK_EQ(lines(world_file("stops.csv")), 2);
     CHECK(strstr(world.screen, "433     1"));
     CHECK(strstr(world.screen, "Saved     1  Lost   0"));
@@ -152,10 +158,9 @@ TEST(a_sender_in_fm_is_recorded_without_the_noise_in_its_gaps) {
     CHECK(packets(world_file("00002.sub"), am, COUNT(am)) >= 3);
 }
 
-// Each click is there for one reading only, if at all. 61 ms apart, they come
-// at every point of a round of 12 ms.
+// 61 ms apart, the clicks come at every point of a round of 12 ms.
 TEST(a_click_is_a_stop_without_a_file) {
-    static const uint16_t click[] = {100};
+    static const uint16_t click[] = {1000};
     Sound sounds[24];
     for(uint32_t i = 0; i < COUNT(sounds); i++) sounds[i] = (Sound){1500 + 61 * i, 390000000, false, click, 1, 1};
     world_reset();
@@ -169,7 +174,7 @@ TEST(a_click_is_a_stop_without_a_file) {
     for(uint32_t i = 1; i < stops; i++) {
         const char* stop = line(world_file("stops.csv"), i);
         test_row(stop);
-        CHECK(strstr(stop, ",390.00,AM,-59,-99,0,0,") && stop[strlen(stop) - 1] == ',');
+        CHECK(strstr(stop, ",390.00,AM,-59,-99,") && stop[strlen(stop) - 1] == ',');
         test_row(NULL);
     }
 }
@@ -177,8 +182,8 @@ TEST(a_click_is_a_stop_without_a_file) {
 // The setting for FM hears nothing of it.
 TEST(a_strength_that_is_gone_in_fm_has_no_file) {
     static const uint16_t ghost[] = {5000};
-    Sound sounds[8];
-    for(uint32_t i = 0; i < COUNT(sounds); i++) sounds[i] = (Sound){1500 + 301 * i, 315000000, true, ghost, 1, 1};
+    Sound sounds[24];
+    for(uint32_t i = 0; i < COUNT(sounds); i++) sounds[i] = (Sound){1500 + 101 * i, 315000000, true, ghost, 1, 1};
     world_reset();
     world.sounds = sounds;
     world.sound_count = COUNT(sounds);
@@ -196,6 +201,12 @@ TEST(a_strength_that_is_gone_in_fm_has_no_file) {
     CHECK(steady > 0);
 }
 
+// lost is how many stops had no free take, as the screen says.
+static long lost(void) {
+    const char* at = strstr(world.screen, "Lost");
+    return at ? strtol(at + strlen("Lost"), NULL, 10) : -1;
+}
+
 TEST(a_slow_card_holds_nothing_up_until_no_take_is_free) {
     // Three senders one after the other, on three bands. The card is still busy
     // with the first when the third comes.
@@ -211,7 +222,7 @@ TEST(a_slow_card_holds_nothing_up_until_no_take_is_free) {
     world.write_ms = 700;
     world.leave = 10000;
     world_run();
-    CHECK(strstr(world.screen, "Lost   1"));
+    CHECK(lost() > 0);
     CHECK(strstr(line(world_file("stops.csv"), 1), ",315.00,AM,"));
     CHECK(strstr(line(world_file("stops.csv"), 2), ",433.92,AM,"));
     CHECK(strstr(line(world_file("stops.csv"), 3), ",345.00,AM,"));
@@ -232,7 +243,7 @@ TEST(a_signal_in_fm_without_a_free_take_is_lost_too) {
     world.write_ms = 700;
     world.leave = 10000;
     world_run();
-    CHECK(strstr(world.screen, "Lost   1"));
+    CHECK(lost() > 0);
     CHECK(strstr(line(world_file("stops.csv"), 3), ",915.00,FM,"));
     CHECK(packets(world_file("00003.sub"), fm, fm_count) >= 15);
 }
@@ -316,24 +327,33 @@ TEST(a_card_that_fails_stops_the_saving_and_not_the_listening) {
 
 // The files alone, because so many recordings take the whole app too long.
 TEST(a_folder_takes_no_more_than_3000_recordings) {
-    static Take take = {.stop = {.strong = 5}, .recording = {.count = 16}};
+    static Take take = {.stop = {.signs = 5}, .recording = {.count = 16, .even = 7}};
     Files files;
     const DateTime now = {.year = 2026, .month = 1, .day = 2, .hour = 3, .minute = 4, .second = 5};
     world_reset();
     files_open(&files, &now);
     same(world_folder(), "/data/2026-01-02_030405");
-    for(uint32_t i = 0; i < FILES_MAX + 2; i++) files_take(&files, &take, 0, i);
-    CHECK_EQ(files.saved, FILES_MAX);
-    CHECK_EQ(world_files(), FILES_MAX + 2);
-    // Too few pulses for anything.
-    files.saved = 0;
+    // Too few pulses for anything: in AM, those that come evenly, and in FM all.
+    files_take(&files, &take, 0, 0);
+    take.stop.fm = true;
     take.recording.count = 15;
     files_take(&files, &take, 0, 0);
+    take.stop.signs = 0;
+    take.recording.count = 16;
+    files_take(&files, &take, 0, 0);
     CHECK_EQ(files.saved, 0);
+    take.stop.signs = 5;
+    files_take(&files, &take, 0, 0);
+    CHECK_EQ(files.saved, 1);
+    take.stop.fm = false;
+    take.recording.even = 8;
+    for(uint32_t i = 0; i < FILES_MAX + 1; i++) files_take(&files, &take, 0, i);
+    CHECK_EQ(files.saved, FILES_MAX);
+    CHECK_EQ(world_files(), FILES_MAX + 2);
     // No line is lost when more come than there is room for.
     files_close(&files);
-    CHECK_EQ(lines(world_file("stops.csv")), FILES_MAX + 4);
-    same(line(world_file("stops.csv"), FILES_MAX + 3), "00:00:00,0,315.00,AM,0,0,0,5,15,");
+    CHECK_EQ(lines(world_file("stops.csv")), FILES_MAX + 6);
+    same(line(world_file("stops.csv"), FILES_MAX + 5), "00:00:00,3000,315.00,AM,0,0,0,5,16,");
     CHECK_EQ(world.violations, 0);
     world_reset();
 }

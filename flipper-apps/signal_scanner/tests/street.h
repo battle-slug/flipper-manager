@@ -13,7 +13,8 @@
 typedef struct {
     uint32_t sent[STREET_SENDERS]; // transmissions of each sender
     uint32_t caught[STREET_SENDERS]; // those recorded well enough to be read
-    uint32_t stops, empty; // stops of the rounds, and those with nothing there
+    uint32_t stops; // of the rounds
+    uint32_t empty; // ms of stops with nothing there
     uint32_t rounds;
 } Street;
 

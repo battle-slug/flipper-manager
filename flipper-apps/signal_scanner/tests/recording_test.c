@@ -83,6 +83,34 @@ TEST(noise_between_two_packets_is_one_gap) {
     CHECK_EQ(recording.count, 0);
 }
 
+// even is how many of these lengths, again and again, are a sign of a sender.
+static uint32_t even(const uint16_t* lengths, size_t count, uint32_t times) {
+    recording_start(&recording);
+    for(uint32_t i = 0; i < times * count; i++) recording_add(&recording, i % 2 == 0, lengths[i % count]);
+    return recording.even;
+}
+
+TEST(lengths_in_a_row_are_a_sign_of_a_sender) {
+    static const uint16_t slow[] = {500, 1000, 100, 2000}, fast[] = {50, 60, 150, 31};
+    // The last length isn't whole, and may still get longer.
+    CHECK_EQ(even(slow, 4, 3), 0);
+    CHECK_EQ(even(slow, 4, 4), 4);
+    CHECK_EQ(even(fast, 4, 6), 0);
+    CHECK_EQ(even(fast, 4, 7), 4);
+    CHECK(!recording_holds_a_sender(&recording));
+    CHECK_EQ(even(fast, 4, 8), 8);
+    CHECK(recording_holds_a_sender(&recording));
+    recording_start(&recording);
+    CHECK_EQ(recording.even, 0);
+}
+
+TEST(lengths_side_by_side_are_none) {
+    static const uint16_t noise[] = {99, 1000, 500, 2000, 300, 400, 151, 700};
+    CHECK_EQ(even(noise, 8, 100), 0);
+    static const uint16_t dense[] = {33, 65, 97, 131, 33, 65, 97, 131, 33, 65, 97, 131, 33, 65, 97, 131, 33, 65, 97, 131, 33, 65, 97, 151};
+    CHECK_EQ(even(dense, 24, 100), 0);
+}
+
 TEST(a_full_recording_takes_no_more) {
     recording_start(&recording);
     for(uint32_t i = 0; i < RECORDING_MAX; i++) {

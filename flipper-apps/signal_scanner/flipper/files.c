@@ -56,7 +56,9 @@ void files_open(Files* files, const DateTime* now) {
 void files_take(Files* files, const Take* take, uint32_t clock, uint32_t ms) {
     const ListenStop* stop = &take->stop;
     uint32_t file = 0;
-    if(stop->strong && take->recording.count >= FEWEST && files->saved < FILES_MAX && files->ok) {
+    // In FM, the strength has said that there is a sender.
+    bool worth = stop->fm ? stop->signs && take->recording.count >= FEWEST : recording_holds_a_sender(&take->recording);
+    if(worth && files->saved < FILES_MAX && files->ok) {
         char name[16];
         file = ++files->saved;
         (snprintf)(name, sizeof name, "%05u.sub", (unsigned)file);

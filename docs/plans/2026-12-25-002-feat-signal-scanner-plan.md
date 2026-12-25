@@ -29,8 +29,9 @@ The cursor stays on its entry when the order changes. If it is on the first row,
 ### Listening (R1-R4, R6)
 
 - **Rounds.** The radio visits 315, 345, 390, 433.92, 868.35 and 915 MHz for 2 ms each. The firmware's own call to change the frequency calibrates the receiver. With all that belongs to it, a change takes 1.0 to 1.3 ms on the Flipper, more than a tick of the processor. So the first of two readings comes as soon as the strength has settled, and the second one after the next tick, 0 to 375 µs late in turns, because readings at every tick can keep step with a signal whose bits last whole ms, and then always miss it.
-- **Stop.** A strength 10 dB above the band's own floor stops the round. The floor follows the quiet readings slowly, so that a constant transmitter becomes part of it.
-- **AM or FM.** All bands are watched with the AM setting, the widest one. At a stop, the app records at once and reads the strength 24 times within 2.4 ms. Gaps mean AM. A steady strength means FM: then it loads the FM setting and goes on. What that setting doesn't hear counts as nothing: on the Flipper, a steady strength is sometimes gone by then. So every band gets both, which is more than R2 asks.
+- **Stop.** A strength 7 dB above the band's own floor stops the round, and more in a band that does so for nothing again and again. The floor follows the quiet readings slowly, so that a constant transmitter becomes part of it.
+- **AM or FM.** All bands are watched with the AM setting, the widest one. At a stop, the app records at once and looks at the receiver's data 24 times within 3 ms. Gaps mean AM. Without any it is FM: then it loads the FM setting and goes on. What that setting doesn't hear counts as nothing. So every band gets both, which is more than R2 asks. (At first the strength decided. It is too slow for that: see step 1.6.)
+- **Still there?** In AM, as long as pulses come evenly. In FM, as long as the strength is up.
 - **End.** 40 ms of silence, 3 s, or 4,096 lengths. Then the rounds go on.
 - **Two settings of our own.** They are the firmware's AM650 and FM476 without automatic calibration, because the app has just calibrated. FM also gets four times the data rate (MDMCFG4 0x69 instead of 0x67). The receiver then gives lengths in steps of about 6.5 µs instead of 26.
 - **Rhythm.** After three signals of one device whose distances are multiples of one period, the app expects the next. It is on that frequency, with the right setting, 30 ms before the time, and waits until 30 ms after. Each miss widens this by 20 ms. After five misses it stops expecting. **Cut-off signals count too.** The rounds always come too late for a sensor that sends one short packet, so its first signals are never whole. If only whole signals counted, the simulation would catch 54% instead of 95%.
@@ -100,13 +101,14 @@ Every step is test first. Branch: `feat/signal-scanner`, from `main`.
 - [x] **1.4 `flipper/`:** `radio.c` (thread, settings, recording), `files.c`, and `signal_scanner.c` with one screen: time, stops per band, recordings, time per round, free memory. The fakes crash as the firmware does, for example when TIM2 is taken twice.
 - [x] **1.5 `cmd/signals` and `internal/signals`** on the Mac: reads a folder of recordings, rebuilds radio samples from the lengths, runs rtl_433 on them, and prints a table of what it named, how often, and what stayed unknown. rtl_433 gets the samples through a pipe, so nothing is written to the disk. Tests use made-up recordings and a stand-in for rtl_433.
 - [ ] **1.6 On the Flipper, with the owner's OK:** about an hour at the owner's place, then a night. Copy the folder to the Mac, outside the repository, and name the recordings.
+  - The first hour, on 2026-12-25: 296,765 rounds of 12.1 ms, no recording lost, at least 49 KB of memory free, and the battery still full. But only 76 stops and 6 recordings, none with a name. The numbers showed why. A thermometer stopped the app 13 times within a second, 12 times it was taken for FM, and the only recording ended after 42 ms. The receiver tells the strength right only once after its start, and then follows it over some 10 ms. The rules, the simulated street and the fake Flipper all took it for quick. Now both simulations are as slow as the real one, the data tell AM from FM, and even pulses keep a signal.
 
 **Then decide,** together with the owner:
 
 | Measured | As planned if | Otherwise |
 |---|---|---|
 | Time per round | at most 15 ms | Visit fewer bands |
-| Time lost to noise | under 10% | Raise the 10 dB |
+| Time lost to noise | under 10% | Raise the 7 dB |
 | Recordings per band | something real in each | Drop bands that hold only noise |
 | Lowest free memory | at least 24 KB with the manager connected | Smaller buffers, fewer entries |
 | Sensors that rtl_433 named | at least one | Take AcuRite, LaCrosse and Oregon for part 4 |

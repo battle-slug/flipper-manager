@@ -1,13 +1,15 @@
 #include "listen.h"
 
-// Start values from the plan. The early build's recordings set the final ones.
-#define LOUD        10 // dB over a band's quiet that stop the rounds
+// Settled by the early build's first hour of recordings.
+#define LOUD        7 // dB over a band's quiet that stop the rounds, at least
+#define LOUDEST     14 // dB, at most: see learn()
 #define LOOKS       2 // readings of a band in a round
 #define LEARN       16 // readings of a band before it can stop the rounds
-#define CHECKS      24 // readings after a stop that tell AM from FM: about 3 ms
+#define CHECKS      24 // looks at the data after a stop that tell AM from FM: about 3 ms
 #define CHECK_PAUSE 100 // us between them
 #define SILENCE     40 // ms after which a signal is over
-#define NOTHING     12 // ms, if no strong reading followed the first
+#define NOTHING     30 // ms, if nothing followed the first strong reading
+#define NOTHING_FM  12 // ms, the same in FM, where the strength is enough to know
 #define LONGEST     3000 // ms
 
 // The ticks of the processor are 1 ms apart. Readings at every tick keep step
@@ -43,6 +45,16 @@ enum {
 
 void listen_start(Listen* listen) {
     *listen = (Listen){.pause = SETTLE};
+    for(uint32_t band = 0; band < LISTEN_BANDS; band++) listen->needs[band] = LOUD * PARTS;
+}
+
+// A stop for nothing raises what the band needs by half a dB, and each reading
+// lowers it a little. So a band with much noise stops the rounds for nothing about
+// once in 12 s, however strong its noise is.
+#define LESSON (PARTS / 2)
+
+static void learn(Listen* listen, uint8_t band) {
+    if(listen->needs[band] < LOUDEST * PARTS) listen->needs[band] += LESSON;
 }
 
 static void move_on(Listen* listen) {
@@ -59,6 +71,8 @@ static void move_on(Listen* listen) {
 static ListenStep stop(Listen* listen, uint32_t now, int strength) {
     listen->state = Checking;
     listen->checks = 0;
+    listen->gaps = false;
+    listen->even = 0;
     listen->pause = CHECK_PAUSE;
     listen->stop = (ListenStop){
         .since = now,
@@ -81,6 +95,7 @@ static ListenStep watch(Listen* listen, uint32_t now, int strength, bool strong)
         return stop(listen, now, strength);
     } else {
         *floor += strength - *floor / PARTS;
+        if(listen->needs[listen->band] > LOUD * PARTS) listen->needs[listen->band]--;
     }
     listen->pause = SECOND(listen->rounds);
     if(++listen->looks < LOOKS) return ListenStay;
@@ -88,40 +103,47 @@ static ListenStep watch(Listen* listen, uint32_t now, int strength, bool strong)
     return ListenTune;
 }
 
-static ListenStep check(Listen* listen, uint32_t now) {
+// The strength can't tell AM from FM, because the receiver tells it too slowly.
+// Its data can: with the setting for AM, they are on as long as a sender in FM
+// is there, and off between the pulses of one in AM.
+static ListenStep check(Listen* listen, uint32_t now, bool on) {
+    if(!on) listen->gaps = true;
     if(++listen->checks < CHECKS) return ListenStay;
     listen->state = Recording;
     listen->pause = SHIFTED(now);
-    // An AM signal goes off and on much faster than this.
-    listen->stop.fm = listen->stop.strong == CHECKS;
-    if(!listen->stop.fm) return ListenStay;
-    // What the setting for FM doesn't hear is nothing.
-    listen->stop.strong = 0;
-    return ListenRecordFm;
+    listen->stop.fm = !listen->gaps;
+    return listen->stop.fm ? ListenRecordFm : ListenStay;
 }
 
-static ListenStep record(Listen* listen, uint32_t now, bool strong, bool full) {
-    const ListenStop* stop = &listen->stop;
+static ListenStep record(Listen* listen, uint32_t now, const ListenReading* reading, bool strong) {
+    int strength = reading->strength;
+    ListenStop* stop = &listen->stop;
+    // In AM, only the pulses are a sign. The strength stays up for a while after a
+    // click, and goes down although a sender that is far away still sends.
+    if(stop->fm ? strong : reading->even != listen->even) {
+        stop->until = now;
+        stop->signs++;
+    }
+    if(strength > stop->strength) stop->strength = (int8_t)strength;
+    listen->even = reading->even;
     listen->pause = SHIFTED(now);
     listen->quiet = stop->fm && !strong;
-    bool constant = full || now - stop->since >= LONGEST;
-    if(!constant && now - stop->until < (stop->strong ? SILENCE : NOTHING)) return ListenStay;
+    bool constant = reading->full || now - stop->since >= LONGEST;
+    uint32_t patience = stop->signs ? SILENCE : stop->fm ? NOTHING_FM : NOTHING;
+    if(!constant && now - stop->until < patience) return ListenStay;
     // What goes on and on is the band's quiet from now on.
     if(constant) listen->floors[stop->band] = stop->strength * PARTS;
+    if(stop->signs == 0) learn(listen, stop->band);
     move_on(listen);
     return ListenEnd;
 }
 
-ListenStep listen_next(Listen* listen, uint32_t now, int strength, bool full) {
-    bool strong = strength * PARTS >= listen->floors[listen->band] + LOUD * PARTS;
+ListenStep listen_next(Listen* listen, uint32_t now, const ListenReading* reading) {
+    int strength = reading->strength;
+    bool strong = strength * PARTS >= listen->floors[listen->band] + listen->needs[listen->band];
     if(listen->state == Watching) return watch(listen, now, strength, strong);
-    if(strong) {
-        listen->stop.until = now;
-        listen->stop.strong++;
-        if(strength > listen->stop.strength) listen->stop.strength = (int8_t)strength;
-    }
-    if(listen->state == Checking) return check(listen, now);
-    return record(listen, now, strong, full);
+    if(listen->state == Checking) return check(listen, now, reading->on);
+    return record(listen, now, reading, strong);
 }
 
 int listen_floor(const Listen* listen, uint8_t band) {
