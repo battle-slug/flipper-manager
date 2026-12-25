@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -391,7 +392,7 @@ func TestOneRecording(t *testing.T) {
 	c.files[data+today+"/00003.sub"] = sub(433920000, am, text)
 	l := signals.NewLibrary(c, without)
 	got, err := l.Recording(t.Context(), today, "00003")
-	if err != nil || !slices.Equal(got.Lengths, s.Lengths) || got.Frequency != 433920000 || got.FM || len(got.Packets) != 3 {
+	if err != nil || !slices.Equal(got.Lengths, s.Lengths) || got.Frequency != 433920000 || got.FM || len(got.Packets) != 3 || got.Devices == nil {
 		t.Errorf("Recording = %+v, %v", got, err)
 	}
 	c.files[data+today+"/00006.sub"] = strings.Repeat("a", 200_000)
@@ -403,6 +404,56 @@ func TestOneRecording(t *testing.T) {
 			t.Errorf("Recording(%q) = %v, want %v", file, err, want)
 		}
 	}
+}
+
+// An opened recording is named at once, however many others are waiting for that. The
+// decoder needs to say it only once.
+func TestAnOpenedRecordingIsNamedAtOnce(t *testing.T) {
+	c := newCard(today)
+	maps.Copy(c.files, fakesignals.Evening())
+	decoder, asked := new(fakesignals.Decoder), 0
+	l := signals.NewLibrary(c, func(ctx context.Context) (signals.Decoder, error) {
+		found, err := decoder.Find(ctx)
+		if found == nil {
+			return nil, err
+		}
+		return counting{found, &asked}, nil
+	})
+	open := func(file, want string, times int) {
+		t.Helper()
+		got, err := l.Recording(t.Context(), today, file)
+		if err != nil || got.Devices == nil || len(got.Devices) != len(want)/len("Nexus-TH") || want != "" && got.Devices[0].Model != want || asked != times {
+			t.Errorf("Recording(%s) = %+v, %v after %d questions, want %q after %d", file, got.Devices, err, asked, want, times)
+		}
+	}
+	decoder.Set("off")
+	open("00001", "", 0)
+	decoder.Set("broken")
+	open("00001", "", 0)
+	decoder.Set("on")
+	open("00001", "Nexus-TH", 1)
+	open("00001", "Nexus-TH", 1)
+	open("00002", "", 2)
+	got := contents(t, l, today)
+	if asked != 6 || got.Signals[len(got.Signals)-1].Devices[0].Model != "Nexus-TH" {
+		t.Errorf("the folder then needs %d questions, and shows %+v", asked, got)
+	}
+	for _, s := range got.Signals {
+		if s.Devices == nil {
+			t.Errorf("the page needs a list, if only an empty one: %+v", s)
+		}
+	}
+}
+
+// counting counts the questions to a decoder.
+type counting struct {
+	signals.Decoder
+	asked *int
+}
+
+func (c counting) Devices(ctx context.Context, r signals.Recording) ([]signals.Device, error) {
+	*c.asked++
+	return c.Decoder.Devices(ctx, r)
 }
 
 // Nothing but the app's folders can be read, whatever a page asks for.

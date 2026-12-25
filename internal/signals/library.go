@@ -117,6 +117,7 @@ type RecordingContents struct {
 	Lengths   []int    `json:"lengths"` // us, negative for off
 	Packets   [][2]int `json:"packets"` // parts of the lengths, from and to
 	Shape     Shape    `json:"shape"`
+	Devices   []Device `json:"devices"` // that rtl_433 has named, never nil
 }
 
 // lock waits until nobody else uses the library.
@@ -328,17 +329,22 @@ func (l *Library) listen(ctx context.Context, f *folder, file string, d Decoder)
 	if err != nil {
 		return err
 	}
+	return f.learn(ctx, file, recording, d)
+}
+
+// learn keeps what is known of a recording: its shape, and what the decoder says.
+func (f *folder) learn(ctx context.Context, file string, recording Recording, d Decoder) error {
 	h := &heard{devices: []Device{}}
 	h.shape, _ = recording.Shape()
 	f.heard[file] = h
 	if d == nil {
 		return nil
 	}
-	if h.devices, err = d.Devices(ctx, recording); err != nil {
-		h.devices = []Device{}
+	devices, err := d.Devices(ctx, recording)
+	if err != nil {
 		return decoderError{err}
 	}
-	h.asked = true
+	h.asked, h.devices = true, append(h.devices, devices...)
 	return nil
 }
 
@@ -383,7 +389,8 @@ func (l *Library) contents(ctx context.Context, f *folder, newest bool, d Decode
 	return c, nil
 }
 
-// Recording returns a recording with all its lengths.
+// Recording returns a recording with all its lengths. It is named at once, however
+// many others are still waiting for that.
 func (l *Library) Recording(ctx context.Context, folder, file string) (RecordingContents, error) {
 	if _, err := time.Parse(nameLayout, folder); err != nil || !recordingName.MatchString(file) {
 		return RecordingContents{}, ErrNoName
@@ -396,6 +403,11 @@ func (l *Library) Recording(ctx context.Context, folder, file string) (Recording
 	if err != nil {
 		return RecordingContents{}, err
 	}
+	f := l.folder(folder)
+	if h := f.heard[file]; h == nil || !h.asked {
+		d, _, _ := l.decoder(ctx)
+		_ = f.learn(ctx, file, recording, d) // the folder says why a decoder doesn't work
+	}
 	shape, packets := recording.Shape()
-	return RecordingContents{recording.Frequency, recording.FM, recording.Lengths, packets, shape}, nil
+	return RecordingContents{recording.Frequency, recording.FM, recording.Lengths, packets, shape, f.heard[file].devices}, nil
 }
