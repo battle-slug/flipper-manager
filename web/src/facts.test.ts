@@ -93,6 +93,16 @@ test('has no length or bits to tell without a pattern', () => {
   expect(names).not.toContain('Bits in a packet')
 })
 
+test.each([
+  ['pauses', 'the two lengths of the pauses'],
+  ['pulses', 'the two lengths of the pulses'],
+  ['changes', 'this length'],
+  ['levels', 'this length'],
+] as const)('says which lengths rtl_433 needs, with the bits in the %s', (coding, lengths) => {
+  const fact = about(signalFacts(unknown({ coding }), contents()), 'Shortest length')
+  expect(fact.about).toContain(`To teach rtl_433 a device that it does not know, give it ${lengths}.`)
+})
+
 test('finds signals of the same form in the folder, because sensors come back', () => {
   const first = unknown({}, { file: '00001', time: '10:43:00' })
   const second = unknown({ bits: 37, step: 520 }, { file: '00002', time: '10:44:00' })

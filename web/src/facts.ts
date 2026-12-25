@@ -227,7 +227,7 @@ function shapeFacts({ packets, same, step, coding, bits }: Shape): Fact[] {
     shape.push({
       name: 'Shortest length',
       value: ms(step),
-      about: 'The shortest pulse or pause that the pattern is made of. All others are about a multiple of it. It is the first number that rtl_433 asks for when you describe a device that it does not know.',
+      about: `The shortest pulse or pause that the pattern is made of. All others are about a multiple of it. To teach rtl_433 a device that it does not know, give it ${coding === 'pauses' || coding === 'pulses' ? `the two lengths of the ${coding}` : 'this length'}.`,
       meaning: `That makes up to ${minus(Number((1e6 / step).toPrecision(2)))} steps a second.`,
       links: [wiki('Symbol rate'), links.analyse],
     })
