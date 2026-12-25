@@ -239,8 +239,8 @@ func msgLocked(app string) *Message {
 	}
 }
 
-// msgLockedBeforeButton is msgLocked for an app with a button of its own. Opening
-// it from the list wouldn't lend the card, or set the watch.
+// msgLockedBeforeButton is msgLocked for a launch with a button of its own. The
+// SD Card Reader opened from the list wouldn't lend the card.
 func msgLockedBeforeButton() *Message {
 	return &Message{
 		Code: "locked",
@@ -364,8 +364,8 @@ func msgLendInterrupted(app string, err error) *Message {
 	return message
 }
 
-// msgWatchInterrupted is msgLaunchInterrupted for Set My Watch. Opened from the
-// list, it wouldn't get the time.
+// msgWatchInterrupted is msgLaunchInterrupted for Set My Watch. Opened on the
+// Flipper itself, it wouldn't get the time.
 func msgWatchInterrupted(app string, err error) *Message {
 	message := msgLaunchInterrupted(app, err)
 	message.Next = fmt.Sprintf("If %.100s isn't open when the Flipper is back, try again.", app)

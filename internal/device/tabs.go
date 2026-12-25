@@ -73,8 +73,7 @@ func (l *launch) args() string {
 	return ""
 }
 
-// hasButton reports whether the page starts the app with a button of its own.
-// Opened from the list, it would do something else.
+// hasButton reports whether the page has a button of its own for this launch.
 func (l *launch) hasButton() bool { return l.lend || l.watch }
 
 // takesUSB reports whether the app takes the USB connection as soon as it starts.
@@ -339,7 +338,8 @@ func (t *Tab) Key(key flipperpb.InputKey, down bool) {
 func (t *Tab) ReleaseKeys() { t.service.keys.ReleaseOwner(t.owner) }
 
 // Launch opens an app from the list, unless it is unavailable or another launch
-// is under way. It withdraws a question that waits for its answer.
+// is under way. It withdraws a question that waits for its answer. Set My Watch
+// gets the time, as from SetWatch.
 func (t *Tab) Launch(path string) {
 	t.start(func(app App) bool { return app.Path == path && app.Unavailable == "" }, false)
 }
@@ -366,7 +366,8 @@ func (t *Tab) start(fits func(App) bool, lend bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if i := slices.IndexFunc(s.state.Apps, fits); i >= 0 {
-		t.startLocked(&launch{app: s.state.Apps[i], lend: lend})
+		app := s.state.Apps[i]
+		t.startLocked(&launch{app: app, lend: lend, watch: app.Path == appsFolder+"/"+watchFile})
 	}
 }
 

@@ -1,7 +1,7 @@
 ---
 title: "feat: Set My Watch, the simple version"
 type: feat
-status: active
+status: completed
 date: 2026-12-25
 origin: docs/brainstorms/2026-12-18-wwvb-watch-sync-requirements.md
 supersedes: docs/plans/2026-12-18-001-feat-set-my-watch-wwvb-plan.md
@@ -37,15 +37,19 @@ Left out: Bluetooth, because the manager speaks USB only; measuring the clock's 
 - [x] **Room for a second app.** The gate checks each app in `flipper-apps/`, and the SD reader moved there (units G1 and G2 of the old plan).
 - [x] **A. The app**, `flipper-apps/set_my_watch/`: the time code and the session in `core/`, one file of SDK calls in `flipper/`, and tests that run on the Mac against small fakes, with all of `core/` and `flipper/` covered. The test's decoder reads frames on its own terms and never calls the encoder.
 - [x] **B. The manager and the page:** the clock step, the start, and the button.
-- [ ] **C. On the Flipper, with the owner's OK:** install the app, press the button, compare the time shown with the Mac's, send, and see the watch set itself.
+- [x] **C. On the Flipper, with the owner's OK:** install the app, press the button, compare the time shown with the Mac's, send, and see the watch set itself.
 
 ## Done when
 
-- [ ] The button leads to the received time on the Flipper within about 5 s, equal to the Mac's to the second.
-- [ ] OK starts sending. It stops after the chosen time, and at once on Back.
-- [ ] A frame made for any minute of 2026-2099 that the tests try decodes to that minute, with the right leap-year and DST bits. NIST's own example decodes too.
-- [ ] The watch sets itself.
+- [x] The button leads to the received time on the Flipper within about 5 s, equal to the Mac's to the second.
+- [x] OK starts sending. It stops after the chosen time, and at once on Back.
+- [x] A frame made for any minute of 2026-2099 that the tests try decodes to that minute, with the right leap-year and DST bits. NIST's own example decodes too.
+- [x] The watch sets itself.
 
-## Open
+## The first try, on 2026-12-25
 
-- Whether the coil reaches the watch. Only step C can tell. If the watch doesn't set itself, first try other positions, closer and farther, then more minutes: Casio's guides say a receive can take longer than 5 minutes on some models.
+- The app opened 1.5 s after the button, with the Mac's time. Each new second reached the live screen 12 ms after it began on the Mac.
+- With 10 minutes chosen, the watch showed its strongest signal, reported a good receive, and has matched the Mac to the second since. Sending stopped by itself.
+- The app also starts from the list on the page, where it got no time at first. Now the list does the same as the button.
+
+Not tried on the Flipper: Back during a send, which only the tests cover. Nobody has measured the carrier itself.

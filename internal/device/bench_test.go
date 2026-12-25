@@ -829,18 +829,23 @@ func (v *viewer) Lend() {
 	v.Tab.Lend()
 }
 
-// SetWatch notes that Set My Watch may be started with these arguments now, as
-// Launch does for other apps. The app need not be in the list.
+// SetWatch presses the button that starts Set My Watch with these arguments.
 func (v *viewer) SetWatch(args string) {
+	v.wantWatch(args)
+	v.Tab.SetWatch()
+}
+
+// wantWatch notes that Set My Watch may be started with these arguments now, as
+// Launch does for other apps. The app need not be in the list.
+func (v *viewer) wantWatch(args string) {
 	v.mu.Lock()
+	defer v.mu.Unlock()
 	if state := v.seen.state; state.Phase == device.Ready && state.Launch == nil {
 		v.seen.begun++
 		v.b.mac.mu.Lock()
 		v.b.mac.wanted, v.b.mac.wantName, v.b.mac.wantArgs, v.b.mac.usbAgreed = watchPath, "Set My Watch", args, false
 		v.b.mac.mu.Unlock()
 	}
-	v.mu.Unlock()
-	v.Tab.SetWatch()
 }
 
 // OpenCard notes that the tab may hear about the lent card.

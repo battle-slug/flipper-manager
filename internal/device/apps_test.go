@@ -59,7 +59,7 @@ func TestSDCardReaderIsKnown(t *testing.T) {
 // Opened from the list, Set My Watch would get no time.
 func TestSetMyWatchIsKnown(t *testing.T) {
 	got := appList(map[string][]session.Entry{"Tools": {{Name: "set_my_watch.fap"}}})
-	want := []App{{Path: "/ext/apps/Tools/set_my_watch.fap", Name: "Set My Watch", Category: "Tools", Hint: "Start it with the button above. That gives it the time."}}
+	want := []App{{Path: "/ext/apps/Tools/set_my_watch.fap", Name: "Set My Watch", Category: "Tools"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("listed %+v, want %+v", got, want)
 	}

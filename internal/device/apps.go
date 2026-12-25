@@ -31,7 +31,7 @@ var knownApps = map[string]App{
 	"Bluetooth/hid_ble.fap":  {Name: "Remote (Bluetooth)"},
 	"Games/snake_game.fap":   {Name: "Snake Game"},
 	"USB/sd_card_reader.fap": {Name: "SD Card Reader", TakesUSB: true, Lends: true},
-	watchFile:                {Name: "Set My Watch", Hint: "Start it with the button above. That gives it the time."},
+	watchFile:                {Name: "Set My Watch"},
 }
 
 // appList returns the apps in the folders below appsFolder, in the order in which

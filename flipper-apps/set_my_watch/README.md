@@ -6,14 +6,14 @@ An app for the Flipper Zero that sets a radio-controlled watch. It sends the US 
 
 1. Connect the Flipper by USB and start "Set my watch" on the manager's page on your Mac. That sends the Mac's time to the Flipper and opens the app. From the Flipper's own menu, the app only says to start it from the manager.
 2. The Flipper shows the time it received, running. Compare it with your Mac's. Left and Right choose how long to send, from 1 to 20 minutes. It starts at 5.
-3. Put the watch near the Flipper's back, where the coil is, press OK, and start a receive on the watch.
+3. Place the watch as described below, press OK, and start a receive on the watch.
 4. Sending stops by itself when the time is over. Back stops it at once. Back then leaves the app.
 
 ## About the watch
 
 - **Its home city must be a US city.** With another one, the watch listens for another country's station.
 - A receive takes 2-10 minutes, and sometimes 20. If 5 minutes are too short, choose more.
-- The antenna of many watches is at the 12 o'clock side. Stand the watch upright beside the Flipper, or lay it flat and to one side of the coil. Flat right over, under or beside the coil it probably hears nothing, because of the direction of the coil's field. Try closer and farther, too.
+- Lay the Flipper flat, and stand the watch on its side about 25 cm from it, with 3 or 9 o'clock up. If the watch shows no signal, try 10 cm, and then 12 o'clock up. A watch that lies flat, right over, under or beside the coil, probably hears nothing, because of the direction of the coil's field.
 - Put both on something that isn't metal.
 - The battery must be well charged.
 - Don't move the watch or press its buttons until the receive is over.
@@ -36,6 +36,6 @@ The tests' receiver reads the frames that the app sends on its own terms, and re
 
 ## What only the Flipper can show
 
-- Whether the coil reaches the watch, and from where.
+- From where the coil reaches a watch. That it can is known: on 2026-12-25, a watch showed its strongest signal and set itself.
 - The carrier itself: its frequency, its strength, and whether it is really off between OK and the end.
 - The screen as it looks. The tests check only that each line fits.

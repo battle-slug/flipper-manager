@@ -143,6 +143,19 @@ func TestSetWatchNeedsAClockThatRuns(t *testing.T) {
 	}
 }
 
+// Opened from the list, the app gets the time too. Without it, it could only say
+// that the manager must start it, which the manager just did.
+func TestSetWatchFromTheList(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, tab := withWatch(t, zone(5, 45))
+		tab.wantWatch("wwvb1,20700002")
+		tab.Tab.Launch(watchPath)
+		b.wait(3 * time.Second)
+		tab.mustGet(device.Event{Type: device.EventFocusRemote})
+		b.mustHaveStarted(watchPath)
+	})
+}
+
 // While the Mac sleeps, the Flipper's clock runs on. The next answer is quick, but
 // nobody knows when the second began that it shows.
 func TestSetWatchAfterAPause(t *testing.T) {
